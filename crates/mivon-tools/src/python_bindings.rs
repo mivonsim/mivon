@@ -17,6 +17,9 @@ use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
 use std::ptr;
 
+#[cfg(feature = "python")]
+use pyo3::prelude::*;
+
 /// Get mivon version string. Returns pointer to static C string.
 /// Caller must NOT free this pointer.
 #[no_mangle]
@@ -144,6 +147,74 @@ pub extern "C" fn mivon_shutdown() {
     // Future: cleanup resources
 }
 
+/// Safe Rust wrapper: compile source, return result string.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn py_compile(source: &str) -> PyResult<String> {
+    let c_src = std::ffi::CString::new(source)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("invalid source: {}", e)))?;
+    let mut err_buf = [0i8; 1024];
+    let rc = unsafe {
+        mivon_compile(
+            c_src.as_ptr(),
+            err_buf.as_mut_ptr() as *mut i8,
+            err_buf.len(),
+        )
+    };
+    if rc == 0 {
+        Ok("compiled OK".to_string())
+    } else {
+        let err = unsafe { std::ffi::CStr::from_ptr(err_buf.as_ptr()) }.to_string_lossy();
+        Err(pyo3::exceptions::PyValueError::new_err(format!("compile error: {}", err)))
+    }
+}
+
+/// Safe Rust wrapper: count modules in source.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn py_count_modules(source: &str) -> PyResult<usize> {
+    let c_src = std::ffi::CString::new(source)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("invalid source: {}", e)))?;
+    let count = unsafe { mivon_count_modules(c_src.as_ptr()) };
+    if count < 0 {
+        Err(pyo3::exceptions::PyValueError::new_err(format!("count error code {}", count)))
+    } else {
+        Ok(count as usize)
+    }
+}
+
+/// Safe Rust wrapper: get version.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn py_version() -> String {
+    let c_str = unsafe { mivon_version() };
+    unsafe { std::ffi::CStr::from_ptr(c_str) }.to_string_lossy().into_owned()
+}
+
+/// Safe Rust wrapper: get build info.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn py_build_info() -> PyResult<String> {
+    let ptr = unsafe { mivon_build_info() };
+    if ptr.is_null() {
+        return Err(pyo3::exceptions::PyRuntimeError::new_err("allocation failed"));
+    }
+    let info = unsafe { std::ffi::CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+    unsafe { mivon_free_string(ptr) };
+    Ok(info)
+}
+
+/// PyO3 Python module: `mivon_py`.
+#[cfg(feature = "python")]
+#[pyo3::pymodule]
+fn mivon_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(pyo3::wrap_pyfunction!(py_version, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(py_compile, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(py_count_modules, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(py_build_info, m)?)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,5 +304,37 @@ mod tests {
     #[test]
     fn test_count_modules_null() {
         assert_eq!(unsafe { mivon_count_modules(ptr::null()) }, -1);
+    }
+
+    #[cfg(feature = "python")]
+    #[test]
+    fn test_py_version_via_gil() {
+        pyo3::prepare_freethreaded_python();
+        pyo3::Python::with_gil(|_py| {
+            let v = py_version();
+            assert_eq!(v, "0.3.0");
+        });
+    }
+
+    #[cfg(feature = "python")]
+    #[test]
+    fn test_py_compile_via_gil() {
+        pyo3::prepare_freethreaded_python();
+        pyo3::Python::with_gil(|_py| {
+            let r = py_compile("module test; endmodule");
+            assert!(r.is_ok());
+            assert_eq!(r.unwrap(), "compiled OK");
+        });
+    }
+
+    #[cfg(feature = "python")]
+    #[test]
+    fn test_py_count_modules_via_gil() {
+        pyo3::prepare_freethreaded_python();
+        pyo3::Python::with_gil(|_py| {
+            let r = py_count_modules("module a; endmodule module b; endmodule");
+            assert!(r.is_ok());
+            assert_eq!(r.unwrap(), 2);
+        });
     }
 }

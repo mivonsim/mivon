@@ -28,10 +28,15 @@ bincode = "1"
 # mupdate: verifikasi SHA-256 artefak rilis sebelum pemasangan
 sha2 = "0.10"
 
+# FEAT-05: Python bindings — PyO3 extension module (optional, feature-gated)
+pyo3 = { version = "0.23", optional = true }
+
 # FEAT-13 Stage 2: IEEE 1735 AES-GCM enkripsi (optional, feature-gated)
 aes-gcm = { version = "0.11", optional = true }
 aead = { version = "0.6", optional = true }
 rand = { version = "0.8", optional = true }
+# FEAT-13 Stage 3: IEEE 1735 key wrapping (RFC 3394)
+aes = { version = "0.8", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
@@ -40,4 +45,5 @@ tempfile = "3"
 default = ["std"]
 std = []
 no_std = []
-crypto = ["aes-gcm", "aead", "rand"]
+crypto = ["aes-gcm", "aead", "rand", "aes"]
+python = ["pyo3"]
