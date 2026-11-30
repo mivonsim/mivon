@@ -1752,6 +1752,18 @@ pub enum MfarmCmd {
         #[arg(short = 's', long = "status")]
         status: Option<String>,
     },
+    /// Worker mengirim heartbeat (tandai aktif).
+    Heartbeat {
+        /// Worker ID
+        #[arg(short = 'i', long = "id")]
+        id: String,
+    },
+    /// Cek kesehatan semua worker (tandai Offline bila stale).
+    HealthCheck {
+        /// Tampilkan daftar worker yang offline
+        #[arg(short = 'l', long = "list-offline")]
+        list_offline: bool,
+    },
 }
 
 /// mdesign-repo — Design repository.

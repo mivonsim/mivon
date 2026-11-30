@@ -63,6 +63,7 @@ pub struct Worker {
     pub current_load: u32,
     pub max_memory_mb: u64,
     pub uptime_secs: u64,
+    pub last_heartbeat: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +88,7 @@ pub struct FarmConfig {
     pub default_max_retries: u32,
     pub job_timeout_secs: u64,
     pub enable_failover: bool,
+    pub heartbeat_threshold_secs: u64,
 }
 
 impl Default for FarmConfig {
@@ -96,6 +98,7 @@ impl Default for FarmConfig {
             default_max_retries: 3,
             job_timeout_secs: 3600,
             enable_failover: true,
+            heartbeat_threshold_secs: 60,
         }
     }
 }
@@ -143,6 +146,7 @@ impl SimFarm {
 
     /// Register a worker.
     pub fn register_worker(&mut self, id: &str, addr: &str, capacity: u32) {
+        let now = now_secs();
         self.workers.insert(
             id.to_string(),
             Worker {
@@ -153,6 +157,7 @@ impl SimFarm {
                 current_load: 0,
                 max_memory_mb: 4096,
                 uptime_secs: 0,
+                last_heartbeat: Some(now),
             },
         );
     }
@@ -342,6 +347,39 @@ impl SimFarm {
     pub fn worker_count(&self) -> usize {
         self.workers.len()
     }
+
+    /// Worker mengirim heartbeat — perbarui last_heartbeat dan set status Idle
+    /// bila sedang Offline.
+    pub fn heartbeat(&mut self, worker_id: &str) -> bool {
+        if let Some(w) = self.workers.get_mut(worker_id) {
+            w.last_heartbeat = Some(now_secs());
+            if w.status == WorkerStatus::Offline {
+                w.status = WorkerStatus::Idle;
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Cek kesehatan semua worker: tandai Offline bila last_heartbeat melebihi
+    /// threshold, atau bila belum pernah heartbeat dan sudah terlewati threshold
+    /// sejak dibuat.
+    pub fn check_worker_health(&mut self) -> Vec<String> {
+        let now = now_secs();
+        let mut offline = Vec::new();
+        for w in self.workers.values_mut() {
+            let stale = match w.last_heartbeat {
+                Some(hb) => now.saturating_sub(hb) > self.config.heartbeat_threshold_secs,
+                None => now.saturating_sub(w.uptime_secs) > self.config.heartbeat_threshold_secs,
+            };
+            if stale && w.status != WorkerStatus::Offline {
+                w.status = WorkerStatus::Offline;
+                offline.push(w.id.clone());
+            }
+        }
+        offline
+    }
 }
 
 fn now_secs() -> u64 {
@@ -471,5 +509,31 @@ mod tests {
         assert_eq!(farm.worker_count(), 2);
         farm.clear_workers();
         assert_eq!(farm.worker_count(), 0);
+    }
+
+    #[test]
+    fn heartbeat_and_health_check() {
+        let mut farm = SimFarm::new(FarmConfig {
+            heartbeat_threshold_secs: 1,
+            ..FarmConfig::default()
+        });
+        farm.register_worker("w1", "10.0.0.1:9000", 4);
+        assert!(farm.heartbeat("w1"));
+        assert!(!farm.heartbeat("w2")); // unknown worker
+        // Dalam threshold → tidak ada offline
+        let offline = farm.check_worker_health();
+        assert!(offline.is_empty());
+        // Simulasikan worker mati: set last_heartbeat ke masa lalu
+        if let Some(w) = farm.workers.get_mut("w1") {
+            w.last_heartbeat = Some(1000);
+        }
+        let offline = farm.check_worker_health();
+        assert_eq!(offline, vec!["w1"]);
+        let w = farm.get_worker("w1").unwrap();
+        assert_eq!(w.status, WorkerStatus::Offline);
+        // Heartbeat pulihkan
+        assert!(farm.heartbeat("w1"));
+        let w = farm.get_worker("w1").unwrap();
+        assert_eq!(w.status, WorkerStatus::Idle);
     }
 }

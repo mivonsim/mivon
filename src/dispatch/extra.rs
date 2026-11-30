@@ -562,6 +562,26 @@ pub(crate) fn dispatch_mfarm(a: &crate::cli::MfarmArgs) -> ! {
                     println!("Job '{}': status={:?}", job.id, job.status);
                 }
             }
+            crate::cli::MfarmCmd::Heartbeat { id } => {
+                if farm.heartbeat(&id) {
+                    println!("Worker '{}' heartbeat diterima", id);
+                } else {
+                    println!("Worker '{}' tidak ditemukan", id);
+                }
+            }
+            crate::cli::MfarmCmd::HealthCheck { list_offline } => {
+                let offline = farm.check_worker_health();
+                if offline.is_empty() {
+                    println!("Semua worker sehat");
+                } else {
+                    println!("Worker offline: {}", offline.len());
+                    if *list_offline {
+                        for id in &offline {
+                            println!("  - {}", id);
+                        }
+                    }
+                }
+            }
         }
         Ok(())
     })();
