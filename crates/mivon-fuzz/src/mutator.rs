@@ -250,6 +250,13 @@ impl<'r> Mutator<'r> {
             let lb = scan.as_bytes();
             let mut k = 0;
             while k < lb.len() {
+                // Skip byte positions inside multi-byte UTF-8 chars (e.g. 'é',
+                // CJK) — all OPS are single-byte ASCII so they can never start
+                // mid-char. Slicing scan[k..] panics on non-char boundaries.
+                if !scan.is_char_boundary(k) {
+                    k += 1;
+                    continue;
+                }
                 let mut hit: Option<(usize, &'static str)> = None;
                 for op in OPS {
                     if scan[k..].starts_with(op) {
