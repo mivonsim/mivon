@@ -32,6 +32,8 @@ pub mod epoll_async;
 pub mod equiv_check;
 pub mod fmt;
 pub mod gen;
+#[cfg(feature = "grpc")]
+pub mod grpc_server;
 pub mod hugepage;
 pub mod hw_accel;
 pub mod ieee1735;

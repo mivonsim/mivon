@@ -36,6 +36,10 @@ sha2 = "0.10"
 # FEAT-05: Python bindings — PyO3 extension module (optional, feature-gated)
 pyo3 = { version = "0.23", optional = true }
 
+# FEAT-04: gRPC automation server (optional, feature-gated)
+tonic = { version = "0.12", optional = true }
+prost = { version = "0.13", optional = true }
+
 # FEAT-13 Stage 2: IEEE 1735 AES-GCM enkripsi (optional, feature-gated)
 aes-gcm = { version = "0.11", optional = true }
 aead = { version = "0.6", optional = true }
@@ -46,9 +50,14 @@ aes = { version = "0.8", optional = true }
 [dev-dependencies]
 tempfile = "3"
 
+# FEAT-04: protobuf codegen for gRPC service definitions
+[build-dependencies]
+tonic-build = { version = "0.12", optional = true }
+
 [features]
 default = ["std"]
 std = []
 no_std = []
 crypto = ["aes-gcm", "aead", "rand", "aes"]
 python = ["pyo3"]
+grpc = ["tonic", "prost", "tonic-build"]

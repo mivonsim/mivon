@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package mivon;
+
+service MivonService {
+  rpc HealthCheck(HealthRequest) returns (HealthResponse);
+  rpc GetStatus(StatusRequest) returns (StatusResponse);
+}
+
+message HealthRequest {}
+message HealthResponse {
+  string status = 1;
+  string version = 2;
+}
+
+message StatusRequest {}
+message StatusResponse {
+  string version = 1;
+  int32 uptime_secs = 2;
+}
