@@ -4,6 +4,11 @@ version = "0.3.0"
 edition = "2021"
 description = "Mivon CLI tools — minspect, mlint, melab, msim, mcov, mwave, mfmt, mprof, mcheck, mbench"
 
+[lib]
+# FEAT-05: build both rlib (untuk dependensi mivon-api/tools) dan cdylib
+# (untuk import Python extension module mivon_py via PyO3).
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 mivon-core = { path = "../mivon-core" }
 mivon-ast = { path = "../mivon-ast" }
