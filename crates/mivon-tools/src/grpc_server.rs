@@ -47,7 +47,8 @@ impl MivonService for MivonGrpcService {
     ) -> Result<Response<StatusResponse>, Status> {
         Ok(Response::new(StatusResponse {
             version: env!("CARGO_PKG_VERSION").to_string(),
-            uptime_secs: now_secs().saturating_sub(self.start_time) as i32,
+            uptime_secs: i32::try_from(now_secs().saturating_sub(self.start_time))
+                .unwrap_or(i32::MAX),
         }))
     }
 }
