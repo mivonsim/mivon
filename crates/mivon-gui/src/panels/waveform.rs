@@ -162,9 +162,7 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     // Posisi kursor waktu di kolom (0-based), dipetakan dari wave_cursor.
     let span = t_end.saturating_sub(t_start).max(1);
     let cursor_col = if span > 0 {
-        ((state.wave_cursor.saturating_sub(t_start) as u128)
-            .checked_mul(trace_w as u128)
-            .unwrap_or(u128::MAX)
+        ((state.wave_cursor.saturating_sub(t_start) as u128).saturating_mul(trace_w as u128)
             / span as u128) as usize
     } else {
         0

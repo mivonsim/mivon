@@ -687,6 +687,7 @@ mod tests {
 }
 
 // Helper function to collect and verify signal IDs in statements
+#[allow(dead_code)]
 fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
     match stmt {
         IrStmt::BlockingAssign { lhs, rhs, .. } => {
@@ -861,6 +862,7 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
     }
 }
 
+#[allow(dead_code)]
 fn verify_lvalue_signal_ids(lvalue: &IrLValue, max_sig_id: usize) {
     match lvalue {
         IrLValue::Signal(sig_id, ..) => {
@@ -897,6 +899,7 @@ fn verify_lvalue_signal_ids(lvalue: &IrLValue, max_sig_id: usize) {
     }
 }
 
+#[allow(dead_code)]
 fn verify_expr_signal_ids(expr: &IrExpr, max_sig_id: usize) {
     match expr {
         IrExpr::Signal(sig_id, ..) => {

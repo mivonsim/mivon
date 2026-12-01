@@ -20,6 +20,7 @@ use ratatui::{
 use super::super::state::{DiagEntry, DiagLevel, GuiState, SplitDirection};
 use super::super::syntax::highlight_line;
 
+#[allow(clippy::too_many_arguments)]
 /// Render satu panel editor dengan file index, cursor, dan scroll sendiri.
 fn render_editor_panel(
     f: &mut Frame,
@@ -78,9 +79,9 @@ fn render_editor_panel(
     } else {
         None
     };
-    if let Some(line) = pending {
+    if let Some(_line) = pending {
         // Dipakai untuk set cursor di panel utama.
-        drop(pending);
+        let _ = pending;
     }
 
     // Ambil baris sebagai iterator &str (borrow, tidak alokasi Vec penuh).

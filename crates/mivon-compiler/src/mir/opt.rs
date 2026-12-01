@@ -686,21 +686,18 @@ fn rewrite_read_register(instr: &mut MirInstr, from: usize, to: usize) {
                 *rhs = to;
             }
         }
-        MirInstr::Unary { operand, .. } => {
-            if *operand == from {
+        MirInstr::Unary { operand, .. }
+            if *operand == from => {
                 *operand = to;
             }
-        }
-        MirInstr::Store { src, .. } => {
-            if *src == from {
+        MirInstr::Store { src, .. }
+            if *src == from => {
                 *src = to;
             }
-        }
-        MirInstr::NonBlocking { src, .. } => {
-            if *src == from {
+        MirInstr::NonBlocking { src, .. }
+            if *src == from => {
                 *src = to;
             }
-        }
         MirInstr::Branch { cond, .. } if *cond == from => {
             *cond = to;
         }

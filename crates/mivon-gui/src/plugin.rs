@@ -11,8 +11,6 @@
 
 use ratatui::{
     layout::Rect,
-    style::Style,
-    widgets::{Block, Borders, List, ListItem, Paragraph},
     Frame,
 };
 

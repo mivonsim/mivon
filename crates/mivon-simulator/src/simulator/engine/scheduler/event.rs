@@ -127,12 +127,11 @@ impl SimulationEngine {
                 );
 
                 match &process {
-                    Process::Initial { body, .. } => {
-                        if self.state.time == 0 {
+                    Process::Initial { body, .. }
+                        if self.state.time == 0 => {
                             self.disable_pending = None;
                             self.evaluate_block_with_delay(body)?;
                         }
-                    }
                     Process::AlwaysWithDelay { delay, body, .. } => {
                         self.ensure_events(t);
                         self.disable_pending = None;
@@ -155,20 +154,18 @@ impl SimulationEngine {
                             },
                         );
                     }
-                    Process::Combinational { body, .. } => {
+                    Process::Combinational { body, .. }
                         // Try MIR JIT for compiled-code execution path
                         // If use_mir_jit is false, always fall back to interpreted
-                        if !self.use_mir_jit || !self.try_evaluate_mir_jit(pid, body)? {
+                        if (!self.use_mir_jit || !self.try_evaluate_mir_jit(pid, body)?) => {
                             self.evaluate_stmt_block(body)?;
                         }
-                    }
-                    Process::CombReactive { body, .. } => {
+                    Process::CombReactive { body, .. }
                         // Try MIR JIT for compiled-code execution path
                         // If use_mir_jit is false, always fall back to interpreted
-                        if !self.use_mir_jit || !self.try_evaluate_mir_jit(pid, body)? {
+                        if (!self.use_mir_jit || !self.try_evaluate_mir_jit(pid, body)?) => {
                             self.evaluate_stmt_block(body)?;
                         }
-                    }
                     Process::Sequential { body, .. }
                         // Try MIR JIT for always_ff blocks (edge-triggered)
                         // JIT handles the combinational body; scheduler handles edge wakeup
@@ -1631,6 +1628,7 @@ impl SimulationEngine {
     /// Partitions NBA pending writes by signal. Writes to different signals
     /// can be applied in parallel. Writes to the same signal are processed
     /// sequentially with last-write-wins semantics (by pid order).
+    #[allow(dead_code)]
     pub(crate) fn commit_nba_parallel(&mut self) -> Result<(), SimError> {
         let pending = std::mem::take(&mut self.nba_pending);
         self.nba_signal_map.clear();

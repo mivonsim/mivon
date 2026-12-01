@@ -799,7 +799,7 @@ impl JITStmtCompiler {
         });
 
         let stmt = CompiledStmt {
-            name: format!("if_stmt"),
+            name: "if_stmt".to_string(),
             exec_fn,
             read_ids,
             write_ids,
@@ -931,7 +931,7 @@ impl JITStmtCompiler {
         });
 
         let stmt = CompiledStmt {
-            name: format!("case_stmt"),
+            name: "case_stmt".to_string(),
             exec_fn,
             read_ids,
             write_ids,

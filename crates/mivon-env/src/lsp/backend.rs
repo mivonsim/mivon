@@ -1440,7 +1440,7 @@ impl LspBackend {
     /// Validasi identifier baru + kata lama (keduanya wajib identifier SV,
     /// bukan keyword); kemunculan dicari di seluruh `docs` (dokumen terbuka
     /// + indeks disk) memakai aturan find-references (token mandiri,
-    /// komentar `//` dilewati).
+    ///   komentar `//` dilewati).
     ///
     /// Determinisme: dokumen diurutkan by uri secara internal (tidak
     /// bergantung urutan masukan).

@@ -303,8 +303,8 @@ impl Preprocessor {
 
             let out_len_before = output.len();
             match cmd {
-                "include" => {
-                    if emitting {
+                "include"
+                    if emitting => {
                         if rest.trim().starts_with('`') {
                             // Not actually an include — misparsed due to nested backtick
                             output.push('\n');
@@ -436,20 +436,17 @@ impl Preprocessor {
                             }
                         }
                     }
-                }
-                "define" => {
-                    if emitting {
+                "define"
+                    if emitting => {
                         self.parse_define(rest);
                     }
-                }
-                "undef" => {
-                    if emitting {
+                "undef"
+                    if emitting => {
                         let name = rest.trim();
                         if !name.is_empty() {
                             self.defines.remove(name);
                         }
                     }
-                }
                 "ifdef" => {
                     let defined = self.eval_ifdef_expr(rest.trim());
                     cond_stack.push(CondFrame {
@@ -526,12 +523,11 @@ impl Preprocessor {
                     })?;
                     emitting = cond_stack.iter().all(|f| f.taking_branch);
                 }
-                "line" => {
-                    if emitting {
+                "line"
+                    if emitting => {
                         output.push_str(&raw_line);
                         output.push('\n');
                     }
-                }
                 "timescale" => {
                     // `timescale 1ns / 1ps — parse, store sebagai fallback
                     // global DAN catat SEGMEN per baris output (LRM §19.8:
@@ -563,14 +559,13 @@ impl Preprocessor {
                         }
                     }
                 }
-                "coverage_off" => {
-                    if emitting && cov_start.is_none() {
+                "coverage_off"
+                    if emitting && cov_start.is_none() => {
                         // Baris output berikutnya (1-based) jadi awal region exclude.
                         cov_start = Some(output.lines().count() + 1);
                     }
-                }
-                "coverage_on" => {
-                    if emitting {
+                "coverage_on"
+                    if emitting => {
                         if let Some(start) = cov_start.take() {
                             let end = output.lines().count();
                             if start <= end {
@@ -578,7 +573,6 @@ impl Preprocessor {
                             }
                         }
                     }
-                }
                 "default_nettype" => {
                     // `default_nettype wire|none|... — track for implicit net declarations
                     // Currently tracked but not enforced in elaborated
@@ -594,13 +588,12 @@ impl Preprocessor {
                 | "PICORV32_REGS" => {
                     // Standard or tool-specific Verilog directives that we ignore
                 }
-                "FORMAL_KEEP" => {
+                "FORMAL_KEEP"
                     // Yosys formal attribute — emit the rest as Verilog declaration
-                    if emitting {
+                    if emitting => {
                         output.push_str(rest);
                         output.push('\n');
                     }
-                }
                 _ if emitting
                     && (rest.trim_start().starts_with('(')
                         || rest.trim_start().starts_with('.')

@@ -40,11 +40,10 @@ pub(crate) fn has_nonblocking(stmts: &[Stmt]) -> bool {
     for stmt in stmts {
         match stmt {
             Stmt::NonBlockingAssign { .. } => return true,
-            Stmt::Block { stmts } | Stmt::NamedBlock { stmts, .. } => {
-                if has_nonblocking(stmts) {
+            Stmt::Block { stmts } | Stmt::NamedBlock { stmts, .. }
+                if has_nonblocking(stmts) => {
                     return true;
                 }
-            }
             Stmt::IfElse {
                 true_branch,
                 false_branch,

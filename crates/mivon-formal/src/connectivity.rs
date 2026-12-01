@@ -40,20 +40,18 @@ fn collect_assignments(processes: &[Process], include_seq: bool) -> Vec<(usize, 
                     lhs: IrLValue::Signal(id, _),
                     rhs,
                     ..
-                } => {
-                    if !is_seq {
+                }
+                    if !is_seq => {
                         out.push((*id, rhs.clone()));
                     }
-                }
                 IrStmt::NonBlockingAssign {
                     lhs: IrLValue::Signal(id, _),
                     rhs,
                     ..
-                } => {
-                    if include_seq && is_seq {
+                }
+                    if include_seq && is_seq => {
                         out.push((*id, rhs.clone()));
                     }
-                }
                 IrStmt::Block { stmts: inner } => walk(inner, include_seq, is_seq, out),
                 IrStmt::NamedBlock { stmts: inner, .. } => walk(inner, include_seq, is_seq, out),
                 IrStmt::If {
@@ -302,7 +300,7 @@ fn resolve_hier_name(design: &IrDesign, name: &str) -> Option<HierNode> {
                 .position(|inst| inst.instance_name.as_str() == *inst_name)?;
             inst_path.push(inst_idx);
 
-            let module_name = current_module.sub_instances[inst_idx].module_name.clone();
+            let module_name = current_module.sub_instances[inst_idx].module_name;
             current_module = design.modules.get(&module_name)?;
 
             // Pada instansi terakhir, sinyar berada di current_module.
@@ -353,7 +351,7 @@ fn build_hier_adj_recursive(
 
     // Edge internal ke modul ini (lhs <- rhs sources dari assignment kombinational).
     let assigns = collect_assignments(&module.processes, false);
-    for (_ai, (lhs, rhs)) in assigns.iter().enumerate() {
+    for (lhs, rhs) in assigns.iter() {
         let mut sources = Vec::new();
         collect_expr_signals(rhs, &mut sources);
         sources.sort_unstable();
@@ -494,7 +492,7 @@ fn node_name(design: &IrDesign, node: &HierNode) -> String {
             for &inst_idx in instances {
                 let inst = &current_module.sub_instances[inst_idx];
                 names.push(inst.instance_name.to_string());
-                let module_name = inst.module_name.clone();
+                let module_name = inst.module_name;
                 if let Some(child) = design.modules.get(&module_name) {
                     current_module = child;
                 }

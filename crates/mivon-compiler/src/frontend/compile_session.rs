@@ -2010,7 +2010,7 @@ impl CompileSession {
     /// dan simpan verify.mdb SAJA (ringan, tanpa tulis ulang metadata/ast).
     pub fn cache_mark_elaborated(&mut self) {
         if let Some(db) = self.node_cache.as_mut() {
-            let _ = db.mark_elaborated();
+            db.mark_elaborated();
         }
     }
 
@@ -2341,7 +2341,6 @@ impl CompileSession {
     }
 
     /// Sinonim untuk kompatibilitas panggilan lama (gradual rename).
-
     /// Elaborate a module lazily (on-demand via HIR pipeline).
     /// Returns the elaborated HIR module if it exists and lazy mode is enabled.
     /// Falls back to `merged_design` for on-demand AST→HIR conversion on cache miss.
@@ -2658,21 +2657,18 @@ fn discover_names_in_source(
                 last_ident = None;
                 brace_depth = 0;
             }
-            Token::LBrace => {
-                if in_typedef {
+            Token::LBrace
+                if in_typedef => {
                     brace_depth += 1;
                 }
-            }
-            Token::RBrace => {
-                if in_typedef && brace_depth > 0 {
+            Token::RBrace
+                if in_typedef && brace_depth > 0 => {
                     brace_depth -= 1;
                 }
-            }
-            Token::Ident(n) => {
-                if in_typedef && brace_depth == 0 {
+            Token::Ident(n)
+                if in_typedef && brace_depth == 0 => {
                     last_ident = Some(n);
                 }
-            }
             Token::Semi if in_typedef && brace_depth == 0 => {
                 if let Some(n) = last_ident {
                     typedefs.insert(n);

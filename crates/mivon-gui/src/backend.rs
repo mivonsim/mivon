@@ -24,7 +24,7 @@ use mivon_synth::{
     report::{render_syn_report, render_util_report, DeviceCapacity},
     synthesize, SynthOpts,
 };
-use mivon_formal::{FormalConfig, FormalResult};
+use mivon_formal::FormalResult;
 
 use super::state::{
     blocking_assign_pos, word_count, AssertionRow, CompileInfo, CoverageInfo, CovergroupRow,
@@ -195,7 +195,7 @@ pub fn compile_project(
     // pernah berbagi cache. Artefak content-addressed di objects/ dan
     // manifest node di nodes/; graph snapshot + reference di graphs/refs/.
     let cache_root =
-        project_root.map(|r| mivon_compiler::node_cache::ProjectCache::default_root_for(r));
+        project_root.map(mivon_compiler::node_cache::ProjectCache::default_root_for);
     if let Some(cache_root) = cache_root.as_deref() {
         let proot = project_root.expect("cache_root hanya ada bila project_root ada");
         let pid = mivon_compiler::node_cache::ProjectCache::project_id(proot, paths, &[], &[]);
@@ -861,7 +861,7 @@ pub fn build_rev_deps(design: &IrDesign) -> Vec<DepRow> {
         String,
         std::collections::HashMap<String, usize>,
     > = std::collections::HashMap::new();
-    let mut add_edge = |rev: &mut std::collections::HashMap<
+    let add_edge = |rev: &mut std::collections::HashMap<
         String,
         std::collections::HashMap<String, usize>,
     >,
@@ -875,11 +875,11 @@ pub fn build_rev_deps(design: &IrDesign) -> Vec<DepRow> {
     };
     let top_name = design.top.name.as_str();
     for inst in &design.top.sub_instances {
-        add_edge(&mut rev, top_name, &inst.module_name.to_string());
+        add_edge(&mut rev, top_name, inst.module_name.as_ref());
     }
     for m in design.modules.values() {
         for inst in &m.sub_instances {
-            add_edge(&mut rev, &m.name.as_str(), &inst.module_name.to_string());
+            add_edge(&mut rev, m.name.as_str(), inst.module_name.as_ref());
         }
     }
     let mut rows: Vec<DepRow> = rev
@@ -1023,7 +1023,7 @@ pub fn spawn_sim(
 /// Tidak merekompilasi (design sudah dielaborasi).
 pub fn spawn_synth(tx: Sender<GuiEvent>, design: IrDesign) {
     spawn_worker(move || {
-        let result = (|| -> Result<SynthReport, String> {
+        let result = {
             let out = synthesize(&design, &SynthOpts::default());
             let cap = DeviceCapacity::fpga_x7();
             let fsms = extract_fsms(&design);
@@ -1035,7 +1035,7 @@ pub fn spawn_synth(tx: Sender<GuiEvent>, design: IrDesign) {
                 timing: String::new(),
                 area: String::new(),
             })
-        })();
+        };
         let _ = tx.send(GuiEvent::SynthDone(result));
     });
 }
@@ -1044,7 +1044,7 @@ pub fn spawn_synth(tx: Sender<GuiEvent>, design: IrDesign) {
 /// Dikirim sebagai GuiEvent::FormalDone. Tidak merekompilasi.
 pub fn spawn_formal(tx: Sender<GuiEvent>, design: IrDesign) {
     spawn_worker(move || {
-        let result = (|| -> Result<FormalReport, String> {
+        let result = {
             let mut engine = mivon_formal::FormalEngine::new(mivon_formal::FormalConfig {
                 bound: 20,
                 induction: false,
@@ -1077,13 +1077,14 @@ pub fn spawn_formal(tx: Sender<GuiEvent>, design: IrDesign) {
                 results: details,
                 connectivity,
             })
-        })();
+        };
         let _ = tx.send(GuiEvent::FormalDone(result));
     });
 }
 
 /// Jalankan simulasi pada design ter-elaborasi. Mengembalikan nilai akhir signal
 /// plus trace waveform (ditangkap via VCD temporer → di-parse).
+#[allow(unused_assignments)]
 pub fn run_simulation(
     tx: Sender<GuiEvent>,
     design: &IrDesign,

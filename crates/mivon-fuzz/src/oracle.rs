@@ -2487,10 +2487,8 @@ fn gen_cli_args(rng: &mut crate::Rng, path: &std::path::Path, source: &str) -> V
                     args.push("--coverage".to_string());
                 }
             }
-            "mfmt" => {
-                if rng.chance(25) {
-                    args.push("--check".to_string());
-                }
+            "mfmt" if rng.chance(25) => {
+                args.push("--check".to_string());
             }
             "synth" => {
                 args.push("--check-only".to_string());

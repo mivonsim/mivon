@@ -644,11 +644,10 @@ impl MivonApp {
             match key.code {
                 KeyCode::Up => sidebar::sidebar_select_prev(&mut self.state),
                 KeyCode::Down => sidebar::sidebar_select_next(&mut self.state),
-                KeyCode::Enter => {
-                    if self.state.active_file.is_none() {
+                KeyCode::Enter
+                    if self.state.active_file.is_none() => {
                         sidebar::sidebar_open_selected(&mut self.state);
                     }
-                }
                 _ => {}
             }
             return;

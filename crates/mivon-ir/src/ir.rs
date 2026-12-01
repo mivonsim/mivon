@@ -907,7 +907,7 @@ fn eliminate_unused_signals_in_module(module: &mut IrModule) -> bool {
             .port_map
             .iter()
             .filter_map(|(name, sig_id)| {
-                old_to_new.get(sig_id).map(|new_id| (name.clone(), *new_id))
+                old_to_new.get(sig_id).map(|new_id| (*name, *new_id))
             })
             .collect();
         inst.port_map = Arc::new(remapped);

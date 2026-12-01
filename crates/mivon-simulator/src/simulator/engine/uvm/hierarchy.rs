@@ -131,20 +131,18 @@ impl SimulationEngine {
                 {
                     return true
                 }
-                IrStmt::Block { stmts } | IrStmt::NamedBlock { stmts, .. } => {
-                    if Self::ir_has_run_test(stmts) {
+                IrStmt::Block { stmts } | IrStmt::NamedBlock { stmts, .. }
+                    if Self::ir_has_run_test(stmts) => {
                         return true;
                     }
-                }
                 IrStmt::If {
                     true_branch,
                     false_branch,
                     ..
-                } => {
-                    if Self::ir_has_run_test(true_branch) || Self::ir_has_run_test(false_branch) {
+                }
+                    if (Self::ir_has_run_test(true_branch) || Self::ir_has_run_test(false_branch)) => {
                         return true;
                     }
-                }
                 IrStmt::Case { items, default, .. } => {
                     if Self::ir_has_run_test(default) {
                         return true;
@@ -192,11 +190,10 @@ impl SimulationEngine {
                 | IrStmt::LoopDoWhile { body, .. }
                 | IrStmt::Repeat { body, .. }
                 | IrStmt::Foreach { body, .. }
-                | IrStmt::Delay { body, .. } => {
-                    if Self::ir_has_run_test(body) {
+                | IrStmt::Delay { body, .. }
+                    if Self::ir_has_run_test(body) => {
                         return true;
                     }
-                }
                 IrStmt::Fork { processes, .. } => {
                     for p in processes {
                         if Self::ir_has_run_test(p) {
@@ -218,11 +215,10 @@ impl SimulationEngine {
                     pass_stmt,
                     fail_stmt,
                     ..
-                } => {
-                    if Self::ir_has_run_test(pass_stmt) || Self::ir_has_run_test(fail_stmt) {
+                }
+                    if (Self::ir_has_run_test(pass_stmt) || Self::ir_has_run_test(fail_stmt)) => {
                         return true;
                     }
-                }
                 IrStmt::Cover { pass_stmt, .. } if Self::ir_has_run_test(pass_stmt) => {
                     return true;
                 }
@@ -237,42 +233,38 @@ impl SimulationEngine {
             match s {
                 mivon_ast::Stmt::Expr {
                     expr: mivon_ast::Expr::FuncCall { name, .. },
-                } => {
+                }
                     // VERIF-04: varian uvm_root::run_test sama dgn bare.
-                    if name.as_str() == "run_test" || name.as_str() == "uvm_root::run_test" {
+                    if (name.as_str() == "run_test" || name.as_str() == "uvm_root::run_test") => {
                         return true;
                     }
-                }
                 mivon_ast::Stmt::SysCall { name, .. } if name.as_str() == "run_test" => {
                     return true;
                 }
-                mivon_ast::Stmt::Block { stmts } | mivon_ast::Stmt::NamedBlock { stmts, .. } => {
-                    if Self::ast_has_run_test(stmts) {
+                mivon_ast::Stmt::Block { stmts } | mivon_ast::Stmt::NamedBlock { stmts, .. }
+                    if Self::ast_has_run_test(stmts) => {
                         return true;
                     }
-                }
                 mivon_ast::Stmt::IfElse {
                     true_branch,
                     false_branch,
                     ..
-                } => {
-                    if Self::ast_has_run_test(std::slice::from_ref(true_branch))
+                }
+                    if (Self::ast_has_run_test(std::slice::from_ref(true_branch))
                         || false_branch
                             .as_deref()
-                            .is_some_and(|b| Self::ast_has_run_test(std::slice::from_ref(b)))
-                    {
+                            .is_some_and(|b| Self::ast_has_run_test(std::slice::from_ref(b))))
+                    => {
                         return true;
                     }
-                }
                 mivon_ast::Stmt::LoopForever { stmts, .. }
                 | mivon_ast::Stmt::LoopWhile { stmts, .. }
                 | mivon_ast::Stmt::DoWhile { stmts, .. }
                 | mivon_ast::Stmt::Repeat { stmts, .. }
-                | mivon_ast::Stmt::ForeachLoop { stmts, .. } => {
-                    if Self::ast_has_run_test(stmts) {
+                | mivon_ast::Stmt::ForeachLoop { stmts, .. }
+                    if Self::ast_has_run_test(stmts) => {
                         return true;
                     }
-                }
                 mivon_ast::Stmt::LoopFor {
                     init, step, stmts, ..
                 } => {

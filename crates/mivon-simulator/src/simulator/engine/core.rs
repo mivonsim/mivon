@@ -2792,7 +2792,7 @@ impl SimulationEngine {
 
         // ── Partisi greedy: tiap pid ke grup pertama yang tidak konflik ──
         // Urutkan paling banyak-write dulu untuk packing yang lebih baik.
-        pid_writes.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
+        pid_writes.sort_by_key(|b| std::cmp::Reverse(b.1.len()));
 
         let mut groups: Vec<Vec<usize>> = Vec::new();
         let mut group_writes: Vec<HashSet<usize>> = Vec::new();

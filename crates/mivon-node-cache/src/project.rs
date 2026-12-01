@@ -169,14 +169,13 @@ impl ProjectCache {
             Layout::new(db_root)
         });
         let report = crate::recovery::recover(&layout);
-        if !report.is_empty() {
-            if std::env::var("MIVON_DEBUG_NODE_CACHE").is_ok() {
+        if !report.is_empty()
+            && std::env::var("MIVON_DEBUG_NODE_CACHE").is_ok() {
                 eprintln!(
                     "[node_cache] recovery: completed={} discarded={} tmp={}",
                     report.journals_completed, report.journals_discarded, report.tmp_removed
                 );
             }
-        }
         let precompiled_db = Some(precompiled::PrecompiledDb::open(
             &precompiled::precompiled_root(&layout, pid),
         ));
@@ -338,6 +337,7 @@ impl ProjectCache {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     /// Simpan artefak + siapkan manifest (dipublikasikan saat save).
     fn stage_entry(
         &mut self,
@@ -413,6 +413,7 @@ impl ProjectCache {
         self.files.keys().cloned().collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     /// Rekam metadata file. Menambah counter `changed` bila hash berubah.
     pub fn record_file(
         &mut self,
@@ -843,7 +844,7 @@ impl ProjectCache {
         graph.note = note.to_string();
         graph.index = Some(index_node);
         graph.entries = self.entries.values().cloned().collect();
-        graph.entries.sort_by(|a, b| a.node.cmp(&b.node));
+        graph.entries.sort_by_key(|a| a.node);
 
         let graph_id = self.graph_store().write(&graph)?;
         let txn = Transaction::begin(&self.layout, &self.pid, graph_id, generation)?;

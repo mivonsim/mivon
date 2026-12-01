@@ -46,31 +46,23 @@ pub(crate) fn dispatch_batch(a: &crate::cli::MbatchArgs) -> ! {
     exit_tool(result);
 }
 
-pub(crate) fn dispatch_memcheck(a: &crate::cli::MmemcheckArgs) -> ! {
-    let result: Result<(), SimError> = (|| {
-        Ok(())
-    })();
+pub(crate) fn dispatch_memcheck(_a: &crate::cli::MmemcheckArgs) -> ! {
+    let result: Result<(), SimError> = Ok(());
     exit_tool(result);
 }
 
-pub(crate) fn dispatch_tbgen(a: &crate::cli::MtbgenArgs) -> ! {
-    let result: Result<(), SimError> = (|| {
-        Ok(())
-    })();
+pub(crate) fn dispatch_tbgen(_a: &crate::cli::MtbgenArgs) -> ! {
+    let result: Result<(), SimError> = Ok(());
     exit_tool(result);
 }
 
-pub(crate) fn dispatch_verif_dashboard(a: &crate::cli::MdashboardArgs) -> ! {
-    let result: Result<(), SimError> = (|| {
-        Ok(())
-    })();
+pub(crate) fn dispatch_verif_dashboard(_a: &crate::cli::MdashboardArgs) -> ! {
+    let result: Result<(), SimError> = Ok(());
     exit_tool(result);
 }
 
-pub(crate) fn dispatch_license(a: &crate::cli::MlicenseArgs) -> ! {
-    let result: Result<(), SimError> = (|| {
-        Ok(())
-    })();
+pub(crate) fn dispatch_license(_a: &crate::cli::MlicenseArgs) -> ! {
+    let result: Result<(), SimError> = Ok(());
     exit_tool(result);
 }
 
@@ -200,9 +192,9 @@ pub(crate) fn dispatch_ipxact(a: &crate::cli::MipxactArgs) -> ! {
         match &a.cmd {
             crate::cli::MipxactCmd::Generate {
                 module,
-                vendor,
-                library,
-                version,
+                vendor: _,
+                library: _,
+                version: _,
                 output,
                 inputs,
                 outputs,
@@ -224,7 +216,7 @@ pub(crate) fn dispatch_ipxact(a: &crate::cli::MipxactArgs) -> ! {
                     })
                     .collect();
                 let _ = outputs;
-                let component = IpxactComponent::from_module(&module, &ports);
+                let component = IpxactComponent::from_module(module, &ports);
                 let xml = component.to_xml();
                 if let Some(path) = output {
                     component.save_xml(Path::new(&path)).map_err(|e| {
@@ -451,9 +443,9 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
 
 /// mfarm — Simulation farm orchestration (distributed job scheduler).
 pub(crate) fn dispatch_mfarm(a: &crate::cli::MfarmArgs) -> ! {
-    let result: Result<(), SimError> = (|| {
+    let result: Result<(), SimError> = {
         use mivon_api::tools::sim_farm::{FarmConfig, Priority, SimFarm};
-        use mivon_core::error::SimError;
+        
 
         let mut farm = SimFarm::new(FarmConfig::default());
 
@@ -563,7 +555,7 @@ pub(crate) fn dispatch_mfarm(a: &crate::cli::MfarmArgs) -> ! {
                 }
             }
             crate::cli::MfarmCmd::Heartbeat { id } => {
-                if farm.heartbeat(&id) {
+                if farm.heartbeat(id) {
                     println!("Worker '{}' heartbeat diterima", id);
                 } else {
                     println!("Worker '{}' tidak ditemukan", id);
@@ -584,14 +576,14 @@ pub(crate) fn dispatch_mfarm(a: &crate::cli::MfarmArgs) -> ! {
             }
         }
         Ok(())
-    })();
+    };
     exit_tool(result);
 }
 
 /// mcdb — Collaborative debug session management.
 pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
     let result: Result<(), SimError> = (|| {
-        use mivon_api::tools::collab_debug::{CollabDebugManager, DebugSession, SharedBreakpoint};
+        use mivon_api::tools::collab_debug::{CollabDebugManager, SharedBreakpoint};
         use std::path::Path;
 
         let cmd = a.command.as_deref().unwrap_or("");
@@ -601,7 +593,7 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                     SimError::with_diag(DiagCode::IoError, "--mcdb-session required")
                 })?;
                 let owner = a.source_files.as_deref().unwrap_or("").to_string();
-                let mut manager = CollabDebugManager::load(Path::new(&a.db));
+                let manager = CollabDebugManager::load(Path::new(&a.db));
                 if manager.create_session(session_id, &owner) {
                     manager.save(Path::new(&a.db)).map_err(|e| {
                         SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
@@ -646,7 +638,7 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                 let user = a.user.as_deref().ok_or_else(|| {
                     SimError::with_diag(DiagCode::IoError, "--mcdb-user required")
                 })?;
-                let mut manager = CollabDebugManager::load(Path::new(&a.db));
+                let manager = CollabDebugManager::load(Path::new(&a.db));
                 if manager.join_session(session_id, user) {
                     manager.save(Path::new(&a.db)).map_err(|e| {
                         SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
@@ -667,7 +659,7 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                     SimError::with_diag(DiagCode::IoError, "--mcdb-bp-signal required")
                 })?;
                 let bp_cond = a.bp_cond.as_deref().unwrap_or("").to_string();
-                let mut manager = CollabDebugManager::load(Path::new(&a.db));
+                let manager = CollabDebugManager::load(Path::new(&a.db));
                 if manager.with_session_mut(session_id, |session| {
                     session.set_breakpoint(SharedBreakpoint {
                         id: bp_id.to_string(),
@@ -691,7 +683,7 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                 let bp_id = a.bp_id.as_deref().ok_or_else(|| {
                     SimError::with_diag(DiagCode::IoError, "--mcdb-bp-id required")
                 })?;
-                let mut manager = CollabDebugManager::load(Path::new(&a.db));
+                let manager = CollabDebugManager::load(Path::new(&a.db));
                 if manager.with_session_mut(session_id, |session| {
                     session.remove_breakpoint(bp_id);
                 }) {
@@ -707,7 +699,7 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                 let session_id = a.top.as_deref().ok_or_else(|| {
                     SimError::with_diag(DiagCode::IoError, "--mcdb-session required")
                 })?;
-                let mut manager = CollabDebugManager::load(Path::new(&a.db));
+                let manager = CollabDebugManager::load(Path::new(&a.db));
                 if manager.remove_session(session_id) {
                     manager.save(Path::new(&a.db)).map_err(|e| {
                         SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
@@ -718,7 +710,7 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                 }
             }
             "clear-sessions" => {
-                let mut manager = CollabDebugManager::load(Path::new(&a.db));
+                let manager = CollabDebugManager::load(Path::new(&a.db));
                 manager.clear_sessions();
                 manager.save(Path::new(&a.db)).map_err(|e| {
                     SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))

@@ -501,7 +501,7 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                         let mut found = false;
                         while k < n {
                             if let (_, _, Tok::Word(w2)) = &toks[k] {
-                                if w2.to_ascii_lowercase() == "end" {
+                                if w2.eq_ignore_ascii_case("end") {
                                     found = true;
                                     break;
                                 }
@@ -536,7 +536,7 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                     if let (Tok::Word(an), Tok::Word(ofw), Tok::Word(en)) =
                         (&toks[i + 1].2, &toks[i + 2].2, &toks[i + 3].2)
                     {
-                        if ofw.to_ascii_lowercase() == "of" {
+                        if ofw.eq_ignore_ascii_case("of") {
                             let arch_line = *ln;
                             let aname = an.clone();
                             let ename = en.clone();
@@ -544,7 +544,7 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                             let mut is_k = i + 4;
                             while is_k < n {
                                 if let (_, _, Tok::Word(w2)) = &toks[is_k] {
-                                    if w2.to_ascii_lowercase() == "is" {
+                                    if w2.eq_ignore_ascii_case("is") {
                                         break;
                                     }
                                 }
@@ -559,7 +559,7 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                             let mut found = false;
                             while k < n {
                                 if let (_, _, Tok::Word(w2)) = &toks[k] {
-                                    if w2.to_ascii_lowercase() == "end" {
+                                    if w2.eq_ignore_ascii_case("end") {
                                         // Lewati `end` bersarang (mis. `end
                                         // component`, `end if`, `end case`).
                                         // Penutup arsitektur adalah `end`
@@ -634,7 +634,7 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                     let mut kind = VhdlPackageKind::Decl;
                     let mut name_idx = i + 1;
                     if let Some((_, _, Tok::Word(nx))) = toks.get(i + 1) {
-                        if nx.to_ascii_lowercase() == "body" {
+                        if nx.eq_ignore_ascii_case("body") {
                             kind = VhdlPackageKind::Body;
                             name_idx = i + 2;
                         }
@@ -655,14 +655,14 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                     // Lewati `end function`/`end procedure` (penutup).
                     let prev_is_end = matches!(
                         toks.get(i.wrapping_sub(1)),
-                        Some((_, _, Tok::Word(pw))) if pw.to_ascii_lowercase() == "end"
+                        Some((_, _, Tok::Word(pw))) if pw.eq_ignore_ascii_case("end")
                     );
                     if prev_is_end {
                         i += 1;
                         continue;
                     }
                     let mline = *ln;
-                    let kind = if w.to_ascii_lowercase() == "function" {
+                    let kind = if w.eq_ignore_ascii_case("function") {
                         VhdlSubprogramKind::Function
                     } else {
                         VhdlSubprogramKind::Procedure
@@ -1161,7 +1161,7 @@ pub fn extract_types(src: &str) -> Vec<VhdlTypeDecl> {
             if lw == "type" || lw == "subtype" {
                 let prev_is_end = matches!(
                     toks.get(i.wrapping_sub(1)),
-                    Some((_, _, Tok::Word(pw))) if pw.to_ascii_lowercase() == "end"
+                    Some((_, _, Tok::Word(pw))) if pw.eq_ignore_ascii_case("end")
                 );
                 if prev_is_end {
                     i += 1;
@@ -1179,7 +1179,7 @@ pub fn extract_types(src: &str) -> Vec<VhdlTypeDecl> {
                 let mut j = i + 2;
                 while j < n {
                     if let (_, _, Tok::Word(wj)) = &toks[j] {
-                        if wj.to_ascii_lowercase() == "is" {
+                        if wj.eq_ignore_ascii_case("is") {
                             is_j = Some(j);
                             break;
                         }
@@ -1190,7 +1190,7 @@ pub fn extract_types(src: &str) -> Vec<VhdlTypeDecl> {
                     VhdlTypeKind::Subtype
                 } else if let Some(k) = is_j {
                     match toks.get(k + 1) {
-                        Some((_, _, Tok::Word(wk))) if wk.to_ascii_lowercase() == "record" => {
+                        Some((_, _, Tok::Word(wk))) if wk.eq_ignore_ascii_case("record") => {
                             VhdlTypeKind::Record
                         }
                         Some((_, _, Tok::Punct('('))) => VhdlTypeKind::Enum,
@@ -1229,10 +1229,10 @@ pub fn extract_constants(src: &str) -> Vec<VhdlConstant> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "constant" {
+            if w.eq_ignore_ascii_case("constant") {
                 let prev_is_end = matches!(
                     toks.get(i.wrapping_sub(1)),
-                    Some((_, _, Tok::Word(pw))) if pw.to_ascii_lowercase() == "end"
+                    Some((_, _, Tok::Word(pw))) if pw.eq_ignore_ascii_case("end")
                 );
                 if prev_is_end {
                     i += 1;
@@ -1312,10 +1312,10 @@ pub fn extract_aliases(src: &str) -> Vec<VhdlAlias> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "alias" {
+            if w.eq_ignore_ascii_case("alias") {
                 let prev_is_end = matches!(
                     toks.get(i.wrapping_sub(1)),
-                    Some((_, _, Tok::Word(pw))) if pw.to_ascii_lowercase() == "end"
+                    Some((_, _, Tok::Word(pw))) if pw.eq_ignore_ascii_case("end")
                 );
                 if prev_is_end {
                     i += 1;
@@ -1347,7 +1347,7 @@ pub fn extract_aliases(src: &str) -> Vec<VhdlAlias> {
                 let mut k = i + 2;
                 while k + 1 < n {
                     if let Some((_, _, Tok::Word(kw))) = toks.get(k) {
-                        if kw.to_ascii_lowercase() == "is" {
+                        if kw.eq_ignore_ascii_case("is") {
                             if let Some((_, _, Tok::Word(tg))) = toks.get(k + 1) {
                                 target = tg.clone();
                             }
@@ -1387,10 +1387,10 @@ pub fn extract_configuration(src: &str) -> Vec<VhdlConfiguration> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "configuration" {
+            if w.eq_ignore_ascii_case("configuration") {
                 let prev_is_end = matches!(
                     toks.get(i.wrapping_sub(1)),
-                    Some((_, _, Tok::Word(pw))) if pw.to_ascii_lowercase() == "end"
+                    Some((_, _, Tok::Word(pw))) if pw.eq_ignore_ascii_case("end")
                 );
                 if prev_is_end {
                     i += 1;
@@ -1408,7 +1408,7 @@ pub fn extract_configuration(src: &str) -> Vec<VhdlConfiguration> {
                 let mut j = i + 2;
                 while j + 1 < n {
                     if let Some((_, _, Tok::Word(kw))) = toks.get(j) {
-                        if kw.to_ascii_lowercase() == "of" {
+                        if kw.eq_ignore_ascii_case("of") {
                             if let Some((_, _, Tok::Word(ent))) = toks.get(j + 1) {
                                 entity = ent.clone();
                             }
@@ -1448,7 +1448,7 @@ pub fn extract_variable(src: &str) -> Vec<VhdlVariable> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "variable" {
+            if w.eq_ignore_ascii_case("variable") {
                 let name = match toks.get(i + 1) {
                     Some((_, _, Tok::Word(nx))) => nx.clone(),
                     _ => {
@@ -1462,11 +1462,8 @@ pub fn extract_variable(src: &str) -> Vec<VhdlVariable> {
                 let mut j = i + 2;
                 while j + 1 < n {
                     if matches!(&toks[j].2, Tok::Punct(':')) {
-                        match toks.get(j + 1) {
-                            Some((_, _, Tok::Word(ty))) => {
-                                type_name = ty.clone();
-                            }
-                            _ => {}
+                        if let Some((_, _, Tok::Word(ty))) = toks.get(j + 1) {
+                            type_name = ty.clone();
                         }
                         break;
                     }
@@ -1524,7 +1521,7 @@ pub fn extract_file(src: &str) -> Vec<VhdlFile> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "file" {
+            if w.eq_ignore_ascii_case("file") {
                 let name = match toks.get(i + 1) {
                     Some((_, _, Tok::Word(nx))) => nx.clone(),
                     _ => {
@@ -1551,7 +1548,7 @@ pub fn extract_file(src: &str) -> Vec<VhdlFile> {
                         break;
                     }
                     if let Some((_, _, Tok::Word(kw))) = toks.get(k) {
-                        if kw.to_ascii_lowercase() == "is" {
+                        if kw.eq_ignore_ascii_case("is") {
                             // Path boleh berupa string literal ("x") — lewati
                             // tanda kutip lalu ambil word isinya.
                             if let Some((_, _, Tok::Word(pt))) = toks.get(k + 1) {
@@ -1597,7 +1594,7 @@ pub fn extract_attribute(src: &str) -> Vec<VhdlAttribute> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "attribute" {
+            if w.eq_ignore_ascii_case("attribute") {
                 let name = match toks.get(i + 1) {
                     Some((_, _, Tok::Word(nx))) => nx.clone(),
                     _ => {
@@ -1650,7 +1647,7 @@ pub fn extract_group(src: &str) -> Vec<VhdlGroup> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "group" {
+            if w.eq_ignore_ascii_case("group") {
                 let name = match toks.get(i + 1) {
                     Some((_, _, Tok::Word(nx))) => nx.clone(),
                     _ => {
@@ -1709,9 +1706,9 @@ pub fn extract_component_inst(src: &str) -> Vec<VhdlComponentInst> {
         if matches!(&toks[i + 1].2, Tok::Punct(':')) {
             if let Tok::Word(name) = &toks[i + 2].2 {
                 if let Tok::Word(kw) = &toks[i + 3].2 {
-                    if kw.to_ascii_lowercase() == "port" {
+                    if kw.eq_ignore_ascii_case("port") {
                         if let Tok::Word(kw2) = &toks[i + 4].2 {
-                            if kw2.to_ascii_lowercase() == "map" {
+                            if kw2.eq_ignore_ascii_case("map") {
                                 out.push(VhdlComponentInst {
                                     label: label.clone(),
                                     name: name.clone(),
@@ -1745,7 +1742,7 @@ pub fn extract_block(src: &str) -> Vec<VhdlBlock> {
         if let Tok::Word(label) = t {
             if matches!(&toks[i + 1].2, Tok::Punct(':')) {
                 if let Tok::Word(kw) = &toks[i + 2].2 {
-                    if kw.to_ascii_lowercase() == "block" {
+                    if kw.eq_ignore_ascii_case("block") {
                         out.push(VhdlBlock {
                             label: label.clone(),
                             line: *ln,
@@ -1774,7 +1771,7 @@ pub fn extract_assert(src: &str) -> Vec<VhdlAssert> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "assert" {
+            if w.eq_ignore_ascii_case("assert") {
                 out.push(VhdlAssert { line: *ln });
                 let mut j = i + 1;
                 while j < n {
@@ -1807,7 +1804,7 @@ pub fn extract_report(src: &str) -> Vec<VhdlReport> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "report" {
+            if w.eq_ignore_ascii_case("report") {
                 out.push(VhdlReport { line: *ln });
                 let mut j = i + 1;
                 while j < n {
@@ -1840,7 +1837,7 @@ pub fn extract_wait(src: &str) -> Vec<VhdlWait> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "wait" {
+            if w.eq_ignore_ascii_case("wait") {
                 out.push(VhdlWait { line: *ln });
                 let mut j = i + 1;
                 while j < n {
@@ -1897,11 +1894,11 @@ pub fn extract_generate(src: &str) -> Vec<VhdlGenerate> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "generate" {
+            if w.eq_ignore_ascii_case("generate") {
                 // Lewati `end generate` (kata sebelumnya = `end`).
                 if i >= 1 {
                     if let Tok::Word(pw) = &toks[i - 1].2 {
-                        if pw.to_ascii_lowercase() == "end" {
+                        if pw.eq_ignore_ascii_case("end") {
                             i += 1;
                             continue;
                         }
@@ -1935,7 +1932,7 @@ pub fn extract_null_stmt(src: &str) -> Vec<VhdlNullStmt> {
     while i + 1 < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "null" && matches!(&toks[i + 1].2, Tok::Punct(';')) {
+            if w.eq_ignore_ascii_case("null") && matches!(&toks[i + 1].2, Tok::Punct(';')) {
                 out.push(VhdlNullStmt { line: *ln });
                 i += 2;
                 continue;
@@ -1959,11 +1956,11 @@ pub fn extract_if_stmt(src: &str) -> Vec<VhdlIfStmt> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "if" {
+            if w.eq_ignore_ascii_case("if") {
                 // Lewati `end if`.
                 if i >= 1 {
                     if let Tok::Word(pw) = &toks[i - 1].2 {
-                        if pw.to_ascii_lowercase() == "end" {
+                        if pw.eq_ignore_ascii_case("end") {
                             i += 1;
                             continue;
                         }
@@ -1990,11 +1987,11 @@ pub fn extract_case_stmt(src: &str) -> Vec<VhdlCaseStmt> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "case" {
+            if w.eq_ignore_ascii_case("case") {
                 // Lewati `end case`.
                 if i >= 1 {
                     if let Tok::Word(pw) = &toks[i - 1].2 {
-                        if pw.to_ascii_lowercase() == "end" {
+                        if pw.eq_ignore_ascii_case("end") {
                             i += 1;
                             continue;
                         }
@@ -2021,11 +2018,11 @@ pub fn extract_loop_stmt(src: &str) -> Vec<VhdlLoopStmt> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "loop" {
+            if w.eq_ignore_ascii_case("loop") {
                 // Lewati `end loop`.
                 if i >= 1 {
                     if let Tok::Word(pw) = &toks[i - 1].2 {
-                        if pw.to_ascii_lowercase() == "end" {
+                        if pw.eq_ignore_ascii_case("end") {
                             i += 1;
                             continue;
                         }
@@ -2078,7 +2075,7 @@ pub fn extract_return_stmt(src: &str) -> Vec<VhdlReturnStmt> {
     while i < n {
         let (ln, _, t) = &toks[i];
         if let Tok::Word(w) = t {
-            if w.to_ascii_lowercase() == "return" {
+            if w.eq_ignore_ascii_case("return") {
                 out.push(VhdlReturnStmt { line: *ln });
             }
         }

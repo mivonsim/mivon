@@ -280,11 +280,10 @@ fn collect_loop_init_names(s: Option<&Stmt>, out: &mut Vec<Symbol>) {
         Some(Stmt::BlockingAssign {
             lhs: Expr::Ident { name, .. },
             ..
-        }) => {
-            if !out.contains(name) {
+        })
+            if !out.contains(name) => {
                 out.push(*name);
             }
-        }
         Some(Stmt::Block { stmts }) => {
             for st in stmts {
                 collect_loop_init_names(Some(st), out);

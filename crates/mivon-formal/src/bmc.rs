@@ -197,7 +197,7 @@ impl FormalEngine {
             }
 
             // 3b: Frame constraints — unassigned signals retain previous value
-            for i in 0..n_signals {
+            for (i, _) in sig_vars[d as usize].iter().enumerate().take(n_signals) {
                 if !all_assigned.contains(&i) {
                     let prev = &sig_vars[(d - 1) as usize][i];
                     let curr = &sig_vars[d as usize][i];
@@ -395,7 +395,7 @@ impl FormalEngine {
                 }
             }
             // Frame constraints — sinyal tanpa driver mempertahankan nilai.
-            for i in 0..n_signals {
+            for (i, _) in sig_vars[d].iter().enumerate().take(n_signals) {
                 if !all_assigned.contains(&i) {
                     let prev = &sig_vars[d - 1][i];
                     let curr = &sig_vars[d][i];
@@ -791,12 +791,11 @@ fn walk_assignments(
                 lhs: IrLValue::Signal(id, _),
                 rhs,
                 ..
-            } => {
-                if !seen.contains(id) {
+            }
+                if !seen.contains(id) => {
                     seen.insert(*id);
                     result.push((*id, Box::new(rhs.clone())));
                 }
-            }
             IrStmt::Block { stmts: inner } => {
                 walk_assignments(inner, result, seen);
             }
@@ -995,7 +994,7 @@ impl FormalEngine {
                     }
                 }
             }
-            for i in 0..n_signals {
+            for (i, _) in sig_vars[d as usize].iter().enumerate().take(n_signals) {
                 if !all_assigned.contains(&i) {
                     solver.assert(sig_vars[(d - 1) as usize][i].eq(&sig_vars[d as usize][i]));
                 }
@@ -1167,7 +1166,7 @@ impl FormalEngine {
                         }
                     }
                 }
-                for i in 0..n_signals {
+                for (i, _) in sig_vars[d as usize].iter().enumerate().take(n_signals) {
                     if !all_assigned.contains(&i) {
                         solver.assert(sig_vars[(d - 1) as usize][i].eq(&sig_vars[d as usize][i]));
                     }

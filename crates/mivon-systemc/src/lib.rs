@@ -549,7 +549,7 @@ pub fn scan(src: &str) -> Result<SystemCScan, SystemCScanError> {
                         }
                     } else if let Some((_, Tok::Word(cn))) = toks.get(k) {
                         name = cn.clone();
-                        k = k + 1;
+                        k += 1;
                     }
                     if !name.is_empty() {
                         res.channels.push(SystemCChannel {

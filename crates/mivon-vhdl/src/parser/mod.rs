@@ -769,7 +769,7 @@ impl Parser {
             // Scalar range type: range left to/downto right
             let left = self.consume_ident()?;
             let direction = if self.check(&Token::To) { "to" } else { "downto" };
-            if self.check(&Token::To) { self.advance(); } else { self.advance(); } // downto
+            self.advance(); // downto
             let right = self.consume_ident()?;
             VhdlTypeDef::ScalarRange { left, right, direction: direction.to_string() }
         };
@@ -788,7 +788,7 @@ impl Parser {
             self.advance();
             let left = self.consume_ident()?;
             let dir = if self.check(&Token::To) { "to" } else { "downto" };
-            if self.check(&Token::To) { self.advance(); } else { self.advance(); }
+            self.advance();
             let right = self.consume_ident()?;
             Some(format!("range {} {} {}", left, dir, right))
         } else {
@@ -842,12 +842,11 @@ impl Parser {
             self.expect(Token::RParen)?;
         }
 
-        if is_function {
-            if self.check(&Token::Return) {
+        if is_function
+            && self.check(&Token::Return) {
                 self.advance();
                 return_type = Some(self.consume_ident()?);
             }
-        }
 
         self.expect(Token::Is)?;
 

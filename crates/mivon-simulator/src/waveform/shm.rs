@@ -295,7 +295,7 @@ impl ShmWriter {
         if !self.index.is_empty() {
             self.write_all(b"$index\n")?;
             // Collect index entries to avoid borrow conflict.
-            let index_entries: Vec<_> = self.index.iter().cloned().collect();
+            let index_entries: Vec<_> = self.index.to_vec();
             for entry in index_entries {
                 let line = format!("{} {} {}\n", entry.time, entry.file_offset, entry.signal_count);
                 self.write_all(line.as_bytes())?;

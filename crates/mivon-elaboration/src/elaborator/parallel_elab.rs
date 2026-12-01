@@ -70,7 +70,7 @@ impl ParallelElaborator for RayonElaborator {
     {
         let results: Vec<ElaboratedModule> = modules
             .par_iter()
-            .map(|m| ElaboratedModule { name: m.name.clone() })
+            .map(|m| ElaboratedModule { name: m.name })
             .collect();
         Ok(results)
     }

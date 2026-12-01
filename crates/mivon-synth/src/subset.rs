@@ -5,7 +5,7 @@
 //! daftar issue + skor sintesizability per modul (estimasi persentase).
 
 use mivon_core::intern::Symbol;
-use mivon_ir::{IrDesign, IrExpr, IrLValue, IrModule, IrStmt, LogicVec, Process, SignalInfo};
+use mivon_ir::{IrDesign, IrExpr, IrLValue, IrModule, IrStmt, Process, SignalInfo};
 
 /// Severity issue SYN.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -309,8 +309,8 @@ impl Ctx {
                 );
                 *err += 1;
             }
-            IrStmt::Repeat { count, .. } => {
-                if !expr_is_const(count) {
+            IrStmt::Repeat { count, .. }
+                if !expr_is_const(count) => {
                     self.push(
                         module,
                         "SYN-8",
@@ -319,9 +319,8 @@ impl Ctx {
                     );
                     *err += 1;
                 }
-            }
-            IrStmt::LoopFor { cond, .. } => {
-                if !expr_is_const(cond) {
+            IrStmt::LoopFor { cond, .. }
+                if !expr_is_const(cond) => {
                     self.push(
                         module,
                         "SYN-8",
@@ -330,7 +329,6 @@ impl Ctx {
                     );
                     *err += 1;
                 }
-            }
             IrStmt::MethodCallStmt { obj, .. } => {
                 self.check_expr_for_class(obj, module, err, warn);
             }

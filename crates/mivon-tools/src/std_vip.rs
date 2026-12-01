@@ -3,11 +3,11 @@
 //!
 //! Model library VIP standar untuk protokol industri (stage 1: model data
 //! + register/enable). Stage 2 menambahkan DDR command checker (decode
-//! JEDEC 3-bit + validasi reserved). Stage 3 menambahkan decoder + validasi
-//! enkoding perintah USB/PCIe/Ethernet (decode + flag reserved/invalid).
-//! Belum di-wire ke engine/VIP runtime — alat diagnostik mandiri.
-//! Sisa open: runtime VIP assertion library (di-drive saat simulasi, bukan
-//! post-sim decode).
+//!   JEDEC 3-bit + validasi reserved). Stage 3 menambahkan decoder + validasi
+//!   enkoding perintah USB/PCIe/Ethernet (decode + flag reserved/invalid).
+//!   Belum di-wire ke engine/VIP runtime — alat diagnostik mandiri.
+//!   Sisa open: runtime VIP assertion library (di-drive saat simulasi, bukan
+//!   post-sim decode).
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

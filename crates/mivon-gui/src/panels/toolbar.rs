@@ -8,7 +8,6 @@ use ratatui::{
 };
 
 use crate::state::GuiState;
-use crate::theme::Theme;
 
 pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     let theme = state.theme;

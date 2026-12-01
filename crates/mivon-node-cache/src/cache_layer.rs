@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 
 /// Kategori artefak pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum CacheCategory {
+    #[default]
     Preprocess,
     Lexer,
     Parser,
@@ -203,11 +205,6 @@ impl CategoryStats {
     }
 }
 
-impl Default for CacheCategory {
-    fn default() -> Self {
-        CacheCategory::Preprocess
-    }
-}
 
 /// Statistik seluruh lapisan.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

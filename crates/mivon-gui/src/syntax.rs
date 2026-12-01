@@ -201,11 +201,11 @@ pub fn highlight_line(line: &str) -> HighlightedLine {
                 .map(|p| i + p)
                 .unwrap_or(n);
             let word = &line[i..j];
-            let styled = if KEYWORDS.iter().any(|&kw| kw == word) {
+            let styled = if KEYWORDS.contains(&word) {
                 SpanStyle::styled(word.to_string(), kw_style())
-            } else if SYSTEM_FUNCS.iter().any(|&sf| sf == word) {
+            } else if SYSTEM_FUNCS.contains(&word) {
                 SpanStyle::styled(word.to_string(), system_func_style())
-            } else if TYPES.iter().any(|&ty| ty == word) {
+            } else if TYPES.contains(&word) {
                 SpanStyle::styled(word.to_string(), type_style())
             } else {
                 SpanStyle::plain(word.to_string())

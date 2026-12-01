@@ -2921,7 +2921,7 @@ impl X86Cpu {
             let step = self.dir_step(n);
             self.si32_set((si as i64 + step as i64) as u32);
             self.di32_set((di as i64 + step as i64) as u32);
-            if std::env::var("MIVON_X86_TRACE").is_ok() && !rep && false {
+            if false {
                 eprintln!("MOVS after: si=0x{:x} di=0x{:x}", self.si32(), self.di32());
             }
             if !rep {

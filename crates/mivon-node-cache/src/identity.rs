@@ -169,6 +169,7 @@ impl<'a> NodeFingerprint<'a> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Fingerprint untuk node tanpa input/dependency eksplisit.
 pub fn fingerprint(
     stage: &str,

@@ -6,9 +6,6 @@ use std::sync::Arc;
 
 use super::backend::{spawn_compile, spawn_sim, spawn_synth, spawn_formal, spawn_term, DebugConfig};
 use super::state::GuiState;
-use mivon_timing::{
-    analyze, estimate_area, render_area_report, render_timing_report, Constraint, TimingOptions,
-};
 
 /// Buka folder project (paksa direktori kerja saat ini sebagai project).
 pub fn trigger_open_project(state: &mut GuiState) {

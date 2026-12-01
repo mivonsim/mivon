@@ -122,8 +122,8 @@ impl Parser {
             return Ok(seq); // bukan repetition, biarkan caller lain yang tangani
         }
         let second = self.peek_ahead(2);
-        match first {
-            &Token::Star => {
+        match *first {
+            Token::Star => {
                 match second {
                     Token::Number { value, base, .. } => {
                         // `[*N]` — consecutive repetition
@@ -153,7 +153,7 @@ impl Parser {
                     _ => Err(self.err("expected number or ']' after '[*' in sequence repetition")),
                 }
             }
-            &Token::Plus => {
+            Token::Plus => {
                 match second {
                     Token::RBrack => {
                         // `[+]` — goto repetition: 1 or more
@@ -205,7 +205,7 @@ impl Parser {
                 )),
             );
         }
-        Ok(self.parse_sequence_repetition(seq)?)
+        self.parse_sequence_repetition(seq)
     }
 
     /// LANG-42: parse body sequence/property SVA (IEEE 1800-2017 §16.9):

@@ -249,7 +249,7 @@ impl SymbolIndex {
     /// Catat pemakaian simbol oleh sebuah file.
     pub fn add_use(&mut self, file: PathBuf, name: String) {
         let list = self.uses.entry(file).or_default();
-        if !list.iter().any(|n| *n == name) {
+        if !list.contains(&name) {
             list.push(name);
         }
     }

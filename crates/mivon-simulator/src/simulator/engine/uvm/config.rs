@@ -204,13 +204,12 @@ impl SimulationEngine {
                 let test_name = arg_vals.first().map(logicvec_to_string).unwrap_or_default();
                 self.run_uvm_test(&test_name)?;
             }
-            "uvm_tr_database::get_db" => {
+            "uvm_tr_database::get_db"
                 // VERIF-18: singleton db sebagai statement — pastikan id ada.
-                if self.uvm_tr_db_id.is_none() {
+                if self.uvm_tr_db_id.is_none() => {
                     let id = self.state.alloc_object(Symbol::intern("uvm_tr_database"));
                     self.uvm_tr_db_id = Some(id);
                 }
-            }
             "uvm_tr_database::get_stream" => {
                 // VERIF-18: get_stream(name) sebagai statement — buat stream.
                 let stream_name = arg_vals.first().map(logicvec_to_string).unwrap_or_default();

@@ -508,15 +508,12 @@ impl SsaFunction {
                     if *v == from { *v = to; }
                 }
             }
-            Instruction::Branch { cond, .. } => {
-                if *cond == from { *cond = to; }
-            }
-            Instruction::Return(v) => {
-                if *v == from { *v = to; }
-            }
-            Instruction::Store(_, v) => {
-                if *v == from { *v = to; }
-            }
+            Instruction::Branch { cond, .. }
+                if *cond == from => { *cond = to; }
+            Instruction::Return(v)
+                if *v == from => { *v = to; }
+            Instruction::Store(_, v)
+                if *v == from => { *v = to; }
             _ => {}
         }
     }
@@ -746,9 +743,9 @@ impl SsaFunction {
         // dom[b][d] means "d dominates b" (per dominators() doc), so B dominates D
         // is checked as dom[D][B].
         let mut loop_headers: Vec<usize> = Vec::new();
-        for d in 0..n {
+        for (d, dom_row) in dom.iter().enumerate().take(n) {
             for b in self.successors(d) {
-                if b != d && dom[d][b] && !loop_headers.contains(&b) {
+                if b != d && dom_row[b] && !loop_headers.contains(&b) {
                     loop_headers.push(b);
                 }
             }
@@ -763,9 +760,9 @@ impl SsaFunction {
             let mut loop_body: HashSet<usize> = HashSet::new();
             loop_body.insert(header);
 
-            for d in 0..n {
+            for (d, dom_row) in dom.iter().enumerate().take(n) {
                 // header dominates d iff dom[d][header] (d is dominated by header).
-                if !dom[d][header] {
+                if !dom_row[header] {
                     continue;
                 }
                 for b in self.successors(d) {
@@ -899,8 +896,8 @@ fn ensure_vnum(
     next_num: &mut usize,
     v: Value,
 ) {
-    if !vnum.contains_key(&v) {
-        vnum.insert(v, *next_num);
+    if let std::collections::hash_map::Entry::Vacant(e) = vnum.entry(v) {
+        e.insert(*next_num);
         def_for_num.insert(*next_num, v);
         *next_num += 1;
     }

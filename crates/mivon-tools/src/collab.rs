@@ -346,7 +346,7 @@ impl ReviewStore {
 
     /// Apakah tersedia setidaknya satu ulasan?
     pub fn has_reviews(&self) -> bool {
-        self.list_reviews().len() > 0
+        !self.list_reviews().is_empty()
     }
 }
 

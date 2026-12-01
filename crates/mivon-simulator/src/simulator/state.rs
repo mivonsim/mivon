@@ -106,7 +106,6 @@ impl WideMem {
 // Stage 2+: `signals`/`next_signals` akan diganti oleh `signal_cells`
 /// penuh, lalu RCU snapshot ditambahkan.
 /// ARSITEKTUR-04 Stage 1: Per-signal fine-grained locking cell.
-
 /// `SignalCell` membungkus `Mutex<LogicVec>` sehingga tiap sinyal punya
 /// kunci sendiri. Baca menulis melalui guard sehingga concurrent access
 /// (DAG parallel, multi-thread engine) tidak perlu clone seluruh snapshot

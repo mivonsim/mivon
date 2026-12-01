@@ -2393,8 +2393,8 @@ impl Elaborator {
                         for pkg_item in items {
                             {
                                 match pkg_item {
-                                    PackageItem::Param(p) => {
-                                        if !effective_params.contains_key(&p.name) {
+                                    PackageItem::Param(p)
+                                        if !effective_params.contains_key(&p.name) => {
                                             if let Some(expr) = &p.default {
                                                 if let Ok(val) =
                                                     const_eval_with_params(expr, &effective_params)
@@ -2421,7 +2421,6 @@ impl Elaborator {
                                                 }
                                             }
                                         }
-                                    }
                                     PackageItem::Typedef(td) => {
                                         if !self.typedef_map.contains_key(&td.name) {
                                             let width = self.resolve_typedef_width_dims(
@@ -3452,11 +3451,10 @@ impl Elaborator {
         for item in &expanded_items {
             if std::env::var("MIVON_DBG_LP").is_ok() {
                 match item {
-                    ModuleItem::Param(p) => {
-                        if p.name.as_str().contains("FP_WIDTH") {
+                    ModuleItem::Param(p)
+                        if p.name.as_str().contains("FP_WIDTH") => {
                             eprintln!("[DBG-LP-EXP] expanded_items has Param: {}", p.name.as_str());
                         }
-                    }
                     ModuleItem::Generate(_) => {
                         eprintln!("[DBG-LP-EXP] expanded_items has Generate");
                     }

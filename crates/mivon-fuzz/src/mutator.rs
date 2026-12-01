@@ -592,6 +592,7 @@ impl<'r> Mutator<'r> {
         out
     }
 
+    #[allow(clippy::explicit_auto_deref)]
     /// Ubah literal angka — sisipkan nilai ekstrem.
     fn tweak_literal(&mut self, source: &str) -> String {
         let extremes = [
