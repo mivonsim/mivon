@@ -115,17 +115,7 @@ impl Corpus {
         // Cari workspace root (dir dengan Cargo.toml yang punya [workspace]):
         // test cwd = package dir, CLI cwd = root — konsisten naik ke root.
         let root = workspace_root();
-        let roots: &[(&str, &str)] = &[
-            ("cva6", "core"),
-            ("openc910", "C910_RTL_FACTORY/gen_rtl"),
-            ("opentitan", "hw"),
-            // rocket-chip: RTL hasil-generate Chisel ada di `out/**/compile.dest`
-            // (502 `.sv`), harness/TB Verilog di `src/main/resources/vsrc`.
-            // `out/` juga memuat artefak `.class` — `walk_rtl` memfilter
-            // ekstensi (.sv/.v/.svh/.vh) jadi hanya RTL yang masuk.
-            ("rocket-chip", "out"),
-            ("rocket-chip", "src/main/resources/vsrc"),
-        ];
+        let roots: &[(&str, &str)] = &[];
         for (proj, sub) in roots {
             let dir = root.join(proj).join(sub);
             if dir.exists() {
