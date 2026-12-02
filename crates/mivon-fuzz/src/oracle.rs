@@ -431,25 +431,6 @@ fn evaluate_sim(source: &str, timeout_ms: u64) -> CaseResult {
     let outcome = with_micd_isolated(|| crate::runner::run_file(source, timeout_ms));
     match outcome.kind {
         crate::runner::Kind::CleanError => {
-            // Biner mivon exit 1 (clean error). Cek apakah source VALID
-            // (compile in-process OK) — jika iya, biner menolak SV valid =
-            // bug (spurious rejection), bukan CleanError wajar.
-            let compiles =
-                std::panic::catch_unwind(|| mivon_api::compile_str_quiet(source).is_ok())
-                    .unwrap_or(false);
-            if compiles {
-                return mk(
-                    Target::Simulator,
-                    Oracle::O1NoCrash,
-                    Category::DiagMissing,
-                    &format!(
-                        "biner menolak SV valid (compile in-process OK): {}",
-                        outcome.stderr.lines().next().unwrap_or("")
-                    ),
-                    source,
-                );
-            }
-            // Source tak valid — CleanError wajar (bukan bug mivon).
             return mk(
                 Target::Simulator,
                 Oracle::O1NoCrash,
@@ -1370,32 +1351,13 @@ fn evaluate_cli(source: &str, timeout_ms: u64) -> CaseResult {
                 )
             }
         }
-        crate::runner::Kind::CleanError => {
-            // Biner mivon CLI exit 1. Cek validitas source — jika compile
-            // in-process OK tapi CLI error, itu spurious rejection = bug.
-            let compiles =
-                std::panic::catch_unwind(|| mivon_api::compile_str_quiet(source).is_ok())
-                    .unwrap_or(false);
-            if compiles {
-                return mk(
-                    Target::Cli,
-                    Oracle::O1NoCrash,
-                    Category::DiagMissing,
-                    &format!(
-                        "CLI menolak SV valid (compile in-process OK): {}",
-                        outcome.stderr.lines().next().unwrap_or("")
-                    ),
-                    source,
-                );
-            }
-            mk(
-                Target::Cli,
-                Oracle::O1NoCrash,
-                Category::CleanError,
-                &format!("cli {args_desc}: {}", outcome.stderr),
-                source,
-            )
-        }
+        crate::runner::Kind::CleanError => mk(
+            Target::Cli,
+            Oracle::O1NoCrash,
+            Category::CleanError,
+            &format!("cli {args_desc}: {}", outcome.stderr),
+            source,
+        ),
         crate::runner::Kind::Panic => mk(
             Target::Cli,
             Oracle::O1NoCrash,
@@ -1593,24 +1555,7 @@ fn evaluate_vcd(source: &str, timeout_ms: u64) -> CaseResult {
         match o.kind {
             crate::runner::Kind::Ok => {}
             crate::runner::Kind::CleanError => {
-                // VCD corrupt → error parser wajar, TAPI cek apakah SV source
-                // valid — jika valid, mwave menolak VCD dari SV valid = bug.
-                let compiles =
-                    std::panic::catch_unwind(|| mivon_api::compile_str_quiet(source).is_ok())
-                        .unwrap_or(false);
-                if compiles {
-                    let _ = std::fs::remove_file(&vcd_base);
-                    let _ = std::fs::remove_file(&vcd_mut);
-                    return mk_v(
-                        Category::DiagMissing,
-                        Oracle::O1NoCrash,
-                        &format!(
-                            "mwave clean error padahal SV valid: {}",
-                            o.stderr.lines().next().unwrap_or("")
-                        ),
-                    );
-                }
-                // VCD tak valid — clean error wajar.
+                // VCD corrupt → error parser wajar (bukan bug).
                 let _ = std::fs::remove_file(&vcd_base);
                 let _ = std::fs::remove_file(&vcd_mut);
                 return mk_v(
@@ -1808,31 +1753,14 @@ fn evaluate_sdf(source: &str, timeout_ms: u64) -> CaseResult {
                 }
             }
         }
-        crate::runner::Kind::CleanError => {
-            // SDF exit 1. Cek validitas SV source — jika compile in-process
-            // OK tapi SDF error, itu spurious rejection = bug.
-            let compiles =
-                std::panic::catch_unwind(|| mivon_api::compile_str_quiet(source).is_ok())
-                    .unwrap_or(false);
-            if compiles {
-                return mk_s(
-                    Category::DiagMissing,
-                    Oracle::O1NoCrash,
-                    &format!(
-                        "SDF menolak SV valid (compile in-process OK): {}",
-                        outcome.stderr.lines().next().unwrap_or("")
-                    ),
-                );
-            }
-            mk_s(
-                Category::CleanError,
-                Oracle::O1NoCrash,
-                &format!(
-                    "sdf clean error: {}",
-                    outcome.stderr.lines().next().unwrap_or("")
-                ),
-            )
-        }
+        crate::runner::Kind::CleanError => mk_s(
+            Category::CleanError,
+            Oracle::O1NoCrash,
+            &format!(
+                "sdf clean error: {}",
+                outcome.stderr.lines().next().unwrap_or("")
+            ),
+        ),
         crate::runner::Kind::Panic => mk_s(
             Category::Panic,
             Oracle::O1NoCrash,
@@ -2090,31 +2018,14 @@ fn evaluate_synth(source: &str, timeout_ms: u64) -> CaseResult {
                 }
             }
         }
-        crate::runner::Kind::CleanError => {
-            // Synth exit 1. Cek validitas SV — jika compile in-process OK
-            // tapi synth error, spurious rejection = bug.
-            let compiles =
-                std::panic::catch_unwind(|| mivon_api::compile_str_quiet(source).is_ok())
-                    .unwrap_or(false);
-            if compiles {
-                return mk_y(
-                    Category::DiagMissing,
-                    Oracle::O1NoCrash,
-                    &format!(
-                        "synth menolak SV valid (compile in-process OK): {}",
-                        outcome.stderr.lines().next().unwrap_or("")
-                    ),
-                );
-            }
-            mk_y(
-                Category::CleanError,
-                Oracle::O1NoCrash,
-                &format!(
-                    "synth clean error: {}",
-                    outcome.stderr.lines().next().unwrap_or("")
-                ),
-            )
-        }
+        crate::runner::Kind::CleanError => mk_y(
+            Category::CleanError,
+            Oracle::O1NoCrash,
+            &format!(
+                "synth clean error: {}",
+                outcome.stderr.lines().next().unwrap_or("")
+            ),
+        ),
         crate::runner::Kind::Panic => mk_y(
             Category::Panic,
             Oracle::O1NoCrash,
