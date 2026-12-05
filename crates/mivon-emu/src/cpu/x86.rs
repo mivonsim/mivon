@@ -19,6 +19,7 @@ use crate::mem::MemoryPort;
 use crate::pic::{Pic8259, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA};
 use crate::pit::{Pit8254, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
 use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
+use std::cell::Cell;
 use std::io::Write;
 use std::sync::OnceLock;
 
@@ -113,6 +114,10 @@ pub struct X86Cpu {
     pub pic: Pic8259,
     /// PIT 8254 (port 0x40..=0x43) — sumber IRQ0.
     pub pit: Pit8254,
+    /// Alamat linear page fault terakhir (CR2), transien (tidak di-snapshot).
+    pf_addr: Cell<Option<u64>>,
+    /// Error code #PF terakhir (bit0 P, bit1 W/R), transien.
+    pf_err: Cell<u32>,
     /// Byte GDT di-cache saat lgdt (dipakai gdt_seg_base).
     pub gdt_cache: Vec<u8>,
     /// CR0..CR7 (bit 0 CR0 = PE).
@@ -165,6 +170,8 @@ impl X86Cpu {
             idt_limit: 0,
             pic: Pic8259::new(),
             pit: Pit8254::new(),
+            pf_addr: Cell::new(None),
+            pf_err: Cell::new(0),
             gdt_cache: Vec::new(),
             cr: [0; 8],
             pmode: false,
@@ -420,21 +427,95 @@ impl X86Cpu {
         (g[2] as u32) | ((g[3] as u32) << 8) | ((g[4] as u32) << 16) | ((g[7] as u32) << 24)
     }
 
+    /// Paging aktif? (protected mode + CR0.PG)
+    #[inline]
+    fn paging_enabled(&self) -> bool {
+        self.pmode && self.cr[0] & 0x8000_0000 != 0
+    }
+
+    fn page_fault(&self, la: u64, write: bool, present: bool) -> CpuFault {
+        self.pf_addr.set(Some(la));
+        // Error code #PF: bit0 P (1=protection, 0=not-present), bit1 W/R.
+        self.pf_err.set((present as u32) | ((write as u32) << 1));
+        self.fault(format!(
+            "page fault @0x{:x}{}",
+            la,
+            if write { " (write)" } else { "" }
+        ))
+    }
+
+    /// Translasi linear → fisik (paging 32-bit non-PAE; 4 KB & 4 MB page).
+    /// Page table dibaca dari memori fisik langsung (tidak ditranslasi).
+    #[inline]
+    fn translate(&self, la: u64, write: bool, mem: &dyn MemoryPort) -> Result<u64, CpuFault> {
+        if !self.paging_enabled() {
+            return Ok(la);
+        }
+        if self.cr[4] & 0x20 != 0 {
+            return Err(self.fault("paging PAE belum didukung".to_string()));
+        }
+        let la32 = la as u32;
+        let pd = (self.cr[3] & 0xFFFF_F000) as u64;
+        let pde_a = pd + (((la32 >> 22) & 0x3FF) as u64) * 4;
+        let pde = mem
+            .read(pde_a, 4)
+            .map_err(|e| self.fault(format!("paging PDE 0x{pde_a:x}: {e}")))?
+            as u32;
+        if pde & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if pde & 0x80 != 0 {
+            // 4 MB page (PDE.PS=1) — WP juga berlaku di sini.
+            if write && self.cr[0] & 0x1_0000 != 0 && pde & 0x02 == 0 {
+                return Err(self.page_fault(la, write, true));
+            }
+            return Ok((pde & 0xFFC0_0000) as u64 + (la32 & 0x003F_FFFF) as u64);
+        }
+        let pt = (pde & 0xFFFF_F000) as u64;
+        let pte_a = pt + (((la32 >> 12) & 0x3FF) as u64) * 4;
+        let pte = mem
+            .read(pte_a, 4)
+            .map_err(|e| self.fault(format!("paging PTE 0x{pte_a:x}: {e}")))?
+            as u32;
+        if pte & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if write && self.cr[0] & 0x1_0000 != 0 && pte & 0x02 == 0 {
+            return Err(self.page_fault(la, write, true));
+        }
+        Ok((pte & 0xFFFF_F000) as u64 + (la32 & 0xFFF) as u64)
+    }
+
     fn read8(&self, mem: &mut dyn MemoryPort, seg: u16, off: u32) -> Result<u8, CpuFault> {
-        let a = self.lin(seg, off);
+        let la = self.lin(seg, off);
+        let a = self.translate(la, false, mem)?;
         mem.read(a, 1)
             .map(|v| v as u8)
             .map_err(|e| self.fault(format!("read8 0x{:x}: {}", a, e)))
     }
     fn read16(&self, mem: &mut dyn MemoryPort, seg: u16, off: u32) -> Result<u16, CpuFault> {
-        let a = self.lin(seg, off);
+        let la = self.lin(seg, off);
+        if self.paging_enabled() && (la & 0xFFF) + 2 > 0x1000 {
+            let lo = self.read8(mem, seg, off)? as u16;
+            let hi = self.read8(mem, seg, off.wrapping_add(1))? as u16;
+            return Ok(lo | (hi << 8));
+        }
+        let a = self.translate(la, false, mem)?;
         let mut b = [0u8; 2];
         mem.read_exact(a, &mut b)
             .map_err(|e| self.fault(format!("read16 0x{:x}: {}", a, e)))?;
         Ok(u16::from_le_bytes(b))
     }
     fn read32(&self, mem: &mut dyn MemoryPort, seg: u16, off: u32) -> Result<u32, CpuFault> {
-        let a = self.lin(seg, off);
+        let la = self.lin(seg, off);
+        if self.paging_enabled() && (la & 0xFFF) + 4 > 0x1000 {
+            let mut v = 0u32;
+            for i in 0..4 {
+                v |= (self.read8(mem, seg, off.wrapping_add(i))? as u32) << (8 * i);
+            }
+            return Ok(v);
+        }
+        let a = self.translate(la, false, mem)?;
         let mut b = [0u8; 4];
         mem.read_exact(a, &mut b)
             .map_err(|e| self.fault(format!("read32 0x{:x}: {}", a, e)))?;
@@ -447,18 +528,19 @@ impl X86Cpu {
         off: u32,
         v: u8,
     ) -> Result<(), CpuFault> {
-        let a = self.lin(seg, off);
+        let la = self.lin(seg, off);
         if let Some((wa, wl)) = w_trace_window() {
-            if a >= wa && a < wa + wl {
+            if la >= wa && la < wa + wl {
                 eprintln!(
                     "WTRACE8 step={} pc=0x{:x} addr=0x{:x} val=0x{:02x}",
                     self.steps,
                     self.pc(),
-                    a,
+                    la,
                     v
                 );
             }
         }
+        let a = self.translate(la, true, mem)?;
         if (VGA_TEXT_ADDR..VGA_TEXT_ADDR + VGA_TEXT_SIZE as u64).contains(&a) {
             self.vga[(a - VGA_TEXT_ADDR) as usize] = v;
         }
@@ -472,18 +554,24 @@ impl X86Cpu {
         off: u32,
         v: u16,
     ) -> Result<(), CpuFault> {
-        let a = self.lin(seg, off);
+        let la = self.lin(seg, off);
+        if self.paging_enabled() && (la & 0xFFF) + 2 > 0x1000 {
+            self.write8(mem, seg, off, (v & 0xff) as u8)?;
+            self.write8(mem, seg, off.wrapping_add(1), (v >> 8) as u8)?;
+            return Ok(());
+        }
         if let Some((wa, wl)) = w_trace_window() {
-            if a >= wa && a < wa + wl {
+            if la >= wa && la < wa + wl {
                 eprintln!(
                     "WTRACE16 step={} pc=0x{:x} addr=0x{:x} val=0x{:04x}",
                     self.steps,
                     self.pc(),
-                    a,
+                    la,
                     v
                 );
             }
         }
+        let a = self.translate(la, true, mem)?;
         if (VGA_TEXT_ADDR..VGA_TEXT_ADDR + VGA_TEXT_SIZE as u64).contains(&a) {
             let o = (a - VGA_TEXT_ADDR) as usize;
             if o + 1 < VGA_TEXT_SIZE {
@@ -501,18 +589,25 @@ impl X86Cpu {
         off: u32,
         v: u32,
     ) -> Result<(), CpuFault> {
-        let a = self.lin(seg, off);
+        let la = self.lin(seg, off);
+        if self.paging_enabled() && (la & 0xFFF) + 4 > 0x1000 {
+            for i in 0..4 {
+                self.write8(mem, seg, off.wrapping_add(i), ((v >> (8 * i)) & 0xff) as u8)?;
+            }
+            return Ok(());
+        }
         if let Some((wa, wl)) = w_trace_window() {
-            if a >= wa && a < wa + wl {
+            if la >= wa && la < wa + wl {
                 eprintln!(
                     "WTRACE32 step={} pc=0x{:x} addr=0x{:x} val=0x{:08x}",
                     self.steps,
                     self.pc(),
-                    a,
+                    la,
                     v
                 );
             }
         }
+        let a = self.translate(la, true, mem)?;
         if (VGA_TEXT_ADDR..VGA_TEXT_ADDR + VGA_TEXT_SIZE as u64).contains(&a) {
             let o = (a - VGA_TEXT_ADDR) as usize;
             for i in 0..4 {
@@ -527,6 +622,13 @@ impl X86Cpu {
     }
 
     fn fetch8(&mut self, mem: &mut dyn MemoryPort) -> Result<u8, CpuFault> {
+        // Paging: prefetch 16 byte bisa melewati batas page / mapping berbeda.
+        // Baca per byte lewat translasi (lebih lambat, tapi benar).
+        if self.paging_enabled() {
+            let b = self.read8(mem, self.cs, self.ip)?;
+            self.ip = self.ip.wrapping_add(1);
+            return Ok(b);
+        }
         // Prefetch cache: reload 16 byte bila lompatan / di luar buffer.
         if !self.pf_valid
             || self.pf_cs != self.cs
@@ -2753,7 +2855,10 @@ impl X86Cpu {
                             self.gdt_base = base;
                             let mut cache = Vec::new();
                             for i in 0..=(limit as usize).min(8191) {
-                                let b = mem.read(base as u64 + i as u64, 1).unwrap_or(0) as u8;
+                                // GDTR.base = alamat linear → translasi bila paging.
+                                let la = base as u64 + i as u64;
+                                let pa = self.translate(la, false, mem)?;
+                                let b = mem.read(pa, 1).unwrap_or(0) as u8;
                                 cache.push(b);
                             }
                             self.gdt_cache = cache;
@@ -3002,17 +3107,15 @@ impl X86Cpu {
                 let src_lin = self.lin(src_seg, si);
                 let dst_lin = self.lin(self.es, di);
                 // Skip bila overlap sumber-dest (aman fallback per item).
-                let no_overlap = src_lin + total <= dst_lin || dst_lin + total <= src_lin;
-                if no_overlap && !self.vga_hits(dst_lin, total as usize) {
+                let no_overlap = src_lin.wrapping_add(total) <= dst_lin
+                    || dst_lin.wrapping_add(total) <= src_lin;
+                // Paging aktif → fallback per item (translasi per alamat).
+                if !self.paging_enabled() && no_overlap && !self.vga_hits(dst_lin, total as usize) {
                     let mut buf = [0u8; 4096];
                     let mut off = 0i64;
                     let mut left = total as i64;
                     while left > 0 {
                         let chunk = left.min(4096) as usize;
-                        mem.read_exact(src_lin.wrapping_add(off as u64), &mut buf[..chunk])
-                            .map_err(|e| self.fault(format!("movs read: {}", e)))?;
-                        mem.write_exact(dst_lin.wrapping_add(off as u64), &buf[..chunk])
-                            .map_err(|e| self.fault(format!("movs write: {}", e)))?;
                         let chunk_signed = if dir < 0 {
                             -(chunk as i64)
                         } else {
@@ -3052,12 +3155,13 @@ impl X86Cpu {
                     self.es, src_seg, self.pmode
                 );
             }
-            // Fast path: copy bulk (n ∈ {1,2,4}). Dest VGA → per-byte (mirror).
+            // Fast path: copy bulk (n ∈ {1,2,4}). Dest VGA / paging → per-byte
+            // (mirror VGA & translasi alamat per byte).
             let dst_lin = self.lin(self.es, di);
-            if self.vga_hits(dst_lin, n as usize) {
+            if self.paging_enabled() || self.vga_hits(dst_lin, n as usize) {
                 for i in 0..n {
-                    let b = self.read8(mem, src_seg, si + i)?;
-                    self.write8(mem, self.es, di + i, b)?;
+                    let b = self.read8(mem, src_seg, si.wrapping_add(i))?;
+                    self.write8(mem, self.es, di.wrapping_add(i), b)?;
                 }
             } else {
                 let mut buf = [0u8; 4];
@@ -3098,10 +3202,17 @@ impl X86Cpu {
             let mut b = [0u8; 4];
             let src_lin = self.lin(src_seg, si);
             let dst_lin = self.lin(self.es, di);
-            mem.read_exact(src_lin, &mut a[..n as usize])
-                .map_err(|e| self.fault(format!("cmps read 0x{:x}: {}", src_lin, e)))?;
-            mem.read_exact(dst_lin, &mut b[..n as usize])
-                .map_err(|e| self.fault(format!("cmps read 0x{:x}: {}", dst_lin, e)))?;
+            if self.paging_enabled() {
+                for i in 0..n as usize {
+                    a[i] = self.read8(mem, src_seg, si.wrapping_add(i as u32))?;
+                    b[i] = self.read8(mem, self.es, di.wrapping_add(i as u32))?;
+                }
+            } else {
+                mem.read_exact(src_lin, &mut a[..n as usize])
+                    .map_err(|e| self.fault(format!("cmps read 0x{:x}: {}", src_lin, e)))?;
+                mem.read_exact(dst_lin, &mut b[..n as usize])
+                    .map_err(|e| self.fault(format!("cmps read 0x{:x}: {}", dst_lin, e)))?;
+            }
             let mut neq = false;
             for i in 0..n as usize {
                 if a[i] != b[i] {
@@ -3155,7 +3266,7 @@ impl X86Cpu {
                 let total = cnt as u64 * n as u64;
                 let di = self.di32();
                 let dst_lin = self.lin(self.es, di);
-                if !self.vga_hits(dst_lin, total as usize) {
+                if !self.paging_enabled() && !self.vga_hits(dst_lin, total as usize) {
                     let mut buf = [0u8; 4096];
                     let mut off = 0i64;
                     let mut left = total as i64;
@@ -3195,11 +3306,11 @@ impl X86Cpu {
         loop {
             let di = self.di32();
             let dst_lin = self.lin(self.es, di);
-            if self.vga_hits(dst_lin, n as usize) {
-                // Dest VGA → per-byte (agar mirror VGA ikut terisi).
+            if self.paging_enabled() || self.vga_hits(dst_lin, n as usize) {
+                // Dest VGA / paging → per-byte (mirror VGA & translasi).
                 #[allow(clippy::needless_range_loop)]
                 for i in 0..n as usize {
-                    self.write8(mem, self.es, di + i as u32, pat[i])?;
+                    self.write8(mem, self.es, di.wrapping_add(i as u32), pat[i])?;
                 }
             } else {
                 mem.write_exact(dst_lin, &pat[..n as usize])
@@ -3220,10 +3331,16 @@ impl X86Cpu {
     fn lods(&mut self, mem: &mut dyn MemoryPort, n: u32) -> Result<(), CpuFault> {
         let step = self.dir_step(n);
         let si = self.si32();
-        let src_lin = self.lin(self.ds, si);
         let mut buf = [0u8; 4];
-        mem.read_exact(src_lin, &mut buf[..n as usize])
-            .map_err(|e| self.fault(format!("lods read 0x{:x}: {}", src_lin, e)))?;
+        if self.paging_enabled() {
+            for (i, slot) in buf.iter_mut().take(n as usize).enumerate() {
+                *slot = self.read8(mem, self.ds, si.wrapping_add(i as u32))?;
+            }
+        } else {
+            let src_lin = self.lin(self.ds, si);
+            mem.read_exact(src_lin, &mut buf[..n as usize])
+                .map_err(|e| self.fault(format!("lods read 0x{:x}: {}", src_lin, e)))?;
+        }
         if n == 1 {
             self.r8_set(0, buf[0]);
         } else if n == 2 {
@@ -3293,10 +3410,23 @@ impl X86Cpu {
         if off + 7 > self.idt_limit as u32 {
             return None;
         }
-        let base = self.idt_base as u64 + off as u64;
+        let base_la = self.idt_base as u64 + off as u64;
         let mut b = [0u8; 8];
         for (i, slot) in b.iter_mut().enumerate() {
-            *slot = mem.read(base + i as u64, 1).ok()? as u8;
+            // IDTR.base = alamat linear; translasi PER BYTE agar descriptor
+            // yang melintasi batas page tetap benar.
+            let la = base_la + i as u64;
+            let pa = match self.translate(la, false, mem) {
+                Ok(pa) => pa,
+                Err(_) => {
+                    // Gate tak terbaca → bukan #PF yang harus dikirim oleh
+                    // instruksi ini; bersihkan status fault sementara.
+                    self.pf_addr.set(None);
+                    self.pf_err.set(0);
+                    return None;
+                }
+            };
+            *slot = mem.read(pa, 1).ok()? as u8;
         }
         let type_attr = b[5];
         if type_attr & 0x80 == 0 {
@@ -3315,16 +3445,39 @@ impl X86Cpu {
     /// Kirim interrupt lewat IDT (protected mode). `false` bila tidak ada gate
     /// present → pemanggil memakai host stub.
     fn deliver_idt(&mut self, n: u8, mem: &mut dyn MemoryPort) -> Result<bool, CpuFault> {
+        self.deliver_idt_frame(n, None, mem)
+    }
+
+    /// Kirim exception dengan error code (mis. #PF) — error code didorong
+    /// SETELAH EIP sehingga berada di puncak stack saat handler masuk.
+    fn deliver_idt_error(
+        &mut self,
+        n: u8,
+        error: u32,
+        mem: &mut dyn MemoryPort,
+    ) -> Result<bool, CpuFault> {
+        self.deliver_idt_frame(n, Some(error), mem)
+    }
+
+    fn deliver_idt_frame(
+        &mut self,
+        n: u8,
+        error: Option<u32>,
+        mem: &mut dyn MemoryPort,
+    ) -> Result<bool, CpuFault> {
         let Some((offset, selector, kind)) = self.idt_gate(n, mem) else {
             return Ok(false);
         };
-        // Frame interrupt 32-bit: EFLAGS, CS, EIP.
+        // Frame interrupt 32-bit: EFLAGS, CS, EIP (+ error code bila ada).
         let eflags = self.flags as u32;
         let cs = self.cs as u32;
         let eip = self.ip;
         self.push32(mem, eflags)?;
         self.push32(mem, cs)?;
         self.push32(mem, eip)?;
+        if let Some(e) = error {
+            self.push32(mem, e)?;
+        }
         // Interrupt gate (0xE) clear IF; trap gate (0xF) tidak. Keduanya clear TF.
         if kind == 0x0E {
             self.set_flag(FLAG_IF, false);
@@ -3496,7 +3649,7 @@ impl X86Cpu {
                                     data[idx]
                                 );
                             }
-                            if self.vga_hits(dst_lin, n) {
+                            if self.paging_enabled() || self.vga_hits(dst_lin, n) {
                                 for (i, &b) in data[idx..idx + n].iter().enumerate() {
                                     self.write8(mem, seg, o + i as u32, b)?;
                                 }
@@ -3531,14 +3684,12 @@ impl X86Cpu {
                 };
                 match al {
                     0x01 => {
-                        let base = (self.ds as u64) * 16 + self.si() as u64;
-                        // struct grub_biosdisk_cdrp (biosdisk.h):
-                        //   size@0, media_type@1, drive_no@2, controller_no@3,
-                        //   image_lba@4..8, ...
-                        mem.write(base + 1, 1, 0)
-                            .map_err(|e| self.fault(format!("cdrp media_type: {e}")))?;
-                        mem.write(base + 2, 1, dn as u64)
-                            .map_err(|e| self.fault(format!("cdrp drive_no: {e}")))?;
+                        // DS:SI bisa protected-mode + paging → pakai write8
+                        // (translasi & segment base ditangani seragam).
+                        let off = self.si() as u32;
+                        let ds = self.ds;
+                        self.write8(mem, ds, off.wrapping_add(1), 0)?;
+                        self.write8(mem, ds, off.wrapping_add(2), dn)?;
                         self.r8h_set(0, 0); // sukses
                         self.set_flag(FLAG_CF, false);
                     }
@@ -3859,7 +4010,30 @@ impl CpuCore for X86Cpu {
                 bs.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
             );
         }
-        self.exec_one(mem)?;
+        self.pf_addr.set(None);
+        self.pf_err.set(0);
+        let instr_ip = self.ip;
+        let instr_cs = self.cs;
+        if let Err(f) = self.exec_one(mem) {
+            // Page fault: kirim #PF (vektor 14) bila IDT menyediakan gate.
+            if let Some(la) = self.pf_addr.take() {
+                let err = self.pf_err.replace(0);
+                self.cr[2] = la as u32;
+                // Restart instruksi fault: handler iret kembali ke awal
+                // instruksi, bukan ke instruksi berikutnya.
+                self.ip = instr_ip;
+                self.cs = instr_cs;
+                if self.deliver_idt_error(14, err, mem)? {
+                    return Ok(CpuStep::InstructionExecuted { cycles: 1 });
+                }
+                self.halt(&format!("#PF 0x{la:x} tanpa handler IDT"));
+                return Ok(CpuStep::Trap {
+                    cause: 14,
+                    tval: la,
+                });
+            }
+            return Err(f);
+        }
         if self.halted {
             return Ok(CpuStep::Trap {
                 cause: 0,
@@ -4072,18 +4246,13 @@ mod tests {
     use mivon_core::intern::Symbol;
 
     fn mem() -> MemoryMap {
+        mem_sized(0x10_0000)
+    }
+
+    fn mem_sized(size: u64) -> MemoryMap {
         let mut m = MemoryMap::new();
-        m.add(
-            RamRegion::new(
-                Symbol::intern("ram"),
-                0x0,
-                0x10_0000,
-                RegionKind::Ram,
-                false,
-            )
-            .unwrap(),
-        )
-        .unwrap();
+        m.add(RamRegion::new(Symbol::intern("ram"), 0x0, size, RegionKind::Ram, false).unwrap())
+            .unwrap();
         m
     }
 
@@ -5346,5 +5515,386 @@ mod tests {
         let b = [restored.pit.read_data(0), restored.pit.read_data(0)];
         assert_eq!(a, b, "counter PIT ikut restore");
         assert_eq!(u16::from_le_bytes(a), 5, "0x08 - 3");
+    }
+
+    // ── Paging 32-bit ──
+
+    /// Isi page directory/table agar 0..4MB identity (4KB page).
+    fn identity_pt(m: &mut MemoryMap, pd: u64, pt: u64) {
+        m.write(pd, 4, pt | 0x07).unwrap(); // PDE[0]
+        for i in 0..1024u64 {
+            m.write(pt + i * 4, 4, (i * 0x1000) | 0x07).unwrap();
+        }
+    }
+
+    /// Pasang gate #PF (vektor 14) + handler `pop eax; iret` di 0x2000.
+    fn pf_gate(m: &mut MemoryMap, idt_base: u32) {
+        let gate = [0x00u8, 0x20, 0x08, 0x00, 0x00, 0x8E, 0x00, 0x00];
+        for (i, b) in gate.iter().enumerate() {
+            m.write(idt_base as u64 + 14 * 8 + i as u64, 1, *b as u64)
+                .unwrap();
+        }
+        m.write(0x2000, 1, 0x58).unwrap();
+        m.write(0x2001, 1, 0xcf).unwrap();
+    }
+
+    #[test]
+    fn test_paging_4kb_translation() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        // PD 0x1000: PDE[0] → PT 0x2000 (identity), PDE[1] → PT 0x5000.
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap();
+        m.write(0x5000, 4, 0x6000 | 0x07).unwrap(); // 0x400000 → 0x6000
+        m.write(0x6000, 4, 0x1234_5678).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000; // PG
+        cpu.ip = 0x3000;
+        // a1 00 00 40 00 = mov eax, [0x400000]; f4 = hlt
+        for (i, b) in [0xa1u8, 0x00, 0x00, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 0x1234_5678, "virtual 0x400000 → fisik 0x6000");
+    }
+
+    #[test]
+    fn test_paging_4mb_page() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        // PDE[0] = 0x87: present|rw|user|PS → 4MB page fisik 0.
+        m.write(0x1000, 4, 0x87).unwrap();
+        m.write(0x4000, 4, 0xCAFE_BABE).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        for (i, b) in [0xa1u8, 0x00, 0x40, 0x00, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 0xCAFE_BABE, "4MB page identity");
+    }
+
+    #[test]
+    fn test_page_fault_delivers_vector14() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pf_gate(&mut m, 0x1000);
+        // PD 0x10000 identity 0..4MB; 0x400000 TIDAK dipetakan.
+        identity_pt(&mut m, 0x10000, 0x20000);
+        cpu.cr[3] = 0x10000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        for (i, b) in [0xa1u8, 0x00, 0x00, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2000, "lompat ke handler #PF");
+        assert_eq!(cpu.cr[2], 0x40_0000, "CR2 = alamat fault");
+        assert!(!cpu.halted);
+
+        // Frame: [esp]=error code, lalu EIP (awal instruksi fault), CS, EFLAGS.
+        let esp = cpu.gpr[4];
+        assert_eq!(m.read(esp as u64, 4).unwrap(), 0, "P=0, read");
+        assert_eq!(
+            m.read(esp as u64 + 4, 4).unwrap(),
+            0x3000,
+            "EIP = instruksi fault (retry)"
+        );
+        assert_eq!(m.read(esp as u64 + 8, 4).unwrap(), 0x08);
+        assert_ne!(
+            m.read(esp as u64 + 12, 4).unwrap() & 0x200,
+            0,
+            "EFLAGS.IF ikut di frame"
+        );
+        cpu.step(&mut m).unwrap(); // pop eax (error code)
+        assert_eq!(cpu.r32(0), 0);
+        cpu.step(&mut m).unwrap(); // iret
+        assert_eq!(cpu.ip, 0x3000, "kembali ke awal instruksi fault");
+    }
+
+    #[test]
+    fn test_page_fault_pte_not_present() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pf_gate(&mut m, 0x300);
+        cpu.idt_base = 0x300;
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap(); // PDE[1] present
+                                                    // PTE[0] untuk 0x400000 sengaja 0 (not present).
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        for (i, b) in [0xa1u8, 0x00, 0x00, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.cr[2], 0x40_0000);
+        assert_eq!(cpu.ip, 0x2000, "PTE not-present → #PF");
+        assert!(!cpu.halted);
+    }
+
+    #[test]
+    fn test_page_fault_write_protect_4kb() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pf_gate(&mut m, 0x300);
+        cpu.idt_base = 0x300;
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap();
+        m.write(0x5000, 4, 0x6000 | 0x05).unwrap(); // present,user, RW=0
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000 | 0x1_0000; // PG | WP
+        cpu.ip = 0x3000;
+        // c7 05 00 00 40 00 01 00 00 00 = mov dword [0x400000], 1
+        let code = [
+            0xc7, 0x05, 0x00, 0x00, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00, 0xf4,
+        ];
+        for (i, b) in code.iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2000, "write-protect → #PF");
+        assert_eq!(cpu.cr[2], 0x40_0000);
+        let esp = cpu.gpr[4];
+        assert_eq!(m.read(esp as u64, 4).unwrap(), 3, "error code P=1, W/R=1");
+    }
+
+    #[test]
+    fn test_page_fault_write_protect_4mb() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pf_gate(&mut m, 0x300);
+        cpu.idt_base = 0x300;
+        m.write(0x1000, 4, 0x87).unwrap(); // PDE[0] RW 4MB
+        m.write(0x1004, 4, 0x40_0085).unwrap(); // PDE[1] read-only 4MB
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000 | 0x1_0000;
+        cpu.ip = 0x3000;
+        let code = [
+            0xc7, 0x05, 0x00, 0x00, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00, 0xf4,
+        ];
+        for (i, b) in code.iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2000);
+        let esp = cpu.gpr[4];
+        assert_eq!(m.read(esp as u64, 4).unwrap(), 3, "P=1, W/R=1");
+    }
+
+    #[test]
+    fn test_paging_movsb_translates() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap(); // PDE[1] → PT 0x5000
+        m.write(0x5000, 4, 0x6000 | 0x07).unwrap(); // 0x400000 → 0x6000
+        m.write(0x5000 + 0x100 * 4, 4, 0x7000 | 0x07).unwrap(); // 0x500000 → 0x7000
+        m.write(0x6000, 1, 0x5a).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.gpr[6] = 0x40_0000; // SI
+        cpu.gpr[7] = 0x50_0000; // DI
+        cpu.ip = 0x3000;
+        m.write(0x3000, 1, 0xa4).unwrap(); // movsb
+        m.write(0x3001, 1, 0xf4).unwrap();
+        cpu.step(&mut m).unwrap();
+        assert_eq!(m.read(0x7000, 1).unwrap(), 0x5a, "movsb lewat paging");
+        assert_eq!(cpu.gpr[6], 0x40_0001);
+        assert_eq!(cpu.gpr[7], 0x50_0001);
+    }
+
+    #[test]
+    fn test_paging_rep_movsd_bulk_translates() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap(); // PDE[1] → PT 0x5000
+        m.write(0x5000, 4, 0x6000 | 0x07).unwrap(); // 0x400000 → 0x6000
+        m.write(0x5000 + 0x100 * 4, 4, 0x7000 | 0x07).unwrap(); // 0x500000 → 0x7000
+        for i in 0..128u64 {
+            m.write(0x6000 + i, 1, i).unwrap();
+        }
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.gpr[6] = 0x40_0000; // SI
+        cpu.gpr[7] = 0x50_0000; // DI
+        cpu.gpr[1] = 32; // ECX
+        cpu.ip = 0x3000;
+        m.write(0x3000, 1, 0xf3).unwrap(); // rep movsd
+        m.write(0x3001, 1, 0xa5).unwrap();
+        m.write(0x3002, 1, 0xf4).unwrap();
+        cpu.step(&mut m).unwrap();
+        for i in 0..128u64 {
+            assert_eq!(
+                m.read(0x7000 + i, 1).unwrap(),
+                i,
+                "byte {i} tersalin lewat paging"
+            );
+        }
+        assert_eq!(cpu.gpr[6], 0x40_0080);
+        assert_eq!(cpu.gpr[7], 0x50_0080);
+        assert_eq!(cpu.gpr[1], 0, "REP selesai");
+    }
+
+    #[test]
+    fn test_paging_cross_page_read32() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap(); // PDE[1]
+        m.write(0x5000, 4, 0x6000 | 0x07).unwrap(); // 0x400000 → 0x6000
+        m.write(0x5004, 4, 0x9000 | 0x07).unwrap(); // 0x401000 → 0x9000 (TIDAK kontigu)
+        m.write(0x6ffe, 2, 0x2211).unwrap();
+        m.write(0x9000, 2, 0x4433).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        for (i, b) in [0xa1u8, 0xfe, 0x0f, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(
+            cpu.r32(0),
+            0x4433_2211,
+            "read32 lintas page memakai frame berbeda"
+        );
+    }
+
+    #[test]
+    fn test_paging_write_not_present_error_code() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pf_gate(&mut m, 0x300);
+        cpu.idt_base = 0x300;
+        identity_pt(&mut m, 0x1000, 0x2000);
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        let code = [
+            0xc7, 0x05, 0x00, 0x00, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00, 0xf4,
+        ];
+        for (i, b) in code.iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2000);
+        assert_eq!(cpu.cr[2], 0x40_0000);
+        let esp = cpu.gpr[4];
+        assert_eq!(
+            m.read(esp as u64, 4).unwrap(),
+            2,
+            "P=0, W/R=1 untuk write ke page not-present"
+        );
+    }
+
+    #[test]
+    fn test_paging_4mb_non_identity() {
+        let mut m = mem_sized(0x100_0000); // 16 MB
+        let mut cpu = pmode_cpu(&mut m);
+        m.write(0x1000, 4, 0x87).unwrap(); // PDE[0] identity RW
+                                           // PDE[1]: 4MB page base 0x800000 (bit 31..22 harus diekstrak).
+        m.write(0x1004, 4, 0x80_4087).unwrap();
+        m.write(0x80_4000, 4, 0x1122_3344).unwrap();
+        m.write(0x80_8000, 4, 0xDEAD_BEEF).unwrap(); // jebakan mask salah
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        // mov eax, [0x404000] → fisik 0x804000
+        for (i, b) in [0xa1u8, 0x00, 0x40, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 0x1122_3344, "base 4MB diekstrak benar");
+    }
+
+    #[test]
+    fn test_paging_idt_gate_cross_page() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap(); // PDE[1]
+        m.write(0x5000, 4, 0x6000 | 0x07).unwrap(); // 0x400000 → 0x6000
+        m.write(0x5004, 4, 0x9000 | 0x07).unwrap(); // 0x401000 → 0x9000
+                                                    // Gate vektor 0 di IDTR 0x400FFC: 4 byte terakhir di page berikutnya.
+        for (a, v) in [
+            (0x6ffc, 0x00u8),
+            (0x6ffd, 0x20),
+            (0x6ffe, 0x08),
+            (0x6fff, 0x00),
+            (0x9000, 0x00),
+            (0x9001, 0x8e),
+            (0x9002, 0x00),
+            (0x9003, 0x00),
+        ] {
+            m.write(a, 1, v as u64).unwrap();
+        }
+        cpu.idt_base = 0x40_0ffc;
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        m.write(0x3000, 1, 0xcd).unwrap(); // int 0
+        m.write(0x3001, 1, 0x00).unwrap();
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2000, "gate lintas page dibaca benar");
+    }
+
+    #[test]
+    fn test_paging_vga_mirror_uses_physical() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        identity_pt(&mut m, 0x1000, 0x2000);
+        // PDE[0x300] → PT 0x5000; PTE[0xB8] memetakan 0xC00B8000 → 0xB8000.
+        m.write(0x1000 + 0x300 * 4, 4, 0x5000 | 0x07).unwrap();
+        m.write(0x5000 + 0xB8 * 4, 4, 0xB_8000 | 0x07).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        // c6 05 00 80 0b c0 41 = mov byte [0xC00B8000], 'A'
+        let code = [0xc6, 0x05, 0x00, 0x80, 0x0b, 0xc0, 0x41, 0xf4];
+        for (i, b) in code.iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.vga[0], b'A', "mirror VGA dari alamat fisik");
+        assert_eq!(m.read(0xB_8000, 1).unwrap(), b'A' as u64);
+    }
+
+    #[test]
+    fn test_paging_idt_translated() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        identity_pt(&mut m, 0x1000, 0x2000);
+        m.write(0x1004, 4, 0x5000 | 0x07).unwrap(); // PDE[1]
+        m.write(0x5000, 4, 0x6000 | 0x07).unwrap(); // 0x400000 → 0x6000
+                                                    // Gate vektor 0x13 di IDT virtual 0x400000 → fisik 0x6000.
+        let gate = [0x00u8, 0x20, 0x08, 0x00, 0x00, 0x8E, 0x00, 0x00];
+        for (i, b) in gate.iter().enumerate() {
+            m.write(0x6000 + 0x13 * 8 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.idt_base = 0x40_0000;
+        cpu.cr[3] = 0x1000;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x3000;
+        m.write(0x3000, 1, 0xcd).unwrap(); // int 0x13
+        m.write(0x3001, 1, 0x13).unwrap();
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2000, "gate dibaca lewat translasi IDT");
+    }
+
+    #[test]
+    fn test_paging_disabled_is_identity() {
+        // Tanpa CR0.PG, alamat linear dipakai apa adanya (regresi default).
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        cpu.cr[3] = 0x1000; // CR3 sampah, diabaikan
+        m.write(0x4000, 4, 0xDEAD_BEEF).unwrap();
+        cpu.ip = 0x3000;
+        for (i, b) in [0xa1u8, 0x00, 0x40, 0x00, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 0xDEAD_BEEF);
     }
 }

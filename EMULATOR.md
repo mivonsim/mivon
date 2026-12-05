@@ -1349,14 +1349,56 @@ dimodelkan sama sekali.
 disimpan/di-restore; validasi pada salinan dulu (atomic) agar blob rusak
 tidak mengubah state CPU.
 
-Verifikasi: `cargo test -p mivon-emu` **160 pass, 0 fail, 4 ignored**
-(+12 test PIC, +8 test PIT, +8 test IDT/IRQ x86). Smoke test boot ISO Ubuntu
-server 20M & 26M langkah menghasilkan `pc` dan console **identik** dengan
-baseline commit sebelumnya (tidak ada regresi jalur boot GRUB).
+Verifikasi tahap ini: `cargo test -p mivon-emu` **160 pass**
+(+12 test PIC, +8 test PIT, +8 test IDT/IRQ x86). Suite penuh setelah §20.9:
+**175 pass**. Smoke test boot ISO Ubuntu server 20M & 26M langkah menghasilkan
+`pc` dan console **identik** dengan baseline commit sebelumnya (tidak ada
+regresi jalur boot GRUB).
 
 Batasan: belum ada APIC/IO-APIC, prioritas/rotasi IRQ lanjutan, nested
 interrupt, atau delivery IRQ di real mode (IVT hardware). Kernel Linux modern
 tetap menunggu **long mode x86-64 + paging** sebelum bisa boot penuh.
+
+---
+
+## 20.9 Paging x86 32-bit + page fault (2026-12-05)
+
+Translasi alamat linear → fisik saat `CR0.PG=1` (protected mode). Nonaktif
+secara default sehingga jalur boot/firmware lama tidak berubah.
+
+- **Struktur**: 32-bit non-PAE — `CR3` → page directory (1024 × 4 B) →
+  page table; mendukung **4 KB page** dan **4 MB page** (`PDE.PS=1`).
+- **Proteksi**: `CR0.WP=1` menolak write ke page read-only (`PTE.RW=0`,
+  juga `PDE.RW=0` untuk 4 MB page).
+- **Page fault (#PF, vektor 14)**: PDE/PTE not-present atau write-protect →
+  `CR2 = alamat linear`, error code `(P, W/R)` didorong di puncak frame,
+  lalu `#PF` dikirim lewat IDT. **EIP di frame = awal instruksi fault**
+  sehingga `iret` mengulang instruksi (semantik demand paging). Bila tidak
+  ada gate 14, CPU halt dengan alasan eksplisit (bukan panic).
+- **Konsisten di semua akses**: `read8/16/32`, `write8/16/32`, string ops
+  (`movs/cmps/stos/lods`), stack, dan pembacaan **GDT/IDT** (`lgdt`/`lidt`
+  base adalah alamat linear) semuanya melewati translasi saat paging aktif.
+- **Cross-page**: `read16/32` dan `write16/32` yang melewati batas 4 KB
+  ditangani per byte (translasi terpisah tiap byte) agar tidak salah memakai
+  frame halaman berikutnya.
+- **Prefetch instruksi** dinonaktifkan saat paging aktif (buffer 16 byte bisa
+  melintasi page/mapping berbeda); fetch dilakukan per byte lewat translasi.
+- **Snapshot**: `CR0/CR3/CR4` sudah tersimpan di `cr[8]`; alamat fault
+  transien (`pf_addr`/`pf_err`) sengaja tidak ikut.
+
+Verifikasi: `cargo test -p mivon-emu` **175 pass, 0 fail, 4 ignored**
+(+15 test paging: 4 KB, 4 MB identity & non-identity, #PF PDE/PTE,
+WP 4 KB/4 MB, error code & retry/EIP/EFLAGS frame, `rep movsd` bulk,
+`movsb`, read32 lintas page, IDT tertranslasi + gate lintas page, mirror VGA
+fisik, paging-off identity). Smoke test boot ISO Ubuntu 5M & 20M langkah
+tetap identik dengan baseline (`pc=0x8b76` / `0x911c`).
+
+Batasan: **PAE dan long mode (4-level paging, 64-bit) belum** — `CR4.PAE=1`
+menghasilkan fault eksplisit "paging PAE belum didukung". Belum ada TLB
+(walk per akses → lebih lambat saat paging aktif), belum update bit A/D,
+belum enforcement user/supervisor (CPL) dan DPL gate. Restart #PF memulihkan
+EIP/CS, tetapi efek samping parsial instruksi (mis. `pop` yang sudah menaikkan
+ESP sebelum write tujuan fault) belum di-rollback.
 
 ---
 
@@ -1378,7 +1420,7 @@ MHIR → Memory/Bus → CPU interpreter → device model → Linux boot
 | **R3** | **JIT** (Tier C): basic-block translation via Cranelift + softmmu/TLB + MMIO trap + interrupt delivery | Boot Linux < 30 s; `$` shell; `uname -a`; ISO Linux RISC-V boot |
 | **R4** | **RTL device bridge** (Direct RTL Device end-to-end): UART RTL via bus co-sim; Tier B (cycle-based compiled) untuk peripheral RTL | ✅ store+read `0x10000000` → `uart_console.sv` RTL → host console + status register (`rv32_soc`, 4 test e2e); ✅ interrupt device UART bit 3 + timer bit 4 device-initiated (picorv32 `ENABLE_IRQ` → handler `PROGADDR_IRQ` → `eoi` ack → `retirq`, console "AB"/"T"); ⏳ mode `hybrid` |
 | **R5** | **Deterministic replay** + snapshot penuh (machine state); Virtual Time lengkap | `mivon replay trace.bin` reproduksi bug; snapshot boot < 1 s |
-| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-05: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, IDT 32-bit + PIC 8259 + PIT 8254 ✅, long mode/UEFI/ACPI/APIC ⏳ |
+| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-05: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, IDT 32-bit + PIC 8259 + PIT 8254 ✅, paging 32-bit + #PF ✅, long mode/UEFI/ACPI/APIC ⏳ |
 | **R7** | **Full hybrid co-emulation**: multi-core SMP, per-region accuracy, distribusi lintas host, VHDL/SystemC frontend | SMP Linux boot; mode `coemu` penuh; SoC VHDL boot |
 
 **Catatan scope**: R0–R4 adalah jalur kritis (Linux RISC-V + Direct RTL Device —
