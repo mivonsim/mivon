@@ -1296,7 +1296,7 @@ Implementasi:
   berjalan, summary memakai versi tanpa console agar tidak duplikat.
   Interpreter RV32 belum punya UART — `--serial` memberi peringatan eksplisit.
 
-Verifikasi: `cargo test -p mivon-emu` **132 pass, 0 fail, 4 ignored**
+Verifikasi: `cargo test -p mivon-emu` **160 pass, 0 fail, 4 ignored**
 (test UART + snapshot UART + opcode `in`/`out` + test CLI `--serial`).
 Bug lama yang ikut diperbaiki: `arith_apply` x86 mem-panic overflow saat
 immediate `0x83` di-sign-extend ke u64 (mis. `add eax, -1`); operand
@@ -1305,8 +1305,58 @@ sekarang di-mask ke lebar efektif sebelum aritmetika.
 Batasan: `--serial` hanya menampilkan apa yang ditulis guest ke COM1/BIOS/
 VGA. ISO Ubuntu server default **tidak** menambahkan `console=ttyS0` di
 GRUB; untuk output kernel serial, edit menu GRUB dan tambahkan
-`console=ttyS0`. Boot penuh Ubuntu amd64 juga masih menunggu timer/IRQ
-(PIT/PIC) dan long mode x86-64 — lihat §21 R6.
+`console=ttyS0`. Boot penuh Ubuntu amd64 juga masih menunggu long mode
+x86-64 — lihat §21 R6.
+
+---
+
+## 20.8 Interrupt subsystem x86 — IDT + PIC 8259 + PIT 8254 (2026-12-05)
+
+Fondasi timer/IRQ untuk kernel Linux. Sebelumnya `lidt` dibaca lalu dibuang
+dan `int` di protected mode selalu jatuh ke host stub; PIC/PIT tidak
+dimodelkan sama sekali.
+
+**IDT (Interrupt Descriptor Table)**
+- `lidt` menyimpan IDTR (base 32-bit + limit 16-bit); `sidt` mengembalikan
+  nilai nyata (bukan 0).
+- `int n` di protected mode membaca gate 8 byte di `idt_base + n*8`; hanya
+  **32-bit interrupt gate (0xE)** dan **trap gate (0xF)** yang present yang
+  dipakai. Gate absent / IDTR kosong / di luar limit → fallback host stub
+  (perilaku BIOS lama, non-breaking).
+- Frame interrupt 32-bit: push EFLAGS, CS, EIP. Interrupt gate clear IF;
+  trap gate tidak. Keduanya clear TF.
+- `iret` di protected mode mem-pop EIP/CS/EFLAGS 32-bit (sebelumnya selalu
+  16-bit → stack frame pmode korup).
+
+**PIC 8259A** (`pic.rs`)
+- Master `0x20/0x21`, slave `0xA0/0xA1`.
+- ICW1–ICW4 (vector base, cascade, mode 8086), OCW1 (IMR), OCW2
+  (non-specific/specific EOI), OCW3 (baca IRR/ISR + poll).
+- Prioritas fixed IRQ0 tertinggi; IRQ 8–15 lewat cascade IRQ2 master.
+- Reset: IMR `0xFF` (semua tertutup) — firmware yang belum memprogram PIC
+  tidak menerima interrupt tak terduga.
+
+**PIT 8254** (`pit.rs`)
+- Channel 0/1/2 (`0x40..=0x42`) + command `0x43`; mode 2/3 periodik,
+  mode 0/1/4/5 one-shot, akses lo/hi, latch counter; count 0 = 65536.
+- **Deterministik**: 1 cycle PIT = 1 instruksi guest (bukan waktu dinding),
+  sehingga replay/snapshot tidak bergantung timing host. Wrap channel 0
+  menaikkan IRQ0 ke PIC.
+- IRQ hanya dikirim bila `IF=1`, protected mode, dan gate IDT tujuan present;
+  bila gate belum dipasang IRQ dibiarkan pending (tidak di-ack → tidak hilang).
+
+**Snapshot** — `X86_SNAPSHOT_VER=3`: IDTR, state PIC, dan state PIT ikut
+disimpan/di-restore; validasi pada salinan dulu (atomic) agar blob rusak
+tidak mengubah state CPU.
+
+Verifikasi: `cargo test -p mivon-emu` **160 pass, 0 fail, 4 ignored**
+(+12 test PIC, +8 test PIT, +8 test IDT/IRQ x86). Smoke test boot ISO Ubuntu
+server 20M & 26M langkah menghasilkan `pc` dan console **identik** dengan
+baseline commit sebelumnya (tidak ada regresi jalur boot GRUB).
+
+Batasan: belum ada APIC/IO-APIC, prioritas/rotasi IRQ lanjutan, nested
+interrupt, atau delivery IRQ di real mode (IVT hardware). Kernel Linux modern
+tetap menunggu **long mode x86-64 + paging** sebelum bisa boot penuh.
 
 ---
 
@@ -1328,7 +1378,7 @@ MHIR → Memory/Bus → CPU interpreter → device model → Linux boot
 | **R3** | **JIT** (Tier C): basic-block translation via Cranelift + softmmu/TLB + MMIO trap + interrupt delivery | Boot Linux < 30 s; `$` shell; `uname -a`; ISO Linux RISC-V boot |
 | **R4** | **RTL device bridge** (Direct RTL Device end-to-end): UART RTL via bus co-sim; Tier B (cycle-based compiled) untuk peripheral RTL | ✅ store+read `0x10000000` → `uart_console.sv` RTL → host console + status register (`rv32_soc`, 4 test e2e); ✅ interrupt device UART bit 3 + timer bit 4 device-initiated (picorv32 `ENABLE_IRQ` → handler `PROGADDR_IRQ` → `eoi` ack → `retirq`, console "AB"/"T"); ⏳ mode `hybrid` |
 | **R5** | **Deterministic replay** + snapshot penuh (machine state); Virtual Time lengkap | `mivon replay trace.bin` reproduksi bug; snapshot boot < 1 s |
-| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-04: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, long mode/UEFI/ACPI/PIC ⏳ |
+| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-05: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, IDT 32-bit + PIC 8259 + PIT 8254 ✅, long mode/UEFI/ACPI/APIC ⏳ |
 | **R7** | **Full hybrid co-emulation**: multi-core SMP, per-region accuracy, distribusi lintas host, VHDL/SystemC frontend | SMP Linux boot; mode `coemu` penuh; SoC VHDL boot |
 
 **Catatan scope**: R0–R4 adalah jalur kritis (Linux RISC-V + Direct RTL Device —

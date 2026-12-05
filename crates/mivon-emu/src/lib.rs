@@ -18,5 +18,7 @@ pub mod iso;
 pub mod machine;
 pub mod mem;
 pub mod mhir;
+pub mod pic;
+pub mod pit;
 pub mod serial;
 pub mod snapshot;

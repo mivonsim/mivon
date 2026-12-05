@@ -16,6 +16,8 @@
 
 use super::{CpuCore, CpuFault, CpuStep, Isa};
 use crate::mem::MemoryPort;
+use crate::pic::{Pic8259, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA};
+use crate::pit::{Pit8254, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
 use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
 use std::io::Write;
 use std::sync::OnceLock;
@@ -43,6 +45,7 @@ pub const FLAG_PF: u16 = 1 << 2;
 pub const FLAG_AF: u16 = 1 << 4;
 pub const FLAG_ZF: u16 = 1 << 6;
 pub const FLAG_SF: u16 = 1 << 7;
+pub const FLAG_TF: u16 = 1 << 8;
 pub const FLAG_IF: u16 = 1 << 9;
 pub const FLAG_DF: u16 = 1 << 10;
 pub const FLAG_OF: u16 = 1 << 11;
@@ -64,7 +67,7 @@ pub const VGA_TEXT_SIZE: usize = 0x4000;
 
 /// Versi blob snapshot CPU x86 (`CpuCore::snapshot`) — bump bila layout
 /// field berubah.
-const X86_SNAPSHOT_VER: u8 = 2;
+const X86_SNAPSHOT_VER: u8 = 3;
 
 /// Interpreter x86 real-mode. Register internal 64-bit (16/32-bit view sesuai
 /// prefix 66). Memori dipinjam dari pemanggil via `MemoryPort`.
@@ -103,6 +106,13 @@ pub struct X86Cpu {
     /// GDT (lgdt) — base/limit untuk transisi real → protected.
     pub gdt_base: u32,
     pub gdt_limit: u16,
+    /// IDT (lidt) — base/limit tabel interrupt protected mode.
+    pub idt_base: u32,
+    pub idt_limit: u16,
+    /// PIC 8259 master+slave (port 0x20/0x21, 0xA0/0xA1).
+    pub pic: Pic8259,
+    /// PIT 8254 (port 0x40..=0x43) — sumber IRQ0.
+    pub pit: Pit8254,
     /// Byte GDT di-cache saat lgdt (dipakai gdt_seg_base).
     pub gdt_cache: Vec<u8>,
     /// CR0..CR7 (bit 0 CR0 = PE).
@@ -151,6 +161,10 @@ impl X86Cpu {
             drive_heads: 2,
             gdt_base: 0,
             gdt_limit: 0,
+            idt_base: 0,
+            idt_limit: 0,
+            pic: Pic8259::new(),
+            pit: Pit8254::new(),
             gdt_cache: Vec::new(),
             cr: [0; 8],
             pmode: false,
@@ -184,19 +198,39 @@ impl X86Cpu {
         }
     }
 
-    /// Baca I/O port (hanya UART COM1 yang punya state; port lain → 0).
+    /// Baca I/O port: UART COM1, PIC 8259, PIT 8254; port lain → 0.
     fn port_in(&mut self, port: u16, width: u8) -> u64 {
+        let _ = width;
         if (COM1_BASE..COM1_BASE + UART_REGS).contains(&port) {
-            self.uart.read(port - COM1_BASE, width)
-        } else {
-            0
+            return self.uart.read(port - COM1_BASE, width);
+        }
+        match port {
+            PIC1_CMD => self.pic.read_cmd(true) as u64,
+            PIC1_DATA => self.pic.read_data(true) as u64,
+            PIC2_CMD => self.pic.read_cmd(false) as u64,
+            PIC2_DATA => self.pic.read_data(false) as u64,
+            PIT_CH0 => self.pit.read_data(0) as u64,
+            PIT_CH1 => self.pit.read_data(1) as u64,
+            PIT_CH2 => self.pit.read_data(2) as u64,
+            _ => 0,
         }
     }
 
-    /// Tulis I/O port (hanya UART COM1; port lain diabaikan).
+    /// Tulis I/O port: UART COM1, PIC 8259, PIT 8254; port lain diabaikan.
     fn port_out(&mut self, port: u16, width: u8, value: u64) {
         if (COM1_BASE..COM1_BASE + UART_REGS).contains(&port) {
             self.uart.write(port - COM1_BASE, width, value);
+            return;
+        }
+        let b = value as u8;
+        match port {
+            PIC1_CMD => self.pic.write_cmd(true, b),
+            PIC1_DATA => self.pic.write_data(true, b),
+            PIC2_CMD => self.pic.write_cmd(false, b),
+            PIC2_DATA => self.pic.write_data(false, b),
+            PIT_CH0..=PIT_CH2 => self.pit.write_data((port - PIT_CH0) as u8, b),
+            PIT_CMD => self.pit.write_cmd(b),
+            _ => {}
         }
     }
 
@@ -1769,9 +1803,18 @@ impl X86Cpu {
             }
             // ── iret (cf) ──
             0xcf => {
-                self.ip = self.pop16(mem)? as u32;
-                self.cs = self.pop16(mem)?;
-                self.flags = self.pop16(mem)?;
+                if self.pmode {
+                    // Frame interrupt 32-bit (pasangan deliver_idt).
+                    self.ip = self.pop32(mem)?;
+                    let cs = self.pop32(mem)?;
+                    self.cs = cs as u16;
+                    let fl = self.pop32(mem)?;
+                    self.flags = fl as u16;
+                } else {
+                    self.ip = self.pop16(mem)? as u32;
+                    self.cs = self.pop16(mem)?;
+                    self.flags = self.pop16(mem)?;
+                }
             }
             _ => {
                 self.halt(&format!("opcode 0x{:02x} belum didukung", op));
@@ -2695,9 +2738,9 @@ impl X86Cpu {
                             self.write32(mem, ea.seg, ea.off + 2, self.gdt_base)?;
                         }
                         1 => {
-                            // sidt m (IDT tak di-track → limit 0)
-                            self.write16(mem, ea.seg, ea.off, 0)?;
-                            self.write32(mem, ea.seg, ea.off + 2, 0)?;
+                            // sidt m: limit16 + base32 (IDTR nyata).
+                            self.write16(mem, ea.seg, ea.off, self.idt_limit)?;
+                            self.write32(mem, ea.seg, ea.off + 2, self.idt_base)?;
                         }
                         2 => {
                             // lgdt m: baca limit16 + base32, cache byte GDT DARI BASE
@@ -2716,9 +2759,11 @@ impl X86Cpu {
                             self.gdt_cache = cache;
                         }
                         3 => {
-                            // lidt m: IDT tak dipakai boot chain → baca & buang
-                            let _limit = self.read16(mem, ea.seg, ea.off)?;
-                            let _base = self.read32(mem, ea.seg, ea.off + 2)?;
+                            // lidt m: simpan IDTR (limit16 + base32).
+                            let limit = self.read16(mem, ea.seg, ea.off)?;
+                            let base = self.read32(mem, ea.seg, ea.off + 2)?;
+                            self.idt_limit = limit;
+                            self.idt_base = base;
                         }
                         7 => {
                             // invlpg m: no-op (cache tak disimulasikan)
@@ -3192,7 +3237,9 @@ impl X86Cpu {
 
     // ── INT dispatch → BIOS stub ──
     /// Eksekusi `int n` real-time dengan semantik CPU:
-    /// - Protected mode: IDT tidak disimulasikan → host stub (BIOS default).
+    /// - Protected mode: bila IDT (`lidt`) berisi gate present → frame
+    ///   interrupt 32-bit + lompat ke handler guest. Bila tidak → host stub
+    ///   (perilaku lama; BIOS default).
     /// - Real mode: bila IVT (0:n*4) TERISI → push frame (FLAGS, CS, IP) LALU
     ///   lompat ke handler guest (GRUB install IVT sendiri untuk trampolin
     ///   prot_to_real; handler-nya nanti iret). Bila IVT KOSONG (boot awal,
@@ -3204,6 +3251,9 @@ impl X86Cpu {
     ///   biosdisk (ret pop alamat sampah 0x313b44 → eksekusi region nol).
     fn exec_int(&mut self, n: u8, mem: &mut dyn MemoryPort) -> Result<(), CpuFault> {
         if self.pmode {
+            if self.deliver_idt(n, mem)? {
+                return Ok(());
+            }
             return self.int_dispatch(n, mem);
         }
         let base = (n as u64) * 4;
@@ -3231,6 +3281,78 @@ impl X86Cpu {
         self.cs = cs;
         self.ip = ip as u32;
         Ok(())
+    }
+
+    /// Baca gate IDT untuk vektor `n` (8 byte). `None` bila IDTR kosong,
+    /// di luar limit, atau gate tidak present / bukan 32-bit gate.
+    fn idt_gate(&self, n: u8, mem: &dyn MemoryPort) -> Option<(u32, u16, u8)> {
+        if self.idt_base == 0 && self.idt_limit == 0 {
+            return None;
+        }
+        let off = (n as u32).checked_mul(8)?;
+        if off + 7 > self.idt_limit as u32 {
+            return None;
+        }
+        let base = self.idt_base as u64 + off as u64;
+        let mut b = [0u8; 8];
+        for (i, slot) in b.iter_mut().enumerate() {
+            *slot = mem.read(base + i as u64, 1).ok()? as u8;
+        }
+        let type_attr = b[5];
+        if type_attr & 0x80 == 0 {
+            return None;
+        }
+        let kind = type_attr & 0x0F;
+        if kind != 0x0E && kind != 0x0F {
+            return None;
+        }
+        let offset = u16::from_le_bytes([b[0], b[1]]) as u32
+            | ((u16::from_le_bytes([b[6], b[7]]) as u32) << 16);
+        let selector = u16::from_le_bytes([b[2], b[3]]);
+        Some((offset, selector, kind))
+    }
+
+    /// Kirim interrupt lewat IDT (protected mode). `false` bila tidak ada gate
+    /// present → pemanggil memakai host stub.
+    fn deliver_idt(&mut self, n: u8, mem: &mut dyn MemoryPort) -> Result<bool, CpuFault> {
+        let Some((offset, selector, kind)) = self.idt_gate(n, mem) else {
+            return Ok(false);
+        };
+        // Frame interrupt 32-bit: EFLAGS, CS, EIP.
+        let eflags = self.flags as u32;
+        let cs = self.cs as u32;
+        let eip = self.ip;
+        self.push32(mem, eflags)?;
+        self.push32(mem, cs)?;
+        self.push32(mem, eip)?;
+        // Interrupt gate (0xE) clear IF; trap gate (0xF) tidak. Keduanya clear TF.
+        if kind == 0x0E {
+            self.set_flag(FLAG_IF, false);
+        }
+        self.set_flag(FLAG_TF, false);
+        self.cs = selector;
+        self.ip = offset;
+        Ok(true)
+    }
+
+    /// Kirim IRQ hardware yang tertunda (PIC → IDT). Hanya di protected mode
+    /// dan bila IF aktif serta gate tujuan present.
+    fn try_deliver_irq(&mut self, mem: &mut dyn MemoryPort) -> Result<bool, CpuFault> {
+        if !self.pmode || !self.flag(FLAG_IF) {
+            return Ok(false);
+        }
+        let Some(vector) = self.pic.pending_vector() else {
+            return Ok(false);
+        };
+        if self.idt_gate(vector, mem).is_none() {
+            // Gate belum dipasang: biarkan pending, jangan ack (IRQ hilang).
+            return Ok(false);
+        }
+        let Some(vector) = self.pic.acknowledge() else {
+            return Ok(false);
+        };
+        self.deliver_idt(vector, mem)?;
+        Ok(true)
     }
 
     fn int_dispatch(&mut self, n: u8, mem: &mut dyn MemoryPort) -> Result<(), CpuFault> {
@@ -3744,6 +3866,13 @@ impl CpuCore for X86Cpu {
                 tval: self.pc(),
             });
         }
+        // PIT 8254: 1 cycle = 1 instruksi (deterministik). Wrap channel 0
+        // menaikkan IRQ0 ke PIC; PIC lalu dikirim lewat IDT bila IF aktif.
+        self.pit.tick(1);
+        if self.pit.take_irq0() {
+            self.pic.raise(0);
+        }
+        self.try_deliver_irq(mem)?;
         Ok(CpuStep::InstructionExecuted { cycles: 1 })
     }
 
@@ -3760,8 +3889,15 @@ impl CpuCore for X86Cpu {
         self.ip = (addr & 0xf) as u32;
     }
 
-    fn raise_interrupt(&mut self, _irq: u32, _level: bool) {
-        // Real-mode boot: PIC belum dimodelkan.
+    fn raise_interrupt(&mut self, irq: u32, level: bool) {
+        // Device eksternal → PIC 8259. IRQ > 15 diabaikan (di luar cascade).
+        if irq < 16 {
+            if level {
+                self.pic.raise(irq as u8);
+            } else {
+                self.pic.lower(irq as u8);
+            }
+        }
     }
 
     fn read_reg(&self, idx: usize) -> u64 {
@@ -3813,7 +3949,11 @@ impl CpuCore for X86Cpu {
         w.u16(self.drive_heads);
         w.u32(self.gdt_base);
         w.u16(self.gdt_limit);
+        w.u32(self.idt_base);
+        w.u16(self.idt_limit);
         w.blob(&self.gdt_cache);
+        w.blob(&self.pic.snapshot_state());
+        w.blob(&self.pit.snapshot_state());
         for c in &self.cr {
             w.u32(*c);
         }
@@ -3861,7 +4001,11 @@ impl CpuCore for X86Cpu {
         let drive_heads = r.u16()?;
         let gdt_base = r.u32()?;
         let gdt_limit = r.u16()?;
+        let idt_base = r.u32()?;
+        let idt_limit = r.u16()?;
         let gdt_cache = r.blob()?.to_vec();
+        let pic_blob = r.blob()?.to_vec();
+        let pit_blob = r.blob()?.to_vec();
         let mut cr = [0u32; 8];
         for slot in cr.iter_mut() {
             *slot = r.u32()?;
@@ -3878,10 +4022,14 @@ impl CpuCore for X86Cpu {
         let mut vga = [0u8; VGA_TEXT_SIZE];
         vga.copy_from_slice(vga_bytes);
         let uart_blob = r.blob()?.to_vec();
-        // Validasi UART pada salinan dulu — state CPU tidak berubah bila blob
-        // UART rusak/versi beda.
+        // Validasi UART/PIC/PIT pada salinan dulu — state CPU tidak berubah
+        // bila blob perangkat rusak/versi beda.
         let mut uart = self.uart.clone();
         uart.restore_state(&uart_blob)?;
+        let mut pic = self.pic.clone();
+        pic.restore_state(&pic_blob)?;
+        let mut pit = self.pit.clone();
+        pit.restore_state(&pit_blob)?;
         self.gpr = gpr;
         self.cs = cs;
         self.ds = ds;
@@ -3896,7 +4044,11 @@ impl CpuCore for X86Cpu {
         self.drive_heads = drive_heads;
         self.gdt_base = gdt_base;
         self.gdt_limit = gdt_limit;
+        self.idt_base = idt_base;
+        self.idt_limit = idt_limit;
         self.gdt_cache = gdt_cache;
+        self.pic = pic;
+        self.pit = pit;
         self.cr = cr;
         self.pmode = pmode;
         self.halted = halted;
@@ -4996,5 +5148,203 @@ mod tests {
         // Blob kecil/tak dikenal → error.
         assert!(cpu.restore(&[9, 9, 9]).is_err());
         assert_eq!(cpu.gpr[3], 7);
+    }
+
+    // ── IDT / PIC / PIT ──
+
+    /// CPU protected mode 32-bit datar: GDT base 0 (0x08 code, 0x10 data),
+    /// stack SS:ESP = 0x10:0x8000, IDT di 0x1000 dengan gate vektor 0x20 →
+    /// 0x2000 (handler `mov al,0x42; iret`).
+    fn pmode_cpu(m: &mut MemoryMap) -> X86Cpu {
+        let mut cpu = X86Cpu::new();
+        cpu.pmode = true;
+        cpu.cr[0] = 1;
+        cpu.cs = 0x08;
+        cpu.ds = 0x10;
+        cpu.es = 0x10;
+        cpu.ss = 0x10;
+        cpu.gdt_base = 0;
+        cpu.gdt_limit = 0xFFFF;
+        cpu.gdt_cache = vec![0u8; 32];
+        cpu.gpr[4] = 0x8000; // ESP
+        cpu.idt_base = 0x1000;
+        cpu.idt_limit = 0x7FF;
+        cpu.set_flag(FLAG_IF, true);
+        let gate = [0x00u8, 0x20, 0x08, 0x00, 0x00, 0x8E, 0x00, 0x00];
+        for (i, b) in gate.iter().enumerate() {
+            m.write(0x1000 + 0x20 * 8 + i as u64, 1, *b as u64).unwrap();
+        }
+        for (i, b) in [0xb0u8, 0x42, 0xcf].iter().enumerate() {
+            m.write(0x2000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu
+    }
+
+    #[test]
+    fn test_idt_software_int_delivers_and_iret_returns() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        m.write(0x3000, 1, 0xcd).unwrap(); // int 0x20
+        m.write(0x3001, 1, 0x20).unwrap();
+        cpu.ip = 0x3000;
+        let esp0 = cpu.gpr[4];
+
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2000, "lompat ke handler IDT");
+        assert_eq!(cpu.cs, 0x08, "selector gate dipakai");
+        assert!(!cpu.flag(FLAG_IF), "interrupt gate clear IF");
+        assert_eq!(cpu.gpr[4], esp0 - 12, "frame 3 dword (EFLAGS/CS/EIP)");
+
+        cpu.step(&mut m).unwrap(); // mov al, 0x42
+        assert_eq!(cpu.r8(0), 0x42);
+        cpu.step(&mut m).unwrap(); // iret
+        assert_eq!(cpu.ip, 0x3002, "kembali setelah int");
+        assert_eq!(cpu.gpr[4], esp0, "stack seimbang");
+        assert!(cpu.flag(FLAG_IF), "iret restore IF");
+    }
+
+    #[test]
+    fn test_empty_idtr_falls_back_to_host_stub() {
+        // Tanpa IDT, int 0x13 di pmode tetap memakai BIOS stub (AH=00 reset).
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        cpu.idt_base = 0;
+        cpu.idt_limit = 0;
+        cpu.r8h_set(0, 0x00); // AH=0
+        cpu.ip = 0x3000;
+        m.write(0x3000, 1, 0xcd).unwrap();
+        m.write(0x3001, 1, 0x13).unwrap();
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x3002, "stub kembali ke instruksi berikutnya");
+        assert!(!cpu.halted);
+    }
+
+    #[test]
+    fn test_idt_gate_not_present_falls_back_to_host_stub() {
+        // IDTR valid, gate vektor 0x13 ada tapi P=0 → bukan interrupt valid.
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        let gate = [0x00u8, 0x20, 0x08, 0x00, 0x00, 0x0E, 0x00, 0x00];
+        for (i, b) in gate.iter().enumerate() {
+            m.write(0x1000 + 0x13 * 8 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.r8h_set(0, 0x00); // AH=0 (INT 13h reset)
+        m.write(0x3000, 1, 0xcd).unwrap();
+        m.write(0x3001, 1, 0x13).unwrap();
+        cpu.ip = 0x3000;
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x3002, "gate P=0 → host stub");
+        assert!(!cpu.halted);
+    }
+
+    #[test]
+    fn test_pit_irq0_delivered_through_pic_and_idt() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        // PIC master: ICW1..ICW4, lalu unmask semua.
+        cpu.port_out(PIC1_CMD, 1, 0x11);
+        cpu.port_out(PIC1_DATA, 1, 0x20);
+        cpu.port_out(PIC1_DATA, 1, 0x04);
+        cpu.port_out(PIC1_DATA, 1, 0x01);
+        cpu.port_out(PIC1_DATA, 1, 0x00); // IMR = 0
+                                          // PIT ch0 mode 2, reload = 4 cycle.
+        cpu.port_out(PIT_CMD, 1, 0x34);
+        cpu.port_out(PIT_CH0, 1, 0x04);
+        cpu.port_out(PIT_CH0, 1, 0x00);
+        // Loop `jmp $` di 0x3000.
+        m.write(0x3000, 1, 0xeb).unwrap();
+        m.write(0x3001, 1, 0xfe).unwrap();
+        cpu.ip = 0x3000;
+
+        for _ in 0..4 {
+            cpu.step(&mut m).unwrap();
+        }
+        assert_eq!(cpu.ip, 0x2000, "IRQ0 → vektor 0x20 via PIC + IDT");
+        assert!(!cpu.flag(FLAG_IF));
+
+        cpu.step(&mut m).unwrap(); // mov al, 0x42
+        assert_eq!(cpu.r8(0), 0x42);
+        cpu.step(&mut m).unwrap(); // iret
+        assert_eq!(cpu.ip, 0x3000, "kembali ke loop");
+        assert!(cpu.flag(FLAG_IF));
+    }
+
+    #[test]
+    fn test_pic_ports_icw_imr_irr() {
+        let mut cpu = X86Cpu::new();
+        cpu.port_out(PIC1_CMD, 1, 0x11);
+        cpu.port_out(PIC1_DATA, 1, 0x20);
+        cpu.port_out(PIC1_DATA, 1, 0x04);
+        cpu.port_out(PIC1_DATA, 1, 0x01);
+        assert_eq!(cpu.port_in(PIC1_DATA, 1), 0xFF, "IMR awal semua tertutup");
+        cpu.port_out(PIC1_DATA, 1, 0x00);
+        assert_eq!(cpu.port_in(PIC1_DATA, 1), 0x00);
+        cpu.pic.raise(2);
+        cpu.port_out(PIC1_CMD, 1, 0x0A); // OCW3: baca IRR
+        assert_eq!(cpu.port_in(PIC1_CMD, 1), 0x04);
+    }
+
+    #[test]
+    fn test_pit_ports_reload_and_latch() {
+        let mut cpu = X86Cpu::new();
+        cpu.port_out(PIT_CMD, 1, 0x34); // ch0 lo/hi mode 2
+        cpu.port_out(PIT_CH0, 1, 0x10);
+        cpu.port_out(PIT_CH0, 1, 0x00);
+        cpu.pit.tick(4);
+        cpu.port_out(PIT_CMD, 1, 0x00); // latch
+        let lo = cpu.port_in(PIT_CH0, 1) as u8;
+        let hi = cpu.port_in(PIT_CH0, 1) as u8;
+        assert_eq!(u16::from_le_bytes([lo, hi]), 12);
+    }
+
+    #[test]
+    fn test_lidt_sidt_roundtrip() {
+        let mut m = mem();
+        // [0x1000] = limit 0x07ff, base 0x00002000
+        m.write(0x1000, 2, 0x07FF).unwrap();
+        m.write(0x1002, 4, 0x2000).unwrap();
+        // lidt [0x1000]; sidt [0x1100]; hlt
+        let code = [
+            0x0f, 0x01, 0x1e, 0x00, 0x10, // lidt [0x1000]
+            0x0f, 0x01, 0x0e, 0x00, 0x11, // sidt [0x1100]
+            0xf4,
+        ];
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 3);
+        assert_eq!(cpu.idt_limit, 0x07FF);
+        assert_eq!(cpu.idt_base, 0x2000);
+        assert_eq!(m.read(0x1100, 2).unwrap(), 0x07FF);
+        assert_eq!(m.read(0x1102, 4).unwrap(), 0x2000);
+    }
+
+    #[test]
+    fn test_snapshot_restores_idt_pic_pit() {
+        let mut cpu = X86Cpu::new();
+        cpu.idt_base = 0x1234;
+        cpu.idt_limit = 0x7FF;
+        cpu.pic.write_cmd(true, 0x11);
+        cpu.pic.write_data(true, 0x20);
+        cpu.pic.write_data(true, 0x04);
+        cpu.pic.write_data(true, 0x01);
+        cpu.pic.write_data(true, 0x00);
+        cpu.pic.raise(0);
+        cpu.pit.write_cmd(0x34);
+        cpu.pit.write_data(0, 0x08);
+        cpu.pit.write_data(0, 0x00);
+        cpu.pit.tick(3);
+
+        let blob = cpu.snapshot().unwrap();
+        let mut restored = X86Cpu::new();
+        restored.restore(&blob).unwrap();
+        assert_eq!(restored.idt_base, 0x1234);
+        assert_eq!(restored.idt_limit, 0x7FF);
+        assert_eq!(restored.pic.pending_vector(), Some(0x20));
+        // Counter PIT harus sama persis: latch lalu bandingkan lo/hi.
+        cpu.pit.write_cmd(0x00);
+        restored.pit.write_cmd(0x00);
+        let a = [cpu.pit.read_data(0), cpu.pit.read_data(0)];
+        let b = [restored.pit.read_data(0), restored.pit.read_data(0)];
+        assert_eq!(a, b, "counter PIT ikut restore");
+        assert_eq!(u16::from_le_bytes(a), 5, "0x08 - 3");
     }
 }
