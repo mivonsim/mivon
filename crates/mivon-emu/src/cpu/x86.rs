@@ -20,6 +20,7 @@ use crate::pic::{Pic8259, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA};
 use crate::pit::{Pit8254, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
 use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::OnceLock;
 
@@ -68,7 +69,7 @@ pub const VGA_TEXT_SIZE: usize = 0x4000;
 
 /// Versi blob snapshot CPU x86 (`CpuCore::snapshot`) — bump bila layout
 /// field berubah.
-const X86_SNAPSHOT_VER: u8 = 3;
+const X86_SNAPSHOT_VER: u8 = 4;
 
 /// Interpreter x86 real-mode. Register internal 64-bit (16/32-bit view sesuai
 /// prefix 66). Memori dipinjam dari pemanggil via `MemoryPort`.
@@ -118,6 +119,8 @@ pub struct X86Cpu {
     pf_addr: Cell<Option<u64>>,
     /// Error code #PF terakhir (bit0 P, bit1 W/R), transien.
     pf_err: Cell<u32>,
+    /// MSR yang ditulis guest (EFER/STAR/LSTAR/…). Nilai 64-bit.
+    pub msr: BTreeMap<u32, u64>,
     /// Byte GDT di-cache saat lgdt (dipakai gdt_seg_base).
     pub gdt_cache: Vec<u8>,
     /// CR0..CR7 (bit 0 CR0 = PE).
@@ -172,6 +175,7 @@ impl X86Cpu {
             pit: Pit8254::new(),
             pf_addr: Cell::new(None),
             pf_err: Cell::new(0),
+            msr: BTreeMap::new(),
             gdt_cache: Vec::new(),
             cr: [0; 8],
             pmode: false,
@@ -444,7 +448,7 @@ impl X86Cpu {
         ))
     }
 
-    /// Translasi linear → fisik (paging 32-bit non-PAE; 4 KB & 4 MB page).
+    /// Translasi linear → fisik. Pilih PAE (CR4.PAE) atau 32-bit klasik.
     /// Page table dibaca dari memori fisik langsung (tidak ditranslasi).
     #[inline]
     fn translate(&self, la: u64, write: bool, mem: &dyn MemoryPort) -> Result<u64, CpuFault> {
@@ -452,7 +456,7 @@ impl X86Cpu {
             return Ok(la);
         }
         if self.cr[4] & 0x20 != 0 {
-            return Err(self.fault("paging PAE belum didukung".to_string()));
+            return self.translate_pae(la, write, mem);
         }
         let la32 = la as u32;
         let pd = (self.cr[3] & 0xFFFF_F000) as u64;
@@ -484,6 +488,46 @@ impl X86Cpu {
             return Err(self.page_fault(la, write, true));
         }
         Ok((pte & 0xFFFF_F000) as u64 + (la32 & 0xFFF) as u64)
+    }
+
+    fn read_phys64(&self, mem: &dyn MemoryPort, addr: u64) -> Result<u64, CpuFault> {
+        mem.read(addr, 8)
+            .map_err(|e| self.fault(format!("paging read 0x{addr:x}: {e}")))
+    }
+
+    /// PAE 32-bit: PDPT (4 entri) → PD (512) → PT (512); 4 KB/2 MB/1 GB page.
+    fn translate_pae(&self, la: u64, write: bool, mem: &dyn MemoryPort) -> Result<u64, CpuFault> {
+        let la32 = la as u32 as u64;
+        let pdpt = (self.cr[3] & 0xFFFF_FFE0) as u64;
+        let e0 = self.read_phys64(mem, pdpt + ((la32 >> 30) & 3) * 8)?;
+        if e0 & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if e0 & 0x80 != 0 {
+            // PDPTE.PS reserved di PAE 32-bit (1 GB page hanya IA-32e).
+            return Err(self.page_fault(la, write, true));
+        }
+        let pd = e0 & 0x000F_FFFF_FFFF_F000;
+        let e1 = self.read_phys64(mem, pd + ((la32 >> 21) & 0x1FF) * 8)?;
+        if e1 & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if e1 & 0x80 != 0 {
+            // 2 MB page.
+            if write && self.cr[0] & 0x1_0000 != 0 && e1 & 0x02 == 0 {
+                return Err(self.page_fault(la, write, true));
+            }
+            return Ok((e1 & 0x000F_FFFF_FFE0_0000) + (la32 & 0x1F_FFFF));
+        }
+        let pt = e1 & 0x000F_FFFF_FFFF_F000;
+        let e2 = self.read_phys64(mem, pt + ((la32 >> 12) & 0x1FF) * 8)?;
+        if e2 & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if write && self.cr[0] & 0x1_0000 != 0 && e2 & 0x02 == 0 {
+            return Err(self.page_fault(la, write, true));
+        }
+        Ok((e2 & 0x000F_FFFF_FFFF_F000) + (la32 & 0xFFF))
     }
 
     fn read8(&self, mem: &mut dyn MemoryPort, seg: u16, off: u32) -> Result<u8, CpuFault> {
@@ -2907,6 +2951,24 @@ impl X86Cpu {
             0x06 => {
                 self.cr[0] &= !(1 << 3);
             }
+            // ── wrmsr (0f 30): ECX selector, EDX:EAX nilai ──
+            0x30 => {
+                let sel = self.r32(1);
+                let v = ((self.r32(2) as u64) << 32) | self.r32(0) as u64;
+                // Batas sama dengan restore snapshot (4096) agar snapshot yang
+                // dihasilkan selalu bisa di-restore; selector baru saat penuh
+                // diabaikan (model ini tidak punya #GP).
+                if self.msr.contains_key(&sel) || self.msr.len() < 4096 {
+                    self.msr.insert(sel, v);
+                }
+            }
+            // ── rdmsr (0f 32): ECX selector → EDX:EAX ──
+            0x32 => {
+                let sel = self.r32(1);
+                let v = self.msr.get(&sel).copied().unwrap_or(0);
+                self.r32_set(0, v as u32);
+                self.r32_set(2, (v >> 32) as u32);
+            }
             // ── cpuid (0f a2): CPU identification — GRUB/Linux membutuhkan ──
             // EAX = leaf: 0 → vendor string, 1 → features/stepping, 0x80000001 → extended.
             0xa2 => {
@@ -2928,9 +2990,18 @@ impl X86Cpu {
                         // ECX: feature bits (SSE3=0, SSSE3=0, CX16=0, POPCNT=0)
                         // GRUB/Linux hanya cek少量 feature — semua 0 cukup untuk boot
                         self.r32_set(2, 0);
-                        // EDX: feature bits — set FPU(0), TSC(4), CX8(8), SSE(25),
-                        // SSE2(26) agar GRUB/LINUX tidak reject CPU
-                        self.r32_set(3, (1 << 0) | (1 << 4) | (1 << 8) | (1 << 25) | (1 << 26));
+                        // EDX: FPU(0), TSC(4), MSR(5), PAE(6), CX8(8), SSE(25),
+                        // SSE2(26) agar GRUB/LINUX tidak reject CPU.
+                        self.r32_set(
+                            3,
+                            (1 << 0)
+                                | (1 << 4)
+                                | (1 << 5)
+                                | (1 << 6)
+                                | (1 << 8)
+                                | (1 << 25)
+                                | (1 << 26),
+                        );
                     }
                     0x8000_0001 => {
                         // Extended: set Long Mode bit (29) untuk 64-bit support
@@ -4128,6 +4199,11 @@ impl CpuCore for X86Cpu {
         w.blob(&self.gdt_cache);
         w.blob(&self.pic.snapshot_state());
         w.blob(&self.pit.snapshot_state());
+        w.u32(self.msr.len() as u32);
+        for (sel, val) in &self.msr {
+            w.u32(*sel);
+            w.u64(*val);
+        }
         for c in &self.cr {
             w.u32(*c);
         }
@@ -4180,6 +4256,16 @@ impl CpuCore for X86Cpu {
         let gdt_cache = r.blob()?.to_vec();
         let pic_blob = r.blob()?.to_vec();
         let pit_blob = r.blob()?.to_vec();
+        let msr_count = r.u32()? as usize;
+        if msr_count > 4096 {
+            return Err(format!("x86 snapshot: msr count {msr_count} tidak wajar"));
+        }
+        let mut msr = BTreeMap::new();
+        for _ in 0..msr_count {
+            let sel = r.u32()?;
+            let val = r.u64()?;
+            msr.insert(sel, val);
+        }
         let mut cr = [0u32; 8];
         for slot in cr.iter_mut() {
             *slot = r.u32()?;
@@ -4223,6 +4309,7 @@ impl CpuCore for X86Cpu {
         self.gdt_cache = gdt_cache;
         self.pic = pic;
         self.pit = pit;
+        self.msr = msr;
         self.cr = cr;
         self.pmode = pmode;
         self.halted = halted;
@@ -5527,15 +5614,28 @@ mod tests {
         }
     }
 
-    /// Pasang gate #PF (vektor 14) + handler `pop eax; iret` di 0x2000.
+    /// Pasang gate #PF (vektor 14) + handler `pop eax; iret`.
     fn pf_gate(m: &mut MemoryMap, idt_base: u32) {
-        let gate = [0x00u8, 0x20, 0x08, 0x00, 0x00, 0x8E, 0x00, 0x00];
+        pf_gate_handler(m, idt_base, 0x2000);
+    }
+
+    fn pf_gate_handler(m: &mut MemoryMap, idt_base: u32, handler: u32) {
+        let gate = [
+            (handler & 0xff) as u8,
+            ((handler >> 8) & 0xff) as u8,
+            0x08,
+            0x00,
+            0x00,
+            0x8E,
+            ((handler >> 16) & 0xff) as u8,
+            ((handler >> 24) & 0xff) as u8,
+        ];
         for (i, b) in gate.iter().enumerate() {
             m.write(idt_base as u64 + 14 * 8 + i as u64, 1, *b as u64)
                 .unwrap();
         }
-        m.write(0x2000, 1, 0x58).unwrap();
-        m.write(0x2001, 1, 0xcf).unwrap();
+        m.write(handler as u64, 1, 0x58).unwrap();
+        m.write(handler as u64 + 1, 1, 0xcf).unwrap();
     }
 
     #[test]
@@ -5881,6 +5981,174 @@ mod tests {
         m.write(0x3001, 1, 0x13).unwrap();
         cpu.step(&mut m).unwrap();
         assert_eq!(cpu.ip, 0x2000, "gate dibaca lewat translasi IDT");
+    }
+
+    #[test]
+    fn test_rdmsr_wrmsr_efer() {
+        let code = [
+            0x66, 0xb9, 0x80, 0x00, 0x00, 0xc0, // mov ecx, 0xC0000080
+            0x66, 0xb8, 0x00, 0x09, 0x00, 0x00, // mov eax, 0x900
+            0x66, 0x31, 0xd2, // xor edx, edx
+            0x0f, 0x30, // wrmsr
+            0x66, 0x31, 0xc0, // xor eax, eax
+            0x66, 0x31, 0xd2, // xor edx, edx
+            0x0f, 0x32, // rdmsr
+            0xf4,
+        ];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 7);
+        assert_eq!(cpu.r32(0), 0x900, "EFER dibaca kembali");
+        assert_eq!(cpu.r32(2), 0, "EDX tinggi");
+    }
+
+    /// PDPT 0x1000 → PD 0x2000 → PT 0x3000 identity 0..2MB.
+    fn pae_identity_2mb(m: &mut MemoryMap) {
+        m.write(0x1000, 8, 0x2000 | 1).unwrap();
+        m.write(0x2000, 8, 0x3000 | 1).unwrap();
+        for i in 0..512u64 {
+            m.write(0x3000 + i * 8, 8, (i * 0x1000) | 7).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_pae_4kb_translation() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pae_identity_2mb(&mut m);
+        m.write(0x2000 + 2 * 8, 8, 0x4000 | 1).unwrap(); // PD[2] → PT 0x4000
+        m.write(0x4000, 8, 0x6000 | 7).unwrap(); // 0x400000 → 0x6000
+        m.write(0x6000, 4, 0x1234_5678).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[4] |= 0x20; // PAE
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x8000;
+        for (i, b) in [0xa1u8, 0x00, 0x00, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x8000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 0x1234_5678, "PAE 4KB non-identity");
+    }
+
+    #[test]
+    fn test_pae_2mb_page() {
+        let mut m = mem_sized(0x100_0000); // 16 MB
+        let mut cpu = pmode_cpu(&mut m);
+        pae_identity_2mb(&mut m);
+        m.write(0x2000 + 2 * 8, 8, 0x80_0000 | 0x87).unwrap(); // 2MB page base 8MB
+        m.write(0x80_0000, 4, 0xCAFE_BABE).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[4] |= 0x20;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x8000;
+        for (i, b) in [0xa1u8, 0x00, 0x00, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x8000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 0xCAFE_BABE, "PAE 2MB page");
+    }
+
+    #[test]
+    fn test_pae_not_present_fault() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pae_identity_2mb(&mut m);
+        pf_gate_handler(&mut m, 0x300, 0x7000);
+        cpu.idt_base = 0x300;
+        // PD[2] sengaja 0 → 0x400000 tidak dipetakan.
+        cpu.cr[3] = 0x1000;
+        cpu.cr[4] |= 0x20;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.ip = 0x8000;
+        for (i, b) in [0xa1u8, 0x00, 0x00, 0x40, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x8000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x7000, "handler #PF PAE");
+        assert_eq!(cpu.cr[2], 0x40_0000);
+        let esp = cpu.gpr[4];
+        assert_eq!(m.read(esp as u64, 4).unwrap(), 0, "P=0, read");
+    }
+
+    #[test]
+    fn test_snapshot_restores_msr() {
+        let mut cpu = X86Cpu::new();
+        cpu.msr.insert(0xC000_0080, 0x900);
+        let blob = cpu.snapshot().unwrap();
+        let mut restored = X86Cpu::new();
+        restored.restore(&blob).unwrap();
+        assert_eq!(restored.msr.get(&0xC000_0080), Some(&0x900));
+    }
+
+    #[test]
+    fn test_pae_pdpte_ps_reserved_fault() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        m.write(0x1000, 8, 0x87).unwrap(); // PDPTE.PS (reserved di PAE 32-bit)
+        cpu.cr[3] = 0x1000;
+        cpu.cr[4] |= 0x20;
+        cpu.cr[0] |= 0x8000_0000;
+        assert!(cpu.translate(0x1000_0000, false, &m).is_err());
+        assert_eq!(cpu.pf_err.get() & 1, 1, "P=1 (reserved)");
+    }
+
+    #[test]
+    fn test_pae_without_pg_is_identity() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        m.write(0x4000, 4, 0xDEAD_BEEF).unwrap();
+        cpu.cr[3] = 0x1000; // CR3 sampah, PG=0 → diabaikan
+        cpu.cr[4] |= 0x20;
+        cpu.ip = 0x3000;
+        for (i, b) in [0xa1u8, 0x00, 0x40, 0x00, 0x00, 0xf4].iter().enumerate() {
+            m.write(0x3000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 0xDEAD_BEEF);
+    }
+
+    #[test]
+    fn test_pae_write_protect_4kb() {
+        let mut m = mem();
+        let mut cpu = pmode_cpu(&mut m);
+        pae_identity_2mb(&mut m);
+        pf_gate_handler(&mut m, 0x300, 0x7000);
+        cpu.idt_base = 0x300;
+        m.write(0x2000 + 2 * 8, 8, 0x4000 | 1).unwrap(); // PD[2] → PT 0x4000
+        m.write(0x4000, 8, 0x6000 | 0x05).unwrap(); // RW=0
+        cpu.cr[3] = 0x1000;
+        cpu.cr[4] |= 0x20;
+        cpu.cr[0] |= 0x8000_0000 | 0x1_0000; // PG | WP
+        cpu.ip = 0x8000;
+        let code = [
+            0xc7, 0x05, 0x00, 0x00, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00, 0xf4,
+        ];
+        for (i, b) in code.iter().enumerate() {
+            m.write(0x8000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x7000);
+        let esp = cpu.gpr[4];
+        assert_eq!(m.read(esp as u64, 4).unwrap(), 3, "P=1, W/R=1");
+    }
+
+    #[test]
+    fn test_rdmsr_high_edx() {
+        let code = [
+            0x66, 0xb9, 0x80, 0x00, 0x00, 0xc0, // mov ecx, 0xC0000080
+            0x66, 0xb8, 0x00, 0x00, 0x00, 0x00, // mov eax, 0
+            0x66, 0xba, 0x01, 0x00, 0x00, 0x00, // mov edx, 1
+            0x0f, 0x30, // wrmsr → 0x1_0000_0000
+            0x66, 0x31, 0xc0, // xor eax, eax
+            0x66, 0x31, 0xd2, // xor edx, edx
+            0x0f, 0x32, // rdmsr
+            0xf4,
+        ];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 7);
+        assert_eq!(cpu.r32(0), 0, "EAX rendah");
+        assert_eq!(cpu.r32(2), 1, "EDX tinggi ikut");
     }
 
     #[test]

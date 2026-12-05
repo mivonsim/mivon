@@ -1350,10 +1350,10 @@ disimpan/di-restore; validasi pada salinan dulu (atomic) agar blob rusak
 tidak mengubah state CPU.
 
 Verifikasi tahap ini: `cargo test -p mivon-emu` **160 pass**
-(+12 test PIC, +8 test PIT, +8 test IDT/IRQ x86). Suite penuh setelah §20.9:
-**175 pass**. Smoke test boot ISO Ubuntu server 20M & 26M langkah menghasilkan
-`pc` dan console **identik** dengan baseline commit sebelumnya (tidak ada
-regresi jalur boot GRUB).
+(+12 test PIC, +8 test PIT, +8 test IDT/IRQ x86). Suite penuh saat ini:
+**184 pass** (lihat §20.10). Smoke test boot ISO Ubuntu server 20M & 26M
+langkah menghasilkan `pc` dan console **identik** dengan baseline commit
+sebelumnya (tidak ada regresi jalur boot GRUB).
 
 Batasan: belum ada APIC/IO-APIC, prioritas/rotasi IRQ lanjutan, nested
 interrupt, atau delivery IRQ di real mode (IVT hardware). Kernel Linux modern
@@ -1393,12 +1393,41 @@ WP 4 KB/4 MB, error code & retry/EIP/EFLAGS frame, `rep movsd` bulk,
 fisik, paging-off identity). Smoke test boot ISO Ubuntu 5M & 20M langkah
 tetap identik dengan baseline (`pc=0x8b76` / `0x911c`).
 
-Batasan: **PAE dan long mode (4-level paging, 64-bit) belum** — `CR4.PAE=1`
-menghasilkan fault eksplisit "paging PAE belum didukung". Belum ada TLB
-(walk per akses → lebih lambat saat paging aktif), belum update bit A/D,
-belum enforcement user/supervisor (CPL) dan DPL gate. Restart #PF memulihkan
-EIP/CS, tetapi efek samping parsial instruksi (mis. `pop` yang sudah menaikkan
-ESP sebelum write tujuan fault) belum di-rollback.
+Batasan: **long mode (4-level paging, 64-bit) belum**; PAE 32-bit sudah
+ditambahkan di §20.10. Belum ada TLB (walk per akses → lebih lambat saat
+paging aktif), belum update bit A/D, belum enforcement user/supervisor (CPL)
+dan DPL gate. Restart #PF memulihkan EIP/CS, tetapi efek samping parsial
+instruksi (mis. `pop` yang sudah menaikkan ESP sebelum write tujuan fault)
+belum di-rollback.
+
+---
+
+## 20.10 PAE 32-bit + MSR (2026-12-05)
+
+Fondasi menuju long mode x86-64.
+
+- **MSR**: `rdmsr` (0F 32) / `wrmsr` (0F 30) — selector di ECX, nilai
+  EDX:EAX. Disimpan di `BTreeMap<u32,u64>` (EFER `0xC0000080`, STAR/LSTAR,
+  TSC, APIC, …). MSR tak dikenal → 0. Ikut snapshot (`X86_SNAPSHOT_VER=4`,
+  batas 4096 entri agar blob rusak tidak mengalokasikan memori raksasa).
+- **PAE 32-bit** (`CR4.PAE=1` + `CR0.PG=1`): `CR3` → PDPT (4 entri × 8 B) →
+  page directory (512 × 8 B) → page table (512 × 8 B). Mendukung **4 KB** dan
+  **2 MB** (`PDE.PS`) page; `CR0.WP` berlaku keduanya. `PDPTE.PS` (1 GB page)
+  adalah reserved di PAE 32-bit → `#PF` (1 GB hanya untuk long mode, nanti).
+  Bit NX diabaikan (belum ada EFER.NXE enforcement).
+- **#PF** memakai jalur yang sama: CR2, error code (P, W/R), EIP restart.
+- Non-PAE (32-bit klasik) tetap seperti §20.9; pemilihan otomatis dari CR4.
+
+Verifikasi: `cargo test -p mivon-emu` **184 pass, 0 fail, 4 ignored**
+(+9 test: `rdmsr`/`wrmsr` EFER low & EDX tinggi, PAE 4 KB non-identity,
+PAE 2 MB page, PAE not-present → #PF, PAE WP 4 KB, PDPTE.PS reserved,
+PAE tanpa PG = identity, snapshot MSR). Smoke test boot ISO Ubuntu 5M/20M
+tetap identik (`pc=0x8b76` / `0x911c`).
+
+Batasan: **long mode belum aktif** — EFER.LME/LMA hanya disimpan, belum
+mengubah decoding 64-bit; instruksi 64-bit (REX, RIP-relative, GPR 64-bit)
+dan 4-level paging (PML4) menyusul. PAE tanpa long mode hanya untuk kernel
+32-bit PAE.
 
 ---
 
@@ -1420,7 +1449,7 @@ MHIR → Memory/Bus → CPU interpreter → device model → Linux boot
 | **R3** | **JIT** (Tier C): basic-block translation via Cranelift + softmmu/TLB + MMIO trap + interrupt delivery | Boot Linux < 30 s; `$` shell; `uname -a`; ISO Linux RISC-V boot |
 | **R4** | **RTL device bridge** (Direct RTL Device end-to-end): UART RTL via bus co-sim; Tier B (cycle-based compiled) untuk peripheral RTL | ✅ store+read `0x10000000` → `uart_console.sv` RTL → host console + status register (`rv32_soc`, 4 test e2e); ✅ interrupt device UART bit 3 + timer bit 4 device-initiated (picorv32 `ENABLE_IRQ` → handler `PROGADDR_IRQ` → `eoi` ack → `retirq`, console "AB"/"T"); ⏳ mode `hybrid` |
 | **R5** | **Deterministic replay** + snapshot penuh (machine state); Virtual Time lengkap | `mivon replay trace.bin` reproduksi bug; snapshot boot < 1 s |
-| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-05: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, IDT 32-bit + PIC 8259 + PIT 8254 ✅, paging 32-bit + #PF ✅, long mode/UEFI/ACPI/APIC ⏳ |
+| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-05: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, IDT 32-bit + PIC 8259 + PIT 8254 ✅, paging 32-bit + PAE + #PF + MSR ✅, long mode/UEFI/ACPI/APIC ⏳ |
 | **R7** | **Full hybrid co-emulation**: multi-core SMP, per-region accuracy, distribusi lintas host, VHDL/SystemC frontend | SMP Linux boot; mode `coemu` penuh; SoC VHDL boot |
 
 **Catatan scope**: R0–R4 adalah jalur kritis (Linux RISC-V + Direct RTL Device —
