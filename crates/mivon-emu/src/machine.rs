@@ -25,12 +25,15 @@ pub struct MachineResult {
     pub tval: u64,
     /// Byte output Direct RTL Device (UART console RTL) selama run.
     pub console: Vec<u8>,
+    /// Byte output UART 16550 (interpreter x86) selama run.
+    pub serial: Vec<u8>,
 }
 
 impl MachineResult {
-    /// Ringkas untuk output CLI.
-    pub fn summary(&self) -> String {
-        let head = if self.halted {
+    /// Bagian ringkasan tanpa console (dipakai `--serial` agar console tidak
+    /// tercetak dua kali — sekali live, sekali di summary).
+    pub fn summary_without_console(&self) -> String {
+        if self.halted {
             format!(
                 "halted (trap cause={}, tval=0x{:08x}) after {} instr / {} cycles — pc=0x{:08x}",
                 self.cause, self.tval, self.steps, self.cycles, self.pc
@@ -40,7 +43,12 @@ impl MachineResult {
                 "max-steps reached after {} instr / {} cycles — pc=0x{:08x}",
                 self.steps, self.cycles, self.pc
             )
-        };
+        }
+    }
+
+    /// Ringkas untuk output CLI.
+    pub fn summary(&self) -> String {
+        let head = self.summary_without_console();
         if !self.console.is_empty() {
             let txt: String = self
                 .console
@@ -114,6 +122,7 @@ impl Machine {
                             cause,
                             tval,
                             console: self.cpu.console_output().to_vec(),
+                            serial: self.cpu.serial_output().to_vec(),
                         });
                     }
                 }
@@ -133,6 +142,7 @@ impl Machine {
                         cause,
                         tval,
                         console: self.cpu.console_output().to_vec(),
+                        serial: self.cpu.serial_output().to_vec(),
                     });
                 }
             }
@@ -147,6 +157,7 @@ impl Machine {
             cause: 0,
             tval: 0,
             console: self.cpu.console_output().to_vec(),
+            serial: self.cpu.serial_output().to_vec(),
         })
     }
 
@@ -262,6 +273,7 @@ mod tests {
             cause: 11,
             tval: 0x8000_001c,
             console: Vec::new(),
+            serial: Vec::new(),
         };
         let s = r.summary();
         assert!(s.contains("halted"));
@@ -275,8 +287,27 @@ mod tests {
             cause: 11,
             tval: 0x1000,
             console: b"ABC".to_vec(),
+            serial: Vec::new(),
         };
         assert!(r2.summary().contains("console: [ABC] (3 bytes)"));
+    }
+
+    #[test]
+    fn test_machine_summary_without_console() {
+        let r = MachineResult {
+            steps: 3,
+            cycles: 12,
+            pc: 0x1000,
+            halted: true,
+            cause: 11,
+            tval: 0x1000,
+            console: b"ABC".to_vec(),
+            serial: b"XYZ".to_vec(),
+        };
+        assert!(r.summary().contains("console: [ABC]"));
+        let plain = r.summary_without_console();
+        assert!(!plain.contains("console:"));
+        assert!(plain.contains("halted"));
     }
 
     #[test]

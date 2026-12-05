@@ -77,6 +77,18 @@ pub trait CpuCore {
         &[]
     }
 
+    /// Byte output serial (UART 16550 COM1) selama run. Default kosong;
+    /// interpreter x86 dengan `--serial` mengisi ini.
+    fn serial_output(&self) -> &[u8] {
+        &[]
+    }
+
+    /// Teks VGA 80x25 (bila CPU punya mirror framebuffer text). Default
+    /// kosong; interpreter x86 mengembalikan isi 0xB8000.
+    fn vga_text_output(&self) -> String {
+        String::new()
+    }
+
     /// Snapshot state CPU ke blob biner (EMULATOR.md §14, fase R5).
     /// Default: belum didukung → `Err` jelas (CPU RTL-linked / JIT stub).
     /// Setiap ISA memakai versi sendiri di byte pertama blob.

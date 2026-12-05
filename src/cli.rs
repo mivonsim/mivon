@@ -879,6 +879,20 @@ pub struct EmuArgs {
     #[arg(long = "window", value_name = "WxH")]
     pub window: Option<String>,
 
+    /// Tampilkan serial console di terminal, bukan window — seperti
+    /// `qemu -serial stdio`. SPEC: `stdio` (default), `mon:stdio`, `none`.
+    /// Menyalakan UART 16550 COM1 (I/O 0x3F8) + output BIOS console ke
+    /// stdout. Tidak bisa digabung dengan `--window`.
+    #[arg(
+        long = "serial",
+        value_name = "SPEC",
+        num_args = 0..=1,
+        default_missing_value = "stdio",
+        require_equals = true,
+        conflicts_with = "window"
+    )]
+    pub serial: Option<String>,
+
     /// Simpan snapshot mesin (CPU + seluruh memori guest sparse) ke file
     /// SETELAH run — EMULATOR.md §14 (fase R5). Didukung: interpreter RV32,
     /// x86 (boot ISO). Direct RTL CPU → error sebelum run (belum didukung).

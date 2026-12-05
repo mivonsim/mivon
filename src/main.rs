@@ -21,11 +21,11 @@ use dispatch::{
     dispatch_batch, dispatch_bench, dispatch_bugtrack, dispatch_check, dispatch_cov,
     dispatch_cov_closure, dispatch_design_repo, dispatch_eco, dispatch_elab, dispatch_emu,
     dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui, dispatch_inspect,
-    dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_memcheck, dispatch_prof,
+    dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_mcdb, dispatch_mdb,
+    dispatch_memcheck, dispatch_mfarm, dispatch_msc, dispatch_mvhdl, dispatch_prof,
     dispatch_project, dispatch_regression, dispatch_requirements, dispatch_sdc, dispatch_sim,
     dispatch_synth, dispatch_tbgen, dispatch_tcl, dispatch_update, dispatch_vault,
     dispatch_verif_dashboard, dispatch_waiver, dispatch_wave, dispatch_web_dashboard,
-    dispatch_mdb, dispatch_mfarm, dispatch_mcdb, dispatch_mvhdl, dispatch_msc,
 };
 use run_legacy::run;
 use std::process;
@@ -834,7 +834,14 @@ mod tests {
         use clap::Parser;
         // record with positional args: command top source_files checksum signal_count process_count
         let cli = crate::cli::Cli::try_parse_from([
-            "mivon", "mdb", "record", "top", "top.sv,sub.sv", "abc123", "42", "7",
+            "mivon",
+            "mdb",
+            "record",
+            "top",
+            "top.sv,sub.sv",
+            "abc123",
+            "42",
+            "7",
         ])
         .expect("mdb record harus parse");
         match cli.cmd {
@@ -1036,6 +1043,60 @@ mod tests {
             }
             _ => panic!("bukan Emu"),
         }
+    }
+
+    /// `--serial` (mirip `qemu -serial stdio`) harus parse, default `stdio`,
+    /// menerima `mon:stdio`, dan tidak boleh digabung `--window`.
+    #[test]
+    fn emu_serial_flag_parses_and_conflicts_with_window() {
+        use clap::Parser;
+        let cli = crate::cli::Cli::try_parse_from([
+            "mivon",
+            "emu",
+            "--serial",
+            "--boot-iso",
+            "ubuntu.iso",
+        ])
+        .expect("--serial tanpa nilai harus parse");
+        match cli.cmd {
+            Some(crate::cli::MivonCmd::Emu(a)) => {
+                assert_eq!(a.serial.as_deref(), Some("stdio"));
+                assert_eq!(a.boot_iso.as_deref(), Some("ubuntu.iso"));
+            }
+            _ => panic!("bukan Emu"),
+        }
+
+        let cli = crate::cli::Cli::try_parse_from([
+            "mivon",
+            "emu",
+            "--serial=mon:stdio",
+            "--boot-iso",
+            "ubuntu.iso",
+        ])
+        .expect("--serial=mon:stdio harus parse");
+        match cli.cmd {
+            Some(crate::cli::MivonCmd::Emu(a)) => {
+                assert_eq!(a.serial.as_deref(), Some("mon:stdio"));
+            }
+            _ => panic!("bukan Emu"),
+        }
+
+        // `--serial` tanpa '=' tidak boleh menelan positional berikutnya.
+        let cli = crate::cli::Cli::try_parse_from(["mivon", "emu", "--serial", "top.sv"])
+            .expect("--serial + target harus parse");
+        match cli.cmd {
+            Some(crate::cli::MivonCmd::Emu(a)) => {
+                assert_eq!(a.serial.as_deref(), Some("stdio"));
+                assert_eq!(a.targets, vec!["top.sv".to_string()]);
+            }
+            _ => panic!("bukan Emu"),
+        }
+
+        assert!(
+            crate::cli::Cli::try_parse_from(["mivon", "emu", "--serial", "--window", "80x25",])
+                .is_err(),
+            "--serial dan --window harus saling eksklusif"
+        );
     }
 
     /// Regresi bug wiring (temuan reviewer-2): kedua flag mesin harus

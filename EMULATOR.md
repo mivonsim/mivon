@@ -473,6 +473,11 @@ UART
  └── host terminal        — terhubung ke console host (pty/stdio/socket)
 ```
 
+**Status (2026-12-04):** jalur `host terminal → stdio` sudah jalan untuk
+interpreter x86: UART 16550 COM1 di I/O port `0x3F8..=0x3FF` (THR/RBR/LSR/
+IER/LCR/DLAB) + mirror BIOS console/VGA ke terminal lewat
+`mivon emu --serial`. `pty` dan `socket:<path>` masih desain.
+
 ```rust
 pub trait Device: Send {
     fn identity(&self) -> &DeviceIdentity;
@@ -891,6 +896,12 @@ mivon emu --config ram.meu --load-elf prog.elf --run --max-steps 2 \
   --snapshot-save mid.snap
 mivon emu --config ram.meu --load-elf prog.elf --snapshot-load mid.snap \
   --run --max-steps 1000000
+
+# Serial console di terminal (mirip `qemu -serial stdio`), bukan window
+mivon emu --config iso_boot.meu --boot-iso ubuntu-26.04.1-live-server-amd64.iso \
+  --run --serial --max-steps 200000000
+mivon emu --config iso_boot.meu --boot-iso ubuntu.iso --run --serial=mon:stdio
+mivon emu --config iso_boot.meu --boot-iso ubuntu.iso --run --serial=none
 ```
 
 Konfigurasi emulator = **file TOML terpisah** (default ekstensi `.meu`),
@@ -1250,6 +1261,55 @@ handler call/ret):
 
 ---
 
+## 20.7 Serial console `--serial` (2026-12-04)
+
+`mivon emu --serial [SPEC]` menampilkan console guest di **terminal**, bukan
+window — mirip `qemu -serial stdio`. `SPEC`:
+
+| SPEC | Arti |
+|---|---|
+| `stdio` (default bila `--serial` tanpa nilai) | UART + BIOS console/VGA ke stdout |
+| `mon:stdio` | Alias `stdio` (kompatibel kebiasaan QEMU) |
+| `none` | Matikan serial (`--serial=none`); flag tetap tidak bisa digabung `--window` |
+
+Nilai SPEC memakai `=`: `--serial=mon:stdio` (bukan `--serial mon:stdio`)
+agar positional target berikutnya tidak tertelan. `--serial none` (spasi)
+berarti serial `stdio` + target bernama `none`; gunakan `--serial=none`.
+
+Implementasi:
+
+- **UART 16550 COM1** di I/O port `0x3F8..=0x3FF` — register THR/RBR/LSR/
+  IER/LCR/MCR/SCR + DLAB (DLL/DLM). Byte THR ditulis ke buffer dan langsung
+  di-flush ke stdout. Akses word/dword mengembalikan byte register di bit
+  rendah (UART 8-bit).
+- **State UART ikut snapshot x86** (format `X86_SNAPSHOT_VER=2`): IER/LCR/
+  MCR/SCR/DLL/DLM, antrean RX, dan riwayat `out` di-restore bersama CPU —
+  restore tidak mengubah DLAB/LSR/RX diam-diam.
+- **BIOS console** INT 10h AH=0E dan INT 21h AH=02/06/09 juga di-stream ke
+  stdout saat `--serial` aktif.
+- **VGA text** (0xB8000) dicetak setelah run bila berisi teks — GRUB/kernel
+  sering menulis langsung ke framebuffer, bukan lewat INT 10h.
+- `--serial` **tidak bisa digabung** dengan `--window` (clap
+  `conflicts_with`); pilih salah satu.
+- Jalur RTL/RV32: console (`MachineResult.console`) dicetak setelah summary
+  (bukan dua kali); jalur x86: byte di-stream live saat instruksi `out`/INT
+  berjalan, summary memakai versi tanpa console agar tidak duplikat.
+  Interpreter RV32 belum punya UART — `--serial` memberi peringatan eksplisit.
+
+Verifikasi: `cargo test -p mivon-emu` **132 pass, 0 fail, 4 ignored**
+(test UART + snapshot UART + opcode `in`/`out` + test CLI `--serial`).
+Bug lama yang ikut diperbaiki: `arith_apply` x86 mem-panic overflow saat
+immediate `0x83` di-sign-extend ke u64 (mis. `add eax, -1`); operand
+sekarang di-mask ke lebar efektif sebelum aritmetika.
+
+Batasan: `--serial` hanya menampilkan apa yang ditulis guest ke COM1/BIOS/
+VGA. ISO Ubuntu server default **tidak** menambahkan `console=ttyS0` di
+GRUB; untuk output kernel serial, edit menu GRUB dan tambahkan
+`console=ttyS0`. Boot penuh Ubuntu amd64 juga masih menunggu timer/IRQ
+(PIT/PIC) dan long mode x86-64 — lihat §21 R6.
+
+---
+
 ## 21. Roadmap — Urutan Implementasi
 
 Urutan paling masuk akal (dari desain user):
@@ -1268,7 +1328,7 @@ MHIR → Memory/Bus → CPU interpreter → device model → Linux boot
 | **R3** | **JIT** (Tier C): basic-block translation via Cranelift + softmmu/TLB + MMIO trap + interrupt delivery | Boot Linux < 30 s; `$` shell; `uname -a`; ISO Linux RISC-V boot |
 | **R4** | **RTL device bridge** (Direct RTL Device end-to-end): UART RTL via bus co-sim; Tier B (cycle-based compiled) untuk peripheral RTL | ✅ store+read `0x10000000` → `uart_console.sv` RTL → host console + status register (`rv32_soc`, 4 test e2e); ✅ interrupt device UART bit 3 + timer bit 4 device-initiated (picorv32 `ENABLE_IRQ` → handler `PROGADDR_IRQ` → `eoi` ack → `retirq`, console "AB"/"T"); ⏳ mode `hybrid` |
 | **R5** | **Deterministic replay** + snapshot penuh (machine state); Virtual Time lengkap | `mivon replay trace.bin` reproduksi bug; snapshot boot < 1 s |
-| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan |
+| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-04: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, long mode/UEFI/ACPI/PIC ⏳ |
 | **R7** | **Full hybrid co-emulation**: multi-core SMP, per-region accuracy, distribusi lintas host, VHDL/SystemC frontend | SMP Linux boot; mode `coemu` penuh; SoC VHDL boot |
 
 **Catatan scope**: R0–R4 adalah jalur kritis (Linux RISC-V + Direct RTL Device —

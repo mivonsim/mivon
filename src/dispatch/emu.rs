@@ -28,6 +28,22 @@ pub(crate) fn dispatch_emu(a: &crate::cli::EmuArgs) -> ! {
             None => EmuConfig::default(),
         };
 
+        // `--serial [stdio|mon:stdio|none]` — tampilkan console di terminal
+        // (UART 16550 + BIOS console), bukan window. Default `--serial` = stdio.
+        let serial_stdio = match a.serial.as_deref() {
+            None | Some("none") => false,
+            Some("stdio") | Some("mon:stdio") => true,
+            Some(other) => {
+                return Err(SimError::with_diag(
+                    DiagCode::InvalidSyntax,
+                    format!(
+                        "--serial '{}' tidak dikenal — pakai stdio, mon:stdio, atau none",
+                        other
+                    ),
+                ))
+            }
+        };
+
         // ── Memory map (R1): config ram → region RAM host (mmap) ──
         // Dibuat lebih awal agar bisa dipakai jalur --boot-iso (x86) juga.
         let mut memmap = MemoryMap::new();
@@ -80,6 +96,7 @@ pub(crate) fn dispatch_emu(a: &crate::cli::EmuArgs) -> ! {
             }
             // Boot image CD (El Torito no-emul) ke 0x7c00, DL = 0xE0
             let mut cpu = mivon_api::emu::cpu::x86::X86Cpu::new();
+            cpu.set_serial_stdio(serial_stdio);
             cpu.disk = Some(Box::new(
                 mivon_api::emu::cpu::x86::FileDisk::open(iso_path)
                     .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?,
@@ -94,11 +111,27 @@ pub(crate) fn dispatch_emu(a: &crate::cli::EmuArgs) -> ! {
             }
             let result = match machine.run() {
                 Ok(result) => {
-                    out.push_str(&format!("\n{}", result.summary()));
-                    out.push_str(&format!(
-                        "\nBIOS console: {}\n",
-                        String::from_utf8_lossy(&result.console)
-                    ));
+                    let summary = if serial_stdio {
+                        result.summary_without_console()
+                    } else {
+                        result.summary()
+                    };
+                    out.push_str(&format!("\n{}", summary));
+                    if !serial_stdio {
+                        out.push_str(&format!(
+                            "\nBIOS console: {}\n",
+                            String::from_utf8_lossy(&result.console)
+                        ));
+                    } else {
+                        // `--serial`: tampilkan juga VGA text (GRUB/kernel
+                        // sering menulis langsung ke 0xB8000, bukan INT 10h).
+                        let vga = machine.cpu.vga_text_output();
+                        if !vga.trim().is_empty() {
+                            out.push('\n');
+                            out.push_str(&vga);
+                            out.push('\n');
+                        }
+                    }
                     result
                 }
                 Err(e) => {
@@ -354,7 +387,15 @@ pub(crate) fn dispatch_emu(a: &crate::cli::EmuArgs) -> ! {
                         print!("{}", out);
                         return Ok(());
                     }
-                    out.push_str(&format!("\n{}", result.summary()));
+                    let summary = if serial_stdio {
+                        result.summary_without_console()
+                    } else {
+                        result.summary()
+                    };
+                    out.push_str(&format!("\n{}", summary));
+                    if serial_stdio {
+                        emu_append_serial(&mut out, &result);
+                    }
                 }
                 Err(e) => {
                     return Err(SimError::with_diag(
@@ -400,7 +441,23 @@ pub(crate) fn dispatch_emu(a: &crate::cli::EmuArgs) -> ! {
                 out.push_str(&line);
             }
             match machine.run() {
-                Ok(result) => out.push_str(&format!("\n{}", result.summary())),
+                Ok(result) => {
+                    let summary = if serial_stdio {
+                        result.summary_without_console()
+                    } else {
+                        result.summary()
+                    };
+                    out.push_str(&format!("\n{}", summary));
+                    if serial_stdio {
+                        emu_append_serial(&mut out, &result);
+                        if result.console.is_empty() && result.serial.is_empty() {
+                            out.push_str(
+                                "\n[serial] interpreter RV32 belum punya UART/console — \
+                                 tidak ada output serial\n",
+                            );
+                        }
+                    }
+                }
                 Err(e) => {
                     return Err(SimError::with_diag(
                         DiagCode::InvalidSyntax,
@@ -474,6 +531,17 @@ pub(crate) fn dispatch_emu(a: &crate::cli::EmuArgs) -> ! {
 }
 
 // ── Snapshot mesin (EMULATOR.md §14, fase R5) — helper CLI `mivon emu` ──
+
+/// `--serial`: tambahkan console/serial hasil run ke buffer output (jalur
+/// RTL/RV32). Jalur x86 sudah streaming live saat instruksi `out`/INT 10h.
+fn emu_append_serial(out: &mut String, result: &mivon_api::emu::machine::MachineResult) {
+    if result.console.is_empty() && result.serial.is_empty() {
+        return;
+    }
+    out.push('\n');
+    out.push_str(&String::from_utf8_lossy(&result.console));
+    out.push_str(&String::from_utf8_lossy(&result.serial));
+}
 
 /// `--snapshot-save`: pastikan CPU mendukung snapshot SEBELUM run — gagal
 /// cepat, jangan buang waktu run panjang lalu error di akhir.

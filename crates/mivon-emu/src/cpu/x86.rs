@@ -16,6 +16,8 @@
 
 use super::{CpuCore, CpuFault, CpuStep, Isa};
 use crate::mem::MemoryPort;
+use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
+use std::io::Write;
 use std::sync::OnceLock;
 
 /// Window write-trace memori (debug): `MIVON_X86_WTRACE=addr:len` —
@@ -62,7 +64,7 @@ pub const VGA_TEXT_SIZE: usize = 0x4000;
 
 /// Versi blob snapshot CPU x86 (`CpuCore::snapshot`) — bump bila layout
 /// field berubah.
-const X86_SNAPSHOT_VER: u8 = 1;
+const X86_SNAPSHOT_VER: u8 = 2;
 
 /// Interpreter x86 real-mode. Register internal 64-bit (16/32-bit view sesuai
 /// prefix 66). Memori dipinjam dari pemanggil via `MemoryPort`.
@@ -84,6 +86,12 @@ pub struct X86Cpu {
     pub disk: Option<Box<dyn X86Disk>>,
     /// Console output (INT 10h AH=0E teletype).
     pub out: Vec<u8>,
+    /// UART 16550 COM1 (I/O port 0x3F8..=0x3FF) — console serial host.
+    pub uart: Serial16550,
+    /// Output console (UART + BIOS INT 10h/21h) langsung ke stdout.
+    pub serial_stdio: bool,
+    /// Sudah pernah gagal menulis console ke stdout (hindari spam).
+    console_write_failed: bool,
     /// CPU berhenti (hlt / INT tak dikenal) → Machine berhenti.
     pub halted: bool,
     pub halt_reason: String,
@@ -133,6 +141,9 @@ impl X86Cpu {
             flags: FLAG_IF, // IF aktif default
             disk: None,
             out: Vec::new(),
+            uart: Serial16550::new(),
+            serial_stdio: false,
+            console_write_failed: false,
             halted: false,
             halt_reason: String::new(),
             steps: 0,
@@ -150,6 +161,42 @@ impl X86Cpu {
             pf_base: 0,
             pf_len: 0,
             pf_data: [0; 16],
+        }
+    }
+
+    /// Aktifkan output serial live ke stdout (`mivon emu --serial stdio`).
+    pub fn set_serial_stdio(&mut self, on: bool) {
+        self.serial_stdio = on;
+        self.uart.set_stdio(on);
+    }
+
+    /// Tulis satu byte console BIOS ke buffer + (opsional) stdout live.
+    fn console_emit(&mut self, byte: u8) {
+        self.out.push(byte);
+        if self.serial_stdio {
+            let mut stdout = std::io::stdout().lock();
+            if let Err(e) = stdout.write_all(&[byte]).and_then(|()| stdout.flush()) {
+                if !self.console_write_failed {
+                    self.console_write_failed = true;
+                    eprintln!("[serial] gagal menulis console stdout: {}", e);
+                }
+            }
+        }
+    }
+
+    /// Baca I/O port (hanya UART COM1 yang punya state; port lain → 0).
+    fn port_in(&mut self, port: u16, width: u8) -> u64 {
+        if (COM1_BASE..COM1_BASE + UART_REGS).contains(&port) {
+            self.uart.read(port - COM1_BASE, width)
+        } else {
+            0
+        }
+    }
+
+    /// Tulis I/O port (hanya UART COM1; port lain diabaikan).
+    fn port_out(&mut self, port: u16, width: u8, value: u64) {
+        if (COM1_BASE..COM1_BASE + UART_REGS).contains(&port) {
+            self.uart.write(port - COM1_BASE, width, value);
         }
     }
 
@@ -1516,15 +1563,37 @@ impl X86Cpu {
                 }
             }
             0xe4 => {
-                let _ = self.fetch8(mem)?;
-                self.r8_set(0, 0); // port I/O: tidak ada hardware → 0
+                // in al, imm8
+                let port = self.fetch8(mem)? as u16;
+                let v = self.port_in(port, 1) as u8;
+                self.r8_set(0, v);
             }
             0xe5 => {
-                let _ = self.fetch8(mem)?;
-                self.r16_set(0, 0);
+                // in ax/eax, imm8
+                let port = self.fetch8(mem)? as u16;
+                if opsz == 32 {
+                    let v = self.port_in(port, 4) as u32;
+                    self.r32_set(0, v);
+                } else {
+                    let v = self.port_in(port, 2) as u16;
+                    self.r16_set(0, v);
+                }
             }
-            0xe6 | 0xe7 => {
-                let _ = self.fetch8(mem)?;
+            0xe6 => {
+                // out imm8, al
+                let port = self.fetch8(mem)? as u16;
+                let v = self.r8(0) as u64;
+                self.port_out(port, 1, v);
+            }
+            0xe7 => {
+                // out imm8, ax/eax
+                let port = self.fetch8(mem)? as u16;
+                let v = if opsz == 32 {
+                    self.r32(0) as u64
+                } else {
+                    self.r16(0) as u64
+                };
+                self.port_out(port, if opsz == 32 { 4 } else { 2 }, v);
             }
             // ── call near (e8) / jmp near (e9) / jmp far (ea) / jmp short (eb) ──
             0xe8 => {
@@ -1588,9 +1657,39 @@ impl X86Cpu {
                 self.ip = (self.ip as i64 + disp as i64) as u32;
             }
             // ── in/out dx (ec-ef) ──
-            0xec => self.r8_set(0, 0),
-            0xed => self.r16_set(0, 0),
-            0xee | 0xef => {}
+            0xec => {
+                // in al, dx
+                let port = self.r16(2);
+                let v = self.port_in(port, 1) as u8;
+                self.r8_set(0, v);
+            }
+            0xed => {
+                // in ax/eax, dx
+                let port = self.r16(2);
+                if opsz == 32 {
+                    let v = self.port_in(port, 4) as u32;
+                    self.r32_set(0, v);
+                } else {
+                    let v = self.port_in(port, 2) as u16;
+                    self.r16_set(0, v);
+                }
+            }
+            0xee => {
+                // out dx, al
+                let port = self.r16(2);
+                let v = self.r8(0) as u64;
+                self.port_out(port, 1, v);
+            }
+            0xef => {
+                // out dx, ax/eax
+                let port = self.r16(2);
+                let v = if opsz == 32 {
+                    self.r32(0) as u64
+                } else {
+                    self.r16(0) as u64
+                };
+                self.port_out(port, if opsz == 32 { 4 } else { 2 }, v);
+            }
             // ── cld/fd, cli/fb, sti, hlt, int ──
             0xfc => self.set_flag(FLAG_DF, false),
             0xfd => self.set_flag(FLAG_DF, true),
@@ -1757,6 +1856,11 @@ impl X86Cpu {
         } else {
             0x80
         };
+        // Mask operand ke lebar efektif SEBELUM aritmetika. Immediate 0x83
+        // di-sign-extend ke u64 (mis. -1 = 0xffff_ffff_ffff_ffff); tanpa
+        // mask, `a + b` bisa overflow u64 (panic di debug build).
+        let a = a & mask;
+        let b = b & mask;
         match opc {
             0 => {
                 // add
@@ -3150,7 +3254,7 @@ impl X86Cpu {
     fn int10(&mut self, mem: &mut dyn MemoryPort) -> Result<(), CpuFault> {
         let _ = mem;
         match self.r8h(0) {
-            0x0e => self.out.push(self.r8(0)),
+            0x0e => self.console_emit(self.r8(0)),
             0x00 => {
                 // set video mode: no-op
             }
@@ -3433,7 +3537,7 @@ impl X86Cpu {
     /// INT 21h — DOS: AH=0x02/0x06 tulis char, AH=0x09 string. Console.
     fn int21(&mut self, mem: &mut dyn MemoryPort) -> Result<(), CpuFault> {
         match self.r8h(0) {
-            0x02 | 0x06 => self.out.push(self.r8(2)),
+            0x02 | 0x06 => self.console_emit(self.r8(2)),
             0x09 => {
                 // string di DS:DX sampai '$'
                 let mut off = self.r16(2) as u32;
@@ -3442,7 +3546,7 @@ impl X86Cpu {
                     if b == b'$' {
                         break;
                     }
-                    self.out.push(b);
+                    self.console_emit(b);
                     off += 1;
                 }
             }
@@ -3680,6 +3784,14 @@ impl CpuCore for X86Cpu {
         &self.out
     }
 
+    fn serial_output(&self) -> &[u8] {
+        &self.uart.out
+    }
+
+    fn vga_text_output(&self) -> String {
+        self.vga_text()
+    }
+
     // ── Snapshot (EMULATOR.md §14, R5) ──
     // State CPU penuh (register/segmen/CR/GDT/VGA/halt/console). Host-side
     // TIDAK ikut: `disk` (backend ISO/IMG dipasang ulang oleh CLI) dan
@@ -3717,6 +3829,7 @@ impl CpuCore for X86Cpu {
             None => w.u8(0),
         }
         w.bytes(&self.vga);
+        w.blob(&self.uart.snapshot_state());
         Ok(w.buf)
     }
 
@@ -3764,6 +3877,11 @@ impl CpuCore for X86Cpu {
         let vga_bytes = r.bytes(VGA_TEXT_SIZE)?;
         let mut vga = [0u8; VGA_TEXT_SIZE];
         vga.copy_from_slice(vga_bytes);
+        let uart_blob = r.blob()?.to_vec();
+        // Validasi UART pada salinan dulu — state CPU tidak berubah bila blob
+        // UART rusak/versi beda.
+        let mut uart = self.uart.clone();
+        uart.restore_state(&uart_blob)?;
         self.gpr = gpr;
         self.cs = cs;
         self.ds = ds;
@@ -3786,6 +3904,7 @@ impl CpuCore for X86Cpu {
         self.out = out;
         self.cd_drive = cd_drive;
         self.vga = vga;
+        self.uart = uart;
         // Prefetch cache instruksi = cache murni → invalidate (cs/base/len
         // di blob tidak ikut; isi fetch berikutnya dibaca ulang dari memori).
         self.pf_valid = false;
@@ -3860,6 +3979,94 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn test_add_imm8_sign_extended_no_overflow() {
+        // 66 b8 01 00 00 00 = mov eax, 1; 66 83 c0 ff = add eax, -1.
+        // `1 + 0xffff_ffff_ffff_ffff` benar-benar overflow u64 pada kode lama.
+        let code = [
+            0x66, 0xb8, 0x01, 0x00, 0x00, 0x00, 0x66, 0x83, 0xc0, 0xff, 0xf4,
+        ];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 3);
+        assert_eq!(cpu.r32(0), 0, "1 + (-1) = 0");
+        assert!(cpu.flag(FLAG_CF), "carry keluar dari 32-bit add");
+    }
+
+    #[test]
+    fn test_uart_out_dx_captures_serial() {
+        // mov dx, 0x3f8; mov al, 'A'; out dx, al; hlt
+        let code = [0xba, 0xf8, 0x03, 0xb0, b'A', 0xee, 0xf4];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 4);
+        assert_eq!(cpu.uart.out, b"A");
+        assert_eq!(cpu.serial_output(), b"A");
+    }
+
+    #[test]
+    fn test_uart_in_lsr_reports_ready() {
+        // mov dx, 0x3fd; in al, dx; hlt
+        let code = [0xba, 0xfd, 0x03, 0xec, 0xf4];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 3);
+        assert_eq!(cpu.r8(0) & 0x60, 0x60, "THRE + TEMT");
+    }
+
+    #[test]
+    fn test_uart_out_dx_ax_writes_low_byte() {
+        // mov dx, 0x3f8; mov ax, 0x41; out dx, ax; hlt
+        let code = [0xba, 0xf8, 0x03, 0xb8, 0x41, 0x00, 0xef, 0xf4];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 4);
+        assert_eq!(cpu.uart.out, b"A", "out dx, ax menulis byte rendah");
+    }
+
+    #[test]
+    fn test_uart_dlab_via_out_instruction() {
+        // mov dx,0x3fb; mov al,0x80; out dx,al; mov dx,0x3f8;
+        // mov al,1; out dx,al; hlt  → tulis DLL, bukan THR.
+        let code = [
+            0xba, 0xfb, 0x03, 0xb0, 0x80, 0xee, 0xba, 0xf8, 0x03, 0xb0, 0x01, 0xee, 0xf4,
+        ];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 7);
+        assert!(cpu.uart.out.is_empty(), "DLAB: offset 0 = DLL, bukan THR");
+        assert_eq!(cpu.uart.read(0, 1), 0x01, "DLL tersimpan");
+    }
+
+    #[test]
+    fn test_non_uart_port_does_not_emit() {
+        // mov dx, 0x300; mov al, 'X'; out dx, al; hlt
+        let code = [0xba, 0x00, 0x03, 0xb0, b'X', 0xee, 0xf4];
+        let mut m = mem();
+        let mut cpu = load(&mut m, &code);
+        run(&mut cpu, &mut m, 4);
+        assert!(cpu.uart.out.is_empty(), "port non-COM1 diabaikan");
+    }
+
+    #[test]
+    fn test_snapshot_restores_uart_state() {
+        let mut cpu = X86Cpu::new();
+        cpu.uart.write(3, 1, 0x80); // DLAB
+        cpu.uart.write(0, 1, 0x01); // DLL
+        cpu.uart.write(3, 1, 0x03); // 8N1
+        cpu.uart.write(0, 1, b'Z' as u64);
+
+        let blob = cpu.snapshot().expect("snapshot x86");
+        let mut restored = X86Cpu::new();
+        restored.restore(&blob).expect("restore x86");
+
+        assert_eq!(restored.uart.out, b"Z");
+        assert_eq!(restored.uart.read(3, 1), 0x03, "LCR ikut snapshot");
+        // DLL tetap tersimpan: DLAB + baca offset 0.
+        restored.uart.write(3, 1, 0x80);
+        assert_eq!(restored.uart.read(0, 1), 0x01, "DLL ikut snapshot");
     }
 
     #[test]

@@ -18,4 +18,5 @@ pub mod iso;
 pub mod machine;
 pub mod mem;
 pub mod mhir;
+pub mod serial;
 pub mod snapshot;
