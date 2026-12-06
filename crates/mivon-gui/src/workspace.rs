@@ -10,9 +10,10 @@ use gpui::{Context, Window, div, px, rgb, IntoElement};
 use super::app::MivonApp;
 use super::state::{GuiState, MainTab};
 use super::panels::{
-    CoveragePanel, DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel,
-    EventTracePanel, InvestigationNotebook, OverviewPanel, ReportsPanel, SimulationPanel,
-    SignalExplorerPanel, StatusbarPanel, TracePanel, VerificationPanel, WaveformPanel,
+    CoveragePanel, CausalGraphPanel, DebugInvestigationPanel, DesignExplorerPanel,
+    DifferentialPanel, EventTracePanel, InvestigationNotebook, OverviewPanel, ReportsPanel,
+    SimulationPanel, SignalExplorerPanel, StatusbarPanel, TracePanel, VerificationPanel,
+    WaveformPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
@@ -70,6 +71,7 @@ impl WorkspaceShell {
             .child(nav_item("Notebook", MainTab::InvestigationNotebook, active))
             .child(nav_item("Signal Explorer", MainTab::SignalExplorer, active))
             .child(nav_item("Event Trace", MainTab::EventTrace, active))
+            .child(nav_item("Causal Graph", MainTab::CausalGraph, active))
     }
 
     fn render_content(
@@ -107,6 +109,9 @@ impl WorkspaceShell {
                 }
                 MainTab::EventTrace => {
                     div().child(EventTracePanel::render(state))
+                }
+                MainTab::CausalGraph => {
+                    div().child(CausalGraphPanel::render(state))
                 }
             })
     }

@@ -190,6 +190,7 @@ pub enum MainTab {
     InvestigationNotebook,
     SignalExplorer,
     EventTrace,
+    CausalGraph,
 }
 
 /// Tab panel bawah.
@@ -280,6 +281,48 @@ pub struct CompileInfo {
 pub struct DepRow {
     pub module: String,
     pub children: Vec<(String, usize)>,
+}
+
+/// Satu edge dalam causal dependency graph.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EdgeType {
+    Combinational,
+    Sequential,
+    Clock,
+    Reset,
+}
+
+/// Satu node dalam causal graph.
+#[derive(Debug, Clone)]
+pub struct CausalNode {
+    pub id: String,
+    pub label: String,
+    pub node_type: String, // "signal", "process", "event"
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Satu edge dalam causal graph.
+#[derive(Debug, Clone)]
+pub struct CausalEdge {
+    pub from: String,
+    pub to: String,
+    pub edge_type: EdgeType,
+    pub observed: bool, // true = observed, false = inferred
+}
+
+/// Causal dependency graph for failure analysis.
+#[derive(Debug, Clone, Default)]
+pub struct CausalGraph {
+    pub nodes: Vec<CausalNode>,
+    pub edges: Vec<CausalEdge>,
+}
+
+/// Jenis causality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CausalityType {
+    Observed,
+    Inferred,
 }
 
 /// Satu parameter terindeks.
@@ -416,6 +459,7 @@ pub struct GuiState {
     pub assertions: Vec<AssertionRow>,
     pub coverage: CoverageInfo,
     pub coverage_line_hits: HashMap<usize, u64>,
+    pub causal_graph: CausalGraph,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
     pub breakpoints: Vec<String>,
@@ -509,6 +553,7 @@ impl GuiState {
             assertions: Vec::new(),
             coverage: CoverageInfo::default(),
             coverage_line_hits: HashMap::new(),
+            causal_graph: CausalGraph::default(),
             debug_events: Vec::new(),
             events: Vec::new(),
             breakpoints: Vec::new(),

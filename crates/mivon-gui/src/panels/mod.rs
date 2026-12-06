@@ -1,5 +1,6 @@
 //! Panels — semua panel analisis untuk Hardware Investigation Workbench.
 
+pub mod causal_graph;
 pub mod command_palette;
 pub mod coverage;
 pub mod debug_investigation;
@@ -16,6 +17,7 @@ pub mod trace;
 pub mod verification;
 pub mod waveform;
 
+pub use causal_graph::CausalGraphPanel;
 pub use command_palette::CommandPalette;
 pub use coverage::CoveragePanel;
 pub use debug_investigation::DebugInvestigationPanel;
