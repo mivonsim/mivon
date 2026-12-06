@@ -26,6 +26,7 @@ pub fn trigger_open_project(state: &mut GuiState) {
     state.signals.clear();
     state.diagnostics.clear();
     state.log(format!("📂 Project dibuka: {}", name_clone));
+    crate::state::save_workspace(state);
 }
 
 /// Compile + elaborate semua file .sv/.svh di pohon project.

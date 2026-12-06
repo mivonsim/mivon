@@ -3,6 +3,10 @@
 //! Dipanggil via `mivon gui`. Tidak lagi ratatui TUI.
 //! Semua operasi berat (compile/sim) dijalankan di worker thread;
 //! hasil dikirim melalui channel dan dirender di gpui main thread.
+//!
+//! Tombol simulasi adalah visual placeholder. Aksi sebenarnya
+//! dipicu melalui key binding (F7/F5/F8/F9/F10) yang akan di-handle
+//! oleh gpui Action system dalam iterasi berikutnya.
 
 pub mod app;
 pub mod app_cmds;

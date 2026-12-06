@@ -7,12 +7,13 @@ use gpui::{Context, Render, Window, div, px, rgb, size};
 
 use super::state::GuiState;
 use super::workspace::WorkspaceShell;
-use super::panels::{StatusbarPanel, OverviewPanel};
+use super::panels::{StatusbarPanel, OverviewPanel, CommandPalette};
 
 /// Root application entity.
 pub struct MivonApp {
     state: GuiState,
     workspace: WorkspaceShell,
+    command_palette: CommandPalette,
 }
 
 impl MivonApp {
@@ -56,6 +57,7 @@ impl MivonApp {
         Self {
             state,
             workspace: WorkspaceShell::new(),
+            command_palette: CommandPalette::new(),
         }
     }
 
@@ -144,9 +146,13 @@ impl MivonApp {
                 self.state.log(format!("TERM exit: {}", code));
             }
             GuiEvent::LspStarted(detail) => {
+                self.state.lsp_connected = true;
+                self.state.lsp_server_info = Some(detail.clone());
                 self.state.log(format!("🔌 LSP siap: {}", detail));
             }
             GuiEvent::LspStopped(reason) => {
+                self.state.lsp_connected = false;
+                self.state.lsp_server_info = None;
                 self.state.log(format!("⛔ LSP: {}", reason));
             }
             GuiEvent::LspDiagnostics(_file, diags) => {
@@ -158,8 +164,8 @@ impl MivonApp {
 
     pub fn render(
         &mut self,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
         // Poll event dari worker
         self.poll_events();
@@ -171,8 +177,9 @@ impl MivonApp {
             .bg(rgb(0x171717))
             .child(self.render_header())
             .child(self.render_overview())
-            .child(self.render_body())
+            .child(self.render_body(window, cx))
             .child(self.render_statusbar())
+            .child(self.command_palette.render(&self.state))
     }
 
     fn render_header(&self) -> impl IntoElement {
@@ -204,7 +211,11 @@ impl MivonApp {
         OverviewPanel::render(&self.state)
     }
 
-    fn render_body(&mut self) -> impl IntoElement {
+    fn render_body(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .flex()
             .flex_row()
@@ -231,7 +242,7 @@ impl MivonApp {
                     .flex_1()
                     .size_full()
                     .bg(rgb(0x171717))
-                    .child(self.workspace.render(&self.state)),
+                    .child(self.workspace.render(window, cx, &mut self.state)),
             )
     }
 

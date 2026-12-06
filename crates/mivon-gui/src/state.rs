@@ -4,10 +4,13 @@
 //! hierarchy, timing, transaksi, dependensi, failure), bukan kumpulan file HDL.
 
 use std::collections::HashMap;
+use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
 
 use mivon_ir::IrDesign;
 
@@ -184,6 +187,7 @@ pub enum MainTab {
     CoverageMetrics,
     TraceData,
     Reports,
+    InvestigationNotebook,
 }
 
 /// Tab panel bawah.
@@ -422,6 +426,10 @@ pub struct GuiState {
     pub synth_report: Option<SynthReport>,
     pub formal_report: Option<FormalReport>,
 
+    // ── LSP Client ──
+    pub lsp_connected: bool,
+    pub lsp_server_info: Option<String>,
+
     // ── Command Palette ──
     pub palette_open: bool,
     pub palette_filter: String,
@@ -498,6 +506,8 @@ impl GuiState {
             theme: ThemeVariant::Dark,
             synth_report: None,
             formal_report: None,
+            lsp_connected: false,
+            lsp_server_info: None,
             palette_open: false,
             palette_filter: String::new(),
             palette_selected: 0,
@@ -543,6 +553,26 @@ impl GuiState {
         self.breakpoints.clear();
         self.watchpoints.clear();
         self.debug_events.clear();
+    }
+
+    /// Toggle command palette.
+    pub fn toggle_command_palette(&mut self) {
+        self.palette_open = !self.palette_open;
+        if self.palette_open {
+            self.palette_filter.clear();
+            self.palette_selected = 0;
+        }
+    }
+
+    /// Set filter text for command palette.
+    pub fn set_palette_filter(&mut self, filter: String) {
+        self.palette_filter = filter;
+        self.palette_selected = 0;
+    }
+
+    /// Set selected index in command palette.
+    pub fn set_palette_selected(&mut self, idx: usize) {
+        self.palette_selected = idx;
     }
 
     /// Kumpulkan semua path file .sv/.svh dari pohon proyek.
@@ -785,3 +815,58 @@ fn is_sv_keyword(w: &str) -> bool {
             | "export"
     )
 }
+
+/// State workspace untuk persistence (simpan/restore).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceState {
+    pub project_name: String,
+    pub project_root: Option<String>,
+    pub max_time: u64,
+    pub theme: String,
+}
+
+impl WorkspaceState {
+    pub fn config_dir() -> Option<PathBuf> {
+        dirs::config_dir().map(|d| d.join("mivon"))
+    }
+
+    pub fn workspace_path() -> Option<PathBuf> {
+        Self::config_dir().map(|d| d.join("workspace.json"))
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        if let Some(path) = Self::workspace_path() {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let json = serde_json::to_string_pretty(self)?;
+            fs::write(path, json)?;
+        }
+        Ok(())
+    }
+
+    pub fn load() -> Option<Self> {
+        let path = Self::workspace_path()?;
+        let content = fs::read_to_string(path).ok()?;
+        serde_json::from_str(&content).ok()
+    }
+}
+
+/// Simpan workspace state saat ini ke file konfigurasi.
+pub fn save_workspace(state: &mut GuiState) {
+    let ws = WorkspaceState {
+        project_name: state.project_name.clone(),
+        project_root: state.project_root.as_ref().map(|p| p.to_string_lossy().to_string()),
+        max_time: state.max_time,
+        theme: state.theme.label().to_string(),
+    };
+    if let Err(e) = ws.save() {
+        state.log(format!("⚠ Gagal menyimpan workspace: {}", e));
+    }
+}
+
+/// Muat workspace state dari file konfigurasi.
+pub fn load_workspace() -> Option<WorkspaceState> {
+    WorkspaceState::load()
+}
+

@@ -1,14 +1,23 @@
 //! Simulation Control Center — eksekusi simulasi dengan kontrol terpadu.
+//!
+//! Tombol-tombol di sini adalah visual placeholder. Aksi sebenarnya
+//! dipicu melalui key binding (F7/F5/F8/F9/F10) yang di-handle oleh
+//! `impl gpui::Action` di app.rs.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{Context, Window, div, px, rgb, IntoElement};
 
+use crate::app::MivonApp;
 use crate::state::GuiState;
 
 pub struct SimulationPanel;
 
 impl SimulationPanel {
-    pub fn render(state: &GuiState) -> impl IntoElement {
+    pub fn render(
+        _window: &mut Window,
+        _cx: &mut Context<MivonApp>,
+        state: &mut GuiState,
+    ) -> impl IntoElement {
         let is_running = state.is_running;
         let max_time = state.max_time;
 

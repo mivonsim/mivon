@@ -5,13 +5,14 @@
 //! selected signal di-kebab di seluruh panel.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{Context, Window, div, px, rgb, IntoElement};
 
+use super::app::MivonApp;
 use super::state::{GuiState, MainTab};
 use super::panels::{
     CoveragePanel, DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel,
-    OverviewPanel, ReportsPanel, SimulationPanel, StatusbarPanel, TracePanel,
-    VerificationPanel, WaveformPanel,
+    InvestigationNotebook, OverviewPanel, ReportsPanel, SimulationPanel, StatusbarPanel,
+    TracePanel, VerificationPanel, WaveformPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
@@ -30,7 +31,12 @@ impl WorkspaceShell {
         self.active_panel = tab;
     }
 
-    pub fn render(&self, state: &GuiState) -> impl IntoElement {
+    pub fn render(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<MivonApp>,
+        state: &mut GuiState,
+    ) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
@@ -40,12 +46,12 @@ impl WorkspaceShell {
                 div()
                     .flex()
                     .flex_row()
-                    .child(self.render_nav())
-                    .child(self.render_content(state)),
+                    .child(self.render_nav(window, cx))
+                    .child(self.render_content(window, cx, state)),
             )
     }
 
-    fn render_nav(&self) -> impl IntoElement {
+    fn render_nav(&mut self, _window: &mut Window, _cx: &mut Context<MivonApp>) -> impl IntoElement {
         let active = self.active_panel;
         div()
             .flex()
@@ -61,9 +67,15 @@ impl WorkspaceShell {
             .child(nav_item("Coverage", MainTab::CoverageMetrics, active))
             .child(nav_item("Trace", MainTab::TraceData, active))
             .child(nav_item("Reports", MainTab::Reports, active))
+            .child(nav_item("Notebook", MainTab::InvestigationNotebook, active))
     }
 
-    fn render_content(&self, state: &GuiState) -> impl IntoElement {
+    fn render_content(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<MivonApp>,
+        state: &mut GuiState,
+    ) -> impl IntoElement {
         div()
             .flex()
             .flex_1()
@@ -73,7 +85,7 @@ impl WorkspaceShell {
                 MainTab::DesignExplorer => {
                     div().child(DesignExplorerPanel::render(state))
                 }
-                MainTab::Simulation => div().child(SimulationPanel::render(state)),
+                MainTab::Simulation => div().child(SimulationPanel::render(window, cx, state)),
                 MainTab::WaveformAnalysis => div().child(WaveformPanel::render(state)),
                 MainTab::DebugInvestigation => {
                     div().child(DebugInvestigationPanel::render(state))
@@ -85,6 +97,9 @@ impl WorkspaceShell {
                 MainTab::CoverageMetrics => div().child(CoveragePanel::render(state)),
                 MainTab::TraceData => div().child(TracePanel::render(state)),
                 MainTab::Reports => div().child(ReportsPanel::render(state)),
+                MainTab::InvestigationNotebook => {
+                    div().child(InvestigationNotebook::render(state))
+                }
             })
     }
 }
