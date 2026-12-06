@@ -204,6 +204,7 @@ pub enum MainTab {
     EventTrace,
     CausalGraph,
     FailureInvestigation,
+    ProfilerAnalysis,
 }
 
 /// Tab panel bawah.
@@ -382,6 +383,48 @@ pub struct ComparisonResult {
     pub improvement_count: usize,
     pub behavioral_change_count: usize,
     pub unchanged_count: usize,
+}
+
+/// Satu metrik CPU per module/proses.
+#[derive(Debug, Clone)]
+pub struct CpuMetric {
+    pub name: String,
+    pub cpu_percent: f64,
+    pub execution_time_ms: f64,
+    pub event_count: u64,
+}
+
+/// Satu metrik memori.
+#[derive(Debug, Clone)]
+pub struct MemoryMetric {
+    pub name: String,
+    pub current_rss_mb: f64,
+    pub peak_rss_mb: f64,
+    pub heap_alloc_mb: f64,
+    pub allocation_count: u64,
+}
+
+/// Satu metrik scheduler.
+#[derive(Debug, Clone)]
+pub struct SchedulerMetric {
+    pub name: String,
+    pub event_count: u64,
+    pub event_rate: f64,
+    pub delta_cycle: u64,
+    pub queue_depth: u64,
+    pub wakeup_freq: u64,
+}
+
+/// Hasil profil runtime lengkap.
+#[derive(Debug, Clone, Default)]
+pub struct ProfilerResult {
+    pub cpu_metrics: Vec<CpuMetric>,
+    pub memory_metrics: Vec<MemoryMetric>,
+    pub scheduler_metrics: Vec<SchedulerMetric>,
+    pub total_runtime_ms: f64,
+    pub total_rss_mb: f64,
+    pub total_cpu_percent: f64,
+    pub anomaly_flags: Vec<String>,
 }
 
 /// Klasifikasi kegagalan untuk investigasi.
@@ -621,6 +664,7 @@ pub struct GuiState {
     pub coverage_bins: Vec<CoverageBin>,
     pub causal_graph: CausalGraph,
     pub comparison_result: ComparisonResult,
+    pub profiler_result: ProfilerResult,
     pub failures: Vec<FailureInfo>,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
@@ -723,6 +767,7 @@ impl GuiState {
             coverage_bins: Vec::new(),
             causal_graph: CausalGraph::default(),
             comparison_result: ComparisonResult::default(),
+            profiler_result: ProfilerResult::default(),
             failures: Vec::new(),
             debug_events: Vec::new(),
             events: Vec::new(),
