@@ -12,7 +12,7 @@ use super::state::{GuiState, MainTab};
 use super::panels::{
     CoveragePanel, CausalGraphPanel, ClockResetPanel, CommandPalette,
     DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel, EventTracePanel,
-    FailureInvestigationPanel, InvestigationNotebook, OverviewPanel, ProfilerPanel,
+    FailureInvestigationPanel, FsmPanel, InvestigationNotebook, OverviewPanel, ProfilerPanel,
     ReportsPanel, SimulationPanel, SignalExplorerPanel, StatusbarPanel, TracePanel,
     TransactionAnalysisPanel, VerificationPanel, WaveformPanel,
 };
@@ -77,6 +77,7 @@ impl WorkspaceShell {
             .child(nav_item("Profiler", MainTab::ProfilerAnalysis, active))
             .child(nav_item("Transaction", MainTab::TransactionAnalysis, active))
             .child(nav_item("Clock & Reset", MainTab::ClockReset, active))
+            .child(nav_item("FSM Explorer", MainTab::FsmAnalysis, active))
     }
 
     fn render_content(
@@ -129,6 +130,9 @@ impl WorkspaceShell {
                 }
                 MainTab::ClockReset => {
                     div().child(ClockResetPanel::render(state))
+                }
+                MainTab::FsmAnalysis => {
+                    div().child(FsmPanel::render(state))
                 }
             })
     }

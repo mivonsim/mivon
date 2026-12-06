@@ -207,6 +207,7 @@ pub enum MainTab {
     ProfilerAnalysis,
     TransactionAnalysis,
     ClockReset,
+    FsmAnalysis,
 }
 
 /// Tab panel bawah.
@@ -476,6 +477,50 @@ pub struct ClockResetInfo {
     pub total_resets: usize,
     pub unstable_clocks: usize,
     pub asserted_resets: usize,
+}
+
+/// Satu state dalam FSM.
+#[derive(Debug, Clone)]
+pub struct FsmState {
+    pub name: String,
+    pub is_initial: bool,
+    pub is_final: bool,
+    pub dwell_time_ns: f64,
+    pub entry_count: u64,
+    pub exit_count: u64,
+}
+
+/// Satu transition dalam FSM.
+#[derive(Debug, Clone)]
+pub struct FsmTransition {
+    pub from_state: String,
+    pub to_state: String,
+    pub condition: String,
+    pub transition_count: u64,
+    pub last_transition_ns: Option<u64>,
+}
+
+/// Hasil analisis FSM lengkap.
+#[derive(Debug, Clone, Default)]
+pub struct FsmInfo {
+    pub fsm_name: String,
+    pub states: Vec<FsmState>,
+    pub transitions: Vec<FsmTransition>,
+    pub current_state: String,
+    pub total_states: usize,
+    pub total_transitions: usize,
+    pub illegal_transitions: usize,
+    pub unreachable_states: usize,
+    pub oscillation_detected: bool,
+}
+
+/// Jenis analisis FSM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FsmAnalysisType {
+    StateGraph,
+    TransitionCoverage,
+    Reachability,
+    Oscillation,
 }
 
 /// Jenis protokol bus untuk Transaction Analyzer.
@@ -769,6 +814,7 @@ pub struct GuiState {
     pub profiler_result: ProfilerResult,
     pub transaction_result: TransactionResult,
     pub clock_reset_info: ClockResetInfo,
+    pub fsm_info: FsmInfo,
     pub failures: Vec<FailureInfo>,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
@@ -874,6 +920,7 @@ impl GuiState {
             profiler_result: ProfilerResult::default(),
             transaction_result: TransactionResult::default(),
             clock_reset_info: ClockResetInfo::default(),
+            fsm_info: FsmInfo::default(),
             failures: Vec::new(),
             debug_events: Vec::new(),
             events: Vec::new(),
