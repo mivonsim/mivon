@@ -8,29 +8,37 @@ use gpui::prelude::*;
 use gpui::{Context, Window, div, px, rgb, IntoElement};
 
 use super::app::MivonApp;
-use super::state::{GuiState, MainTab};
+use super::state::{BottomTab, GuiState, MainTab};
 use super::panels::{
-    CoveragePanel, CausalGraphPanel, ClockResetPanel, CommandPalette,
-    DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel, EventTracePanel,
-    FailureInvestigationPanel, FsmPanel, InvestigationNotebook, OverviewPanel, ProfilerPanel,
+    BenchmarkPanel, CausalGraphPanel, CiPanel, ClockResetPanel, CommandPalette,
+    CoveragePanel, DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel,
+    EventTracePanel, FailureInvestigationPanel, FormalPanel, FsmPanel,
+    InvestigationNotebook, OverviewPanel, PipelinePanel, ProfilerPanel,
     ReportsPanel, RegressionManagementPanel, SimulationPanel, SignalExplorerPanel,
-    StatusbarPanel, TracePanel, TransactionAnalysisPanel, VerificationPanel, WaveformPanel,
+    StatusbarPanel, SynthesisPanel, TracePanel, TransactionAnalysisPanel,
+    VerificationPanel, WaveformPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
 pub struct WorkspaceShell {
     active_panel: MainTab,
+    bottom_tab: BottomTab,
 }
 
 impl WorkspaceShell {
     pub fn new() -> Self {
         Self {
             active_panel: MainTab::Overview,
+            bottom_tab: BottomTab::Console,
         }
     }
 
     pub fn set_active_panel(&mut self, tab: MainTab) {
         self.active_panel = tab;
+    }
+
+    pub fn set_bottom_tab(&mut self, tab: BottomTab) {
+        self.bottom_tab = tab;
     }
 
     pub fn render(
@@ -51,6 +59,7 @@ impl WorkspaceShell {
                     .child(self.render_nav(window, cx))
                     .child(self.render_content(window, cx, state)),
             )
+            .child(self.render_bottom(state))
     }
 
     fn render_nav(&mut self, _window: &mut Window, _cx: &mut Context<MivonApp>) -> impl IntoElement {
@@ -140,6 +149,144 @@ impl WorkspaceShell {
                 }
             })
     }
+
+    fn render_bottom(&self, state: &GuiState) -> impl IntoElement {
+        let _ = state;
+
+        div()
+            .flex()
+            .flex_col()
+            .bg(rgb(0x262626))
+            .text_color(rgb(0xe0e0e0))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .px(px(8.0))
+                    .py(px(4.0))
+                    .bg(rgb(0x1a1a1a))
+                    .child(nav_bottom_item("Problems", BottomTab::Problems, self.bottom_tab))
+                    .child(nav_bottom_item("Console", BottomTab::Console, self.bottom_tab))
+                    .child(nav_bottom_item("Signals", BottomTab::Signals, self.bottom_tab))
+                    .child(nav_bottom_item("Waveform", BottomTab::Waveform, self.bottom_tab))
+                    .child(nav_bottom_item("Trace", BottomTab::Trace, self.bottom_tab))
+                    .child(nav_bottom_item("Benchmark", BottomTab::Benchmark, self.bottom_tab))
+                    .child(nav_bottom_item("Coverage", BottomTab::Coverage, self.bottom_tab))
+                    .child(nav_bottom_item("Assertions", BottomTab::Assertions, self.bottom_tab))
+                    .child(nav_bottom_item("Terminal", BottomTab::Terminal, self.bottom_tab))
+                    .child(nav_bottom_item("Pipeline", BottomTab::Pipeline, self.bottom_tab))
+                    .child(nav_bottom_item("Debugger", BottomTab::Debugger, self.bottom_tab))
+                    .child(nav_bottom_item("Regression", BottomTab::Regression, self.bottom_tab))
+                    .child(nav_bottom_item("Synthesis", BottomTab::Synthesis, self.bottom_tab))
+                    .child(nav_bottom_item("Formal", BottomTab::Formal, self.bottom_tab))
+                    .child(nav_bottom_item("CI", BottomTab::Ci, self.bottom_tab))
+            )
+            .child(self.render_bottom_content(state))
+    }
+
+    fn render_bottom_content(&self, state: &GuiState) -> impl IntoElement {
+        match self.bottom_tab {
+            BottomTab::Problems => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Problems Panel")
+                .child("Diagnostics will appear here"),
+            BottomTab::Console => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Console")
+                .child("Command output will appear here"),
+            BottomTab::Signals => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Signals Panel")
+                .child("Signal values will appear here"),
+            BottomTab::Waveform => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Waveform Panel")
+                .child("Waveform preview will appear here"),
+            BottomTab::Trace => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Trace Panel")
+                .child("Event trace will appear here"),
+            BottomTab::Benchmark => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child(BenchmarkPanel::render(state)),
+            BottomTab::Coverage => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Coverage Panel")
+                .child("Detailed coverage will appear here"),
+            BottomTab::Assertions => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Assertions Panel")
+                .child("Assertion details will appear here"),
+            BottomTab::Terminal => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Terminal Panel")
+                .child("Terminal output will appear here"),
+            BottomTab::Pipeline => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child(PipelinePanel::render(state)),
+            BottomTab::Debugger => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child(DebugInvestigationPanel::render(state)),
+            BottomTab::Regression => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child("Regression Panel")
+                .child("Regression details will appear here"),
+            BottomTab::Synthesis => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child(SynthesisPanel::render(state)),
+            BottomTab::Formal => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child(FormalPanel::render(state)),
+            BottomTab::Ci => div()
+                .flex()
+                .flex_col()
+                .px(px(8.0))
+                .py(px(4.0))
+                .child(CiPanel::render(state)),
+        }
+    }
 }
 
 /// Item navigasi dengan highlight saat aktif.
@@ -151,6 +298,20 @@ fn nav_item(label: &'static str, tab: MainTab, active: MainTab) -> impl IntoElem
         .px(px(12.0))
         .py(px(8.0))
         .bg(if is_active { rgb(0x3a3a3a) } else { rgb(0x262626) })
+        .text_color(if is_active { rgb(0x0ea5e9) } else { rgb(0xa0a0a0) })
+        .child(label)
+}
+
+/// Item navigasi bottom tab dengan highlight saat aktif.
+fn nav_bottom_item(label: &'static str, tab: BottomTab, active: BottomTab) -> impl IntoElement {
+    let is_active = active == tab;
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .px(px(8.0))
+        .py(px(4.0))
+        .bg(if is_active { rgb(0x3a3a3a) } else { rgb(0x1a1a1a) })
         .text_color(if is_active { rgb(0x0ea5e9) } else { rgb(0xa0a0a0) })
         .child(label)
 }

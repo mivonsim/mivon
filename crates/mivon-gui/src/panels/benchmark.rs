@@ -1,61 +1,48 @@
-//! Tab Benchmark: metrik performa simulasi terakhir.
+//! Benchmark Panel — monitor performa benchmark: compile speed, throughput, peak RSS.
 
-use ratatui::{
-    style::{Color, Modifier, Style},
-    widgets::{Block, Borders, List, ListItem},
-    Frame,
-};
+use gpui::prelude::*;
+use gpui::{div, px, rgb, IntoElement};
 
-use super::super::state::GuiState;
-pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
-    let block = Block::default()
-        .title("Benchmark")
-        .borders(Borders::ALL)
-        .style(Style::default().bg(Color::Black));
-    f.render_widget(block, area);
+use crate::state::GuiState;
 
-    let inner = area.inner(&ratatui::layout::Margin {
-        vertical: 1u16,
-        horizontal: 1u16,
-    });
-    if inner.height < 1 {
-        return;
+pub struct BenchmarkPanel;
+
+impl BenchmarkPanel {
+    pub fn render(state: &GuiState) -> impl IntoElement {
+        let _ = state;
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(rgb(0x0f0f0f))
+            .text_color(rgb(0xe0e0e0))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .bg(rgb(0x262626))
+                    .child("Benchmark")
+                    .child(div().flex_1().child(""))
+                    .child("Performance Monitor")
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .px(px(16.0))
+                    .py(px(12.0))
+                    .child("Compile Speed: N/A ms")
+                    .child("Throughput: N/A signals/sec")
+                    .child("Peak RSS: N/A MB")
+                    .child("Cache Hit Rate: N/A %")
+                    .child("")
+                    .child("Benchmark suites:")
+                    .child("• Compile benchmark")
+                    .child("• Simulation throughput")
+                    .child("• Memory allocation")
+                    .child("• Waveform rendering")
+            )
     }
-
-    let mut items: Vec<ListItem> = Vec::new();
-    items.push(
-        ListItem::new("Performance (last run)").style(
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        ),
-    );
-    items.push(ListItem::new(format!("  Cycles: {}", state.cycles)));
-    items.push(ListItem::new(format!(
-        "  Sim time: {:.2} ms",
-        state.sim_time_ms
-    )));
-    items.push(ListItem::new(format!(
-        "  Delta cycles: {}",
-        state.delta_cycles
-    )));
-    items.push(ListItem::new(format!(
-        "  Events processed: {}",
-        state.events_processed
-    )));
-    items.push(ListItem::new(format!(
-        "  Processes evaluated: {}",
-        state.processes_evaluated
-    )));
-    items.push(ListItem::new(format!(
-        "  NBA commits: {}",
-        state.nba_commits
-    )));
-    items.push(ListItem::new(format!(
-        "  Events/delta: {:.2}",
-        state.events_per_delta
-    )));
-    items.push(ListItem::new(""));
-    let list = List::new(items);
-    f.render_widget(list, inner);
 }

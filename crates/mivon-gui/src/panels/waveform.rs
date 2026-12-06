@@ -46,8 +46,17 @@ impl WaveformPanel {
                     .bg(rgb(0x262626))
                     .text_color(rgb(0x94a3b8))
                     .child(format!(
-                        "Zoom: {}x | Cursor: t={} ns | Filter: {}",
-                        state.wave_zoom, state.wave_cursor, state.trace_filter
+                        "Zoom: {}x | Cursor A: t={} ns | Cursor B: t={} ns | Δ: {} ns | Filter: {}",
+                        state.wave_zoom,
+                        state.wave_cursor_a,
+                        state.wave_cursor_b,
+                        state.wave_cursor_b.abs_diff(state.wave_cursor_a),
+                        state.trace_filter
+                    ))
+                    .child(format!(
+                        "Trigger: {:?} on {}",
+                        state.trigger_mode,
+                        state.trigger_signal.as_deref().unwrap_or("-")
                     ))
             )
     }

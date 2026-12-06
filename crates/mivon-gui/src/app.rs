@@ -5,7 +5,7 @@
 use gpui::prelude::*;
 use gpui::{Context, Render, Window, div, px, rgb, size, actions, KeyBinding};
 
-use super::state::GuiState;
+use super::state::{BottomTab, GuiState, MainTab};
 use super::workspace::WorkspaceShell;
 use super::panels::{StatusbarPanel, OverviewPanel, CommandPalette};
 
@@ -278,6 +278,10 @@ impl MivonApp {
 
     fn render_statusbar(&self) -> impl IntoElement {
         StatusbarPanel::render(&self.state)
+    }
+
+    pub fn set_bottom_tab(&mut self, tab: BottomTab) {
+        self.workspace.set_bottom_tab(tab);
     }
 }
 

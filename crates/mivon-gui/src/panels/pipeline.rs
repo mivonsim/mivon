@@ -1,95 +1,51 @@
-//! Tab Pipeline: timing per tahap compile + MICD stats.
+//! Pipeline Panel — compile pipeline stages, timing per phase.
 
-use ratatui::{
-    style::{Color, Modifier, Style},
-    widgets::{Block, Borders, List, ListItem},
-    Frame,
-};
+use gpui::prelude::*;
+use gpui::{div, px, rgb, IntoElement};
 
-use super::super::state::GuiState;
-pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
-    let block = Block::default()
-        .title("Compile Pipeline")
-        .borders(Borders::ALL)
-        .style(Style::default().bg(Color::Black));
-    f.render_widget(block, area);
+use crate::state::GuiState;
 
-    let inner = area.inner(&ratatui::layout::Margin {
-        vertical: 1u16,
-        horizontal: 1u16,
-    });
-    if inner.height < 1 {
-        return;
+pub struct PipelinePanel;
+
+impl PipelinePanel {
+    pub fn render(state: &GuiState) -> impl IntoElement {
+        let _ = state;
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(rgb(0x0f0f0f))
+            .text_color(rgb(0xe0e0e0))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .bg(rgb(0x262626))
+                    .child("Pipeline")
+                    .child(div().flex_1().child(""))
+                    .child("Compile Pipeline Stages")
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .px(px(16.0))
+                    .py(px(12.0))
+                    .child("Pipeline stages:")
+                    .child("• Preprocessor (`` `ifdef / `define )")
+                    .child("• Lexer (tokenization)")
+                    .child("• Parser (Pratt-style operator precedence)")
+                    .child("• Elaborator (AST → IR)")
+                    .child("• Simulation engine")
+                    .child("")
+                    .child("Pipeline timing per stage (ms):")
+                    .child("• Preprocess: N/A")
+                    .child("• Lex: N/A")
+                    .child("• Parse: N/A")
+                    .child("• Elaborate: N/A")
+                    .child("• Total: N/A")
+            )
     }
-
-    let mut items: Vec<ListItem> = Vec::new();
-    items.push(
-        ListItem::new("Pipeline stages").style(
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        ),
-    );
-
-    let stages = match &state.compile_info {
-        Some(ci) => &ci.pipeline,
-        None => &Vec::new(),
-    };
-    for s in stages {
-        let color = match s.status.as_str() {
-            "ok" => Color::Green,
-            "running" => Color::Cyan,
-            _ => Color::Gray,
-        };
-        items.push(
-            ListItem::new(format!("  {:<14} {:>6} ms  [{}]", s.name, s.ms, s.status))
-                .style(Style::default().fg(color)),
-        );
-    }
-
-    items.push(ListItem::new(""));
-    items.push(
-        ListItem::new("node_cache (incremental compile cache)").style(
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        ),
-    );
-    match &state.compile_info {
-        Some(ci) => match &ci.micd {
-            Some(m) => {
-                items.push(ListItem::new(format!(
-                    "  Present: {}  Files: {}",
-                    m.present, m.files
-                )));
-                items.push(ListItem::new(format!(
-                    "  Restored AST: {}  Changed: {}",
-                    m.restored_ast, m.changed_files
-                )));
-                items.push(ListItem::new(format!(
-                    "  Verify hits: {}  Misses: {}",
-                    m.verify_hits, m.verify_misses
-                )));
-                items.push(ListItem::new(format!(
-                    "  Snapshots: {}  DB bytes: {}",
-                    m.snapshots, m.db_bytes
-                )));
-            }
-            None => {
-                items.push(
-                    ListItem::new("  (no MICD data)").style(Style::default().fg(Color::Gray)),
-                );
-            }
-        },
-        None => {
-            items.push(ListItem::new("  (compile dulu)").style(Style::default().fg(Color::Gray)));
-        }
-    }
-
-    if items.len() <= 1 {
-        items.push(ListItem::new("(kosong)").style(Style::default().fg(Color::Gray)));
-    }
-
-    let list = List::new(items);
-    f.render_widget(list, inner);
 }

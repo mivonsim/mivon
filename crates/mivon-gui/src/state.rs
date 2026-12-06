@@ -211,6 +211,17 @@ pub enum MainTab {
     RegressionAnalysis,
 }
 
+/// Workspace presets untuk berbagai jenis pekerjaan engineer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspacePreset {
+    Waveform,
+    Debug,
+    Performance,
+    Verification,
+    Comparison,
+    Review,
+}
+
 /// Tab panel bawah.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BottomTab {
@@ -974,6 +985,15 @@ impl ThemeVariant {
     }
 }
 
+/// Trigger mode untuk waveform trigger navigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TriggerMode {
+    None,
+    RisingEdge,
+    FallingEdge,
+    AnyChange,
+}
+
 /// State utama GUI.
 pub struct GuiState {
     // ── Project ──
@@ -1004,6 +1024,10 @@ pub struct GuiState {
     pub wave_compare: bool,
     pub wave_zoom: f32,
     pub wave_cursor: u64,
+    pub wave_cursor_a: u64,
+    pub wave_cursor_b: u64,
+    pub trigger_mode: TriggerMode,
+    pub trigger_signal: Option<String>,
     pub wave_hidden: HashMap<String, bool>,
 
     // ── Signal Explorer ──
@@ -1083,6 +1107,7 @@ pub struct GuiState {
     pub global_search_query: String,
     pub global_search_results: Vec<SearchResult>,
     pub global_search_open: bool,
+    pub workspace_preset: WorkspacePreset,
 
     // ── Channel ──
     pub tx: Sender<GuiEvent>,
@@ -1122,6 +1147,10 @@ impl GuiState {
             wave_compare: false,
             wave_zoom: 4.0,
             wave_cursor: 0,
+            wave_cursor_a: 0,
+            wave_cursor_b: 0,
+            trigger_mode: TriggerMode::None,
+            trigger_signal: None,
             wave_hidden: HashMap::new(),
             signal_infos: Vec::new(),
             signal_filter: String::new(),
@@ -1177,6 +1206,7 @@ impl GuiState {
             global_search_query: String::new(),
             global_search_results: Vec::new(),
             global_search_open: false,
+            workspace_preset: WorkspacePreset::Waveform,
             tx,
             rx,
         }
