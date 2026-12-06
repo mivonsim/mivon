@@ -557,7 +557,9 @@ mod tests {
         assert!(engine
             .execute_uvm_reg_field_method(obj_id, "set", &[val.clone()])
             .is_ok());
-        let got = engine.execute_uvm_reg_field_method(obj_id, "get", &[]).unwrap();
+        let got = engine
+            .execute_uvm_reg_field_method(obj_id, "get", &[])
+            .unwrap();
         assert_eq!(got, val);
 
         // Set desired and get desired
@@ -588,7 +590,9 @@ mod tests {
             .execute_uvm_reg_field_method(obj_id, "set", &[val.clone()])
             .is_ok());
         assert_eq!(
-            engine.execute_uvm_reg_field_method(obj_id, "get", &[]).unwrap(),
+            engine
+                .execute_uvm_reg_field_method(obj_id, "get", &[])
+                .unwrap(),
             val
         );
 
@@ -596,7 +600,9 @@ mod tests {
         assert!(engine
             .execute_uvm_reg_field_method(obj_id, "reset", &[])
             .is_ok());
-        let after_reset = engine.execute_uvm_reg_field_method(obj_id, "get", &[]).unwrap();
+        let after_reset = engine
+            .execute_uvm_reg_field_method(obj_id, "get", &[])
+            .unwrap();
         // After reset, value should differ from the pre-reset value
         assert_ne!(after_reset, val);
     }

@@ -1203,9 +1203,10 @@ impl SimulationEngine {
             }
             match stmt {
                 mivon_ast::Stmt::Block { stmts: inner }
-                    if !self.evaluate_ast_block_with_delay_fork(inner, fork_id)? => {
-                        return Ok(false);
-                    }
+                    if !self.evaluate_ast_block_with_delay_fork(inner, fork_id)? =>
+                {
+                    return Ok(false);
+                }
                 mivon_ast::Stmt::NamedBlock {
                     name,
                     stmts: inner,

@@ -119,7 +119,10 @@ impl ProjectCache {
             h.update(&(p.len() as u64).to_le_bytes());
             h.update(p.as_bytes());
         }
-        let mut incs: Vec<String> = incdirs.iter().map(|p| p.to_string_lossy().to_string()).collect();
+        let mut incs: Vec<String> = incdirs
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
         incs.sort();
         for i in incs {
             h.update(&(i.len() as u64).to_le_bytes());
@@ -169,13 +172,12 @@ impl ProjectCache {
             Layout::new(db_root)
         });
         let report = crate::recovery::recover(&layout);
-        if !report.is_empty()
-            && std::env::var("MIVON_DEBUG_NODE_CACHE").is_ok() {
-                eprintln!(
-                    "[node_cache] recovery: completed={} discarded={} tmp={}",
-                    report.journals_completed, report.journals_discarded, report.tmp_removed
-                );
-            }
+        if !report.is_empty() && std::env::var("MIVON_DEBUG_NODE_CACHE").is_ok() {
+            eprintln!(
+                "[node_cache] recovery: completed={} discarded={} tmp={}",
+                report.journals_completed, report.journals_discarded, report.tmp_removed
+            );
+        }
         let precompiled_db = Some(precompiled::PrecompiledDb::open(
             &precompiled::precompiled_root(&layout, pid),
         ));
@@ -252,11 +254,15 @@ impl ProjectCache {
             self.snapshots.dedup();
         }
 
-        let Some(index_node) = graph.index else { return };
+        let Some(index_node) = graph.index else {
+            return;
+        };
         let Some(manifest) = self.manifests().read(&index_node) else {
             return;
         };
-        let Some(object) = manifest.output("index") else { return };
+        let Some(object) = manifest.output("index") else {
+            return;
+        };
         let Some(bytes) = self.objects().get(&object.content) else {
             return;
         };
@@ -484,18 +490,16 @@ impl ProjectCache {
     fn resolve_ast_node(&self, path: &Path, content_hash: u64) -> Option<NodeIdentity> {
         let key = path.to_string_lossy();
         let inputs = [Self::content_input(content_hash)];
-        Some(
-            fingerprint(
-                "parse",
-                1,
-                key.as_bytes(),
-                &inputs,
-                self.flags_hash,
-                TOOLCHAIN,
-                "sv",
-                crate::ast::AST_FORMAT_VERSION as u32,
-            ),
-        )
+        Some(fingerprint(
+            "parse",
+            1,
+            key.as_bytes(),
+            &inputs,
+            self.flags_hash,
+            TOOLCHAIN,
+            "sv",
+            crate::ast::AST_FORMAT_VERSION as u32,
+        ))
     }
 
     /// Ambil AST terserialisasi bila hash cocok.
@@ -535,11 +539,7 @@ impl ProjectCache {
         (entry.content_hash == content_hash).then(|| entry.clone())
     }
 
-    pub fn get_preprocessed_ref(
-        &self,
-        path: &Path,
-        content_hash: u64,
-    ) -> Option<&PreprocEntry> {
+    pub fn get_preprocessed_ref(&self, path: &Path, content_hash: u64) -> Option<&PreprocEntry> {
         let entry = self.preproc_cache.get(path)?;
         (entry.content_hash == content_hash).then_some(entry)
     }
@@ -561,7 +561,11 @@ impl ProjectCache {
         let payload = match bincode::serialize(&entry) {
             Ok(b) => b,
             Err(e) => {
-                eprintln!("[node_cache] gagal serialize preproc {}: {}", path.display(), e);
+                eprintln!(
+                    "[node_cache] gagal serialize preproc {}: {}",
+                    path.display(),
+                    e
+                );
                 return;
             }
         };
@@ -574,7 +578,11 @@ impl ProjectCache {
             PREPROC_SCHEMA,
             "preproc",
         ) {
-            eprintln!("[node_cache] gagal menyimpan preproc {}: {}", path.display(), e);
+            eprintln!(
+                "[node_cache] gagal menyimpan preproc {}: {}",
+                path.display(),
+                e
+            );
             return;
         }
         self.preproc_cache.insert(path, entry);
@@ -745,19 +753,29 @@ impl ProjectCache {
         let debug = std::env::var("MIVON_DEBUG_NODE_CACHE").is_ok();
         let Some(manifest) = self.read_node(&id) else {
             if debug {
-                eprintln!("[node_cache] IR miss: manifest {} tidak ada (top={:?})", id.short(), top);
+                eprintln!(
+                    "[node_cache] IR miss: manifest {} tidak ada (top={:?})",
+                    id.short(),
+                    top
+                );
             }
             return None;
         };
         let Some(out) = manifest.output("ir") else {
             if debug {
-                eprintln!("[node_cache] IR miss: manifest {} tanpa output ir", id.short());
+                eprintln!(
+                    "[node_cache] IR miss: manifest {} tanpa output ir",
+                    id.short()
+                );
             }
             return None;
         };
         let Some(bytes) = self.objects().get(&out.content) else {
             if debug {
-                eprintln!("[node_cache] IR miss: artefak {} hilang/rusak", out.content.short());
+                eprintln!(
+                    "[node_cache] IR miss: artefak {} hilang/rusak",
+                    out.content.short()
+                );
             }
             return None;
         };
@@ -1007,17 +1025,20 @@ mod tests {
         {
             let mut cache = ProjectCache::open_project(&cache_root, &pid);
             record(&mut cache, &src);
-            cache.cache_ast(src.clone(), checksum64(b"module a; endmodule"), b"AST".to_vec());
-            cache
-                .cache_preprocessed(
-                    src.clone(),
-                    PreprocEntry {
-                        content_hash: checksum64(b"module a; endmodule"),
-                        combined: "preprocessed".into(),
-                        timescale: None,
-                        timescale_segments: vec![(0, ("1ns".into(), "1ps".into()))],
-                    },
-                );
+            cache.cache_ast(
+                src.clone(),
+                checksum64(b"module a; endmodule"),
+                b"AST".to_vec(),
+            );
+            cache.cache_preprocessed(
+                src.clone(),
+                PreprocEntry {
+                    content_hash: checksum64(b"module a; endmodule"),
+                    combined: "preprocessed".into(),
+                    timescale: None,
+                    timescale_segments: vec![(0, ("1ns".into(), "1ps".into()))],
+                },
+            );
             cache.save().unwrap();
         }
         // Run 2: HIT.
@@ -1025,7 +1046,10 @@ mod tests {
             let mut cache = ProjectCache::open_project(&cache_root, &pid);
             let hash = checksum64(&std::fs::read(&src).unwrap());
             assert_eq!(cache.get_ast(&src, hash).as_deref(), Some(&b"AST"[..]));
-            assert_eq!(cache.get_preprocessed_combined(&src, hash), Some("preprocessed"));
+            assert_eq!(
+                cache.get_preprocessed_combined(&src, hash),
+                Some("preprocessed")
+            );
             assert!(cache.deps_unchanged(&src, hash).unwrap());
             cache.save().unwrap();
         }
@@ -1063,7 +1087,11 @@ mod tests {
         assert_ne!(new_hash_a, hash_a);
         let cache = ProjectCache::open_project(&cache_root, &pid);
         assert!(cache.get_ast(&a, new_hash_a).is_none(), "A harus MISS");
-        assert_eq!(cache.get_ast(&b, hash_b).as_deref(), Some(&b"AST-B"[..]), "B tetap HIT");
+        assert_eq!(
+            cache.get_ast(&b, hash_b).as_deref(),
+            Some(&b"AST-B"[..]),
+            "B tetap HIT"
+        );
         assert!(!cache.deps_unchanged(&a, new_hash_a).unwrap());
         assert!(cache.deps_unchanged(&b, hash_b).unwrap());
         let _ = std::fs::remove_dir_all(&root);
@@ -1122,9 +1150,11 @@ mod tests {
             target: "sv",
             schema: crate::ast::AST_FORMAT_VERSION as u32 + 1,
         };
-        assert!(crate::resolver::NodeResolver::new(&crate::filesystem::Layout::new(&cache_root))
-            .valid_manifest(&manifest, &fp)
-            == false);
+        assert!(
+            crate::resolver::NodeResolver::new(&crate::filesystem::Layout::new(&cache_root))
+                .valid_manifest(&manifest, &fp)
+                == false
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1164,7 +1194,10 @@ mod tests {
         cache.cache_ast(src.clone(), hash, b"AST".to_vec());
         cache.save().unwrap();
         let stats = cache.gc().unwrap();
-        assert_eq!(stats.objects_removed, 0, "artefak aktif tidak boleh dihapus");
+        assert_eq!(
+            stats.objects_removed, 0,
+            "artefak aktif tidak boleh dihapus"
+        );
         assert_eq!(cache.get_ast(&src, hash).as_deref(), Some(&b"AST"[..]));
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1296,7 +1329,9 @@ mod tests {
         assert!(reopened.snapshots.contains(&id));
         let layout = crate::filesystem::Layout::new(&cache_root);
         let graphs = GraphStore::new(&layout);
-        assert!(graphs.read_ref(&format!("{}.snapshot.{}", pid, id)).is_some());
+        assert!(graphs
+            .read_ref(&format!("{}.snapshot.{}", pid, id))
+            .is_some());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

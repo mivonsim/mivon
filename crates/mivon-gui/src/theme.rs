@@ -1,117 +1,44 @@
-//! Tema tampilan TUI (gelap/terang). Tema dipilih pengguna dan disimpan di
-//! `GuiState.theme`; setiap panel membaca warna melalui fungsi helper di sini
-//! agar satu tombol toggle meresmasi seluruh tampilan.
-//!
-//! Saat ini diterapkan pada toolbar + bottom tabs + border panel. Panel lain
-//! (editor, waveform, debugger) masih warna default — akan difiturisasi
-//! bertahap ke tema penuh.
+//! Design system Mivon — graphite / dark navy, accent electric blue,
+//! minimal animation, high-information density.
 
-use ratatui::style::Color;
+/// Warna aksen utama (electric blue).
+pub const ACCENT_BLUE: &str = "#0ea5e9";
+/// Warna background utama (graphite).
+pub const BG_GRAPHITE: &str = "#171717";
+/// Warna surface (dark neutral panels).
+pub const SURFACE_DARK: &str = "#262626";
+/// Warna border (thin, low contrast).
+pub const BORDER_LOW: &str = "#404040";
+/// Warna success (muted green).
+pub const SUCCESS_GREEN: &str = "#4ade80";
+/// Warna warning (amber).
+pub const WARNING_AMBER: &str = "#f59e0b";
+/// Warna failure (restrained red).
+pub const FAILURE_RED: &str = "#ef4444";
 
-/// Tema warna yang tersedia.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub enum Theme {
-    /// Latar gelap, teks terang (default, nyaman untuk sesi lama).
-    #[default]
-    Dark,
-    /// Latar terang, teks gelap (cocok ruang terang/proyektor).
-    Light,
-    /// Kontras tinggi untuk aksesibilitas (warna pekat, tebal).
-    HighContrast,
+/// Tema tampilan (digunakan oleh state::ThemeVariant).
+pub struct Theme {
+    pub variant: super::state::ThemeVariant,
 }
 
 impl Theme {
-    /// Warna latar utama panel.
-    pub fn bg(self) -> Color {
-        match self {
-            Theme::Dark => Color::Black,
-            Theme::Light => Color::White,
-            Theme::HighContrast => Color::Black,
+    pub fn default() -> Self {
+        Self {
+            variant: super::state::ThemeVariant::Dark,
         }
     }
 
-    /// Warna teks utama.
-    pub fn fg(self) -> Color {
-        match self {
-            Theme::Dark => Color::White,
-            Theme::Light => Color::Black,
-            Theme::HighContrast => Color::White,
-        }
+    pub fn next(&mut self) {
+        self.variant = self.variant.next();
     }
 
-    /// Warna latar area aktif (tab aktif, baris terpilih).
-    pub fn active_bg(self) -> Color {
-        match self {
-            Theme::Dark => Color::Blue,
-            Theme::Light => Color::LightBlue,
-            Theme::HighContrast => Color::White,
-        }
-    }
-
-    /// Warna teks pada area aktif.
-    pub fn active_fg(self) -> Color {
-        match self {
-            Theme::Dark => Color::White,
-            Theme::Light => Color::Black,
-            Theme::HighContrast => Color::Black,
-        }
-    }
-
-    /// Warna border panel.
-    pub fn border(self) -> Color {
-        match self {
-            Theme::Dark => Color::DarkGray,
-            Theme::Light => Color::Gray,
-            Theme::HighContrast => Color::White,
-        }
-    }
-
-    /// Warna highlight (tombol aktif, indikator penting).
-    pub fn highlight(self) -> Color {
-        match self {
-            Theme::Dark => Color::Yellow,
-            Theme::Light => Color::Indexed(136), // kuning tua, kontras pada latar terang
-            Theme::HighContrast => Color::Yellow,
-        }
-    }
-
-    /// Ganti ke tema berikutnya (Dark → Light → HighContrast → Dark).
-    pub fn next(self) -> Self {
-        match self {
-            Theme::Dark => Theme::Light,
-            Theme::Light => Theme::HighContrast,
-            Theme::HighContrast => Theme::Dark,
-        }
-    }
-
-    /// Label singkat untuk penyimpanan workspace / tampilan.
-    pub fn label(self) -> &'static str {
-        match self {
-            Theme::Dark => "dark",
-            Theme::Light => "light",
-            Theme::HighContrast => "high-contrast",
-        }
+    pub fn label(&self) -> &'static str {
+        self.variant.label()
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn theme_next_cycles() {
-        assert_eq!(Theme::Dark.next(), Theme::Light);
-        assert_eq!(Theme::Light.next(), Theme::HighContrast);
-        assert_eq!(Theme::HighContrast.next(), Theme::Dark);
-    }
-
-    #[test]
-    fn theme_default_is_dark() {
-        assert_eq!(Theme::default(), Theme::Dark);
-    }
-
-    #[test]
-    fn high_contrast_uses_white_border() {
-        assert_eq!(Theme::HighContrast.border(), Color::White);
+impl Default for Theme {
+    fn default() -> Self {
+        Self::default()
     }
 }

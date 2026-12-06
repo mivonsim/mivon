@@ -42,14 +42,12 @@ pub use ast::{
     deserialize_design, deserialize_ir, serialize_design, serialize_ir, AST_FORMAT_VERSION,
     IR_FORMAT_VERSION,
 };
+pub use cache_layer::{CacheCategory, CacheLayer, CacheLayerStats, CategoryStats, CategoryStore};
 pub use dependency::{checksum64, file_checksum, DependencySet, FileDep};
 pub use entries::{
     flags_hash, now_ns, path_hash, peak_rss_kb, BuildProfile, CacheStats, CheckResult, FileGraph,
     FileMeta, FileStatus, PreprocEntry, StatsDb, SymbolIndex, VerifyCheckKind, VerifyResult,
     FILE_SCHEMA, INDEX_SCHEMA, PREPROC_SCHEMA, TOOLCHAIN, VERIFY_SCHEMA,
-};
-pub use cache_layer::{
-    CacheCategory, CacheLayer, CacheLayerStats, CategoryStats, CategoryStore,
 };
 pub use filesystem::{Layout, NodeLock, STORAGE_VERSION};
 pub use gc::{collect as collect_garbage, GcStats};
@@ -57,7 +55,7 @@ pub use graph::{GraphEntry, GraphSnapshot, GraphStore, RefRecord};
 pub use identity::{ContentId, NodeFingerprint, NodeIdentity, HASH_ALGO};
 pub use manifest::{NodeManifest, OutputRef};
 pub use object::ObjectStore;
-pub use precompiled::{PrecompiledDb, PrecompiledModule, PrecompiledStats, PortInfo};
+pub use precompiled::{PortInfo, PrecompiledDb, PrecompiledModule, PrecompiledStats};
 pub use project::ProjectCache;
 pub use recovery::{recover, RecoveryReport};
 pub use resolver::{NodeResolver, ResolvedNode};

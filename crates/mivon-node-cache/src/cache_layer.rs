@@ -12,8 +12,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// Kategori artefak pipeline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default,
+)]
 pub enum CacheCategory {
     #[default]
     Preprocess,
@@ -205,7 +206,6 @@ impl CategoryStats {
     }
 }
 
-
 /// Statistik seluruh lapisan.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CacheLayerStats {
@@ -371,10 +371,7 @@ mod tests {
             reopened.get(CacheCategory::Elaborate, "top").as_deref(),
             Some(&b"payload"[..])
         );
-        let keys = reopened
-            .store(CacheCategory::Elaborate)
-            .unwrap()
-            .keys();
+        let keys = reopened.store(CacheCategory::Elaborate).unwrap().keys();
         assert_eq!(keys, vec!["top".to_string()]);
         let st = reopened.stats();
         assert_eq!(st.stores, 21);
@@ -391,7 +388,11 @@ mod tests {
         let path = layer.root.join("lint.bin");
         std::fs::write(&path, b"garbage").unwrap();
         let reopened = CacheLayer::open(&root, "pid", 0).unwrap();
-        assert!(reopened.store(CacheCategory::Lint).unwrap().keys().is_empty());
+        assert!(reopened
+            .store(CacheCategory::Lint)
+            .unwrap()
+            .keys()
+            .is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

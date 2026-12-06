@@ -10,9 +10,9 @@
 //! Usage: `cargo run -- --formal --formal-bound 10 test.sv`
 
 pub mod abstract_interp;
+pub mod bdd;
 pub mod bmc;
 pub mod connectivity;
-pub mod bdd;
 pub mod ic3;
 pub mod sat;
 pub mod sec;

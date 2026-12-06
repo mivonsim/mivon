@@ -48,11 +48,7 @@ impl<'a> NodeResolver<'a> {
     }
 
     /// Resolve berdasarkan node id + fingerprint yang diharapkan.
-    pub fn resolve_id(
-        &self,
-        id: &NodeIdentity,
-        fp: &NodeFingerprint<'_>,
-    ) -> Option<ResolvedNode> {
+    pub fn resolve_id(&self, id: &NodeIdentity, fp: &NodeFingerprint<'_>) -> Option<ResolvedNode> {
         let manifest = ManifestStore::new(self.layout).read(id)?;
         if !self.valid_manifest(&manifest, fp) {
             return None;

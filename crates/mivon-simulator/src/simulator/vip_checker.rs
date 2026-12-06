@@ -226,7 +226,11 @@ impl VipChecker {
 
     /// Jalankan pemeriksaan satu time step. Dipanggil dari engine run loop
     /// setelah semua sinyal di-commit untuk time step ini (region Postponed).
-    pub fn check_time_step(&mut self, time: u64, engine: &SimulationEngine) -> Result<(), SimError> {
+    pub fn check_time_step(
+        &mut self,
+        time: u64,
+        engine: &SimulationEngine,
+    ) -> Result<(), SimError> {
         if !self.enabled {
             return Ok(());
         }
@@ -246,7 +250,11 @@ impl VipChecker {
         if self.violations.is_empty() {
             format!("VIP {}: tidak ada pelanggaran protokol", self.protocol)
         } else {
-            let mut out = format!("VIP {}: {} pelanggaran protokol\n", self.protocol, self.violations.len());
+            let mut out = format!(
+                "VIP {}: {} pelanggaran protokol\n",
+                self.protocol,
+                self.violations.len()
+            );
             for v in &self.violations {
                 out.push_str(&format!("  t={:<6} {} — {}\n", v.time, v.rule, v.detail));
             }
@@ -322,9 +330,7 @@ impl VipChecker {
     // - BVALID/RVALID tidak boleh aktif tanpa request yang belum direspons
     //   (counter outstanding).
     fn check_axi4lite(&mut self, time: u64, engine: &SimulationEngine) -> Result<(), SimError> {
-        let read = |name: &str| -> bool {
-            Self::read_bool(engine, name).unwrap_or(false)
-        };
+        let read = |name: &str| -> bool { Self::read_bool(engine, name).unwrap_or(false) };
         let awv = read("awvalid");
         let awr = read("awready");
         let wv = read("wvalid");
@@ -445,7 +451,8 @@ impl VipChecker {
             None => return Ok(()),
         };
         let is_seq_or_nonseq = (htrans_val >> 1) & 1 == 1;
-        let htrans_high = LastBool::from_lv(&LogicVec::from_u64(if is_seq_or_nonseq { 1 } else { 0 }, 1));
+        let htrans_high =
+            LastBool::from_lv(&LogicVec::from_u64(if is_seq_or_nonseq { 1 } else { 0 }, 1));
 
         let hready = match Self::read_bool(engine, "hready") {
             Some(v) => v,
@@ -542,17 +549,17 @@ impl VipChecker {
         if let Some(hburst_val) = hburst {
             let burst_type = (hburst_val & 0b111) as u8;
             let is_nonseq = htrans_val == 2; // NONSEQ = 10b = 2
-            let is_seq = htrans_val == 3;     // SEQ = 11b = 3
-            
+            let is_seq = htrans_val == 3; // SEQ = 11b = 3
+
             if is_nonseq {
                 // NONSEQ memulai burst baru
                 self.ahb_burst_len = match burst_type {
-                    0b000 => Some(1), // SINGLE
-                    0b001 => None,    // INCR (undefined length)
-                    0b010 => Some(4), // WRAP4
-                    0b011 => Some(4), // INCR4
-                    0b100 => Some(8), // WRAP8
-                    0b101 => Some(8), // INCR8
+                    0b000 => Some(1),  // SINGLE
+                    0b001 => None,     // INCR (undefined length)
+                    0b010 => Some(4),  // WRAP4
+                    0b011 => Some(4),  // INCR4
+                    0b100 => Some(8),  // WRAP8
+                    0b101 => Some(8),  // INCR8
                     0b110 => Some(16), // WRAP16
                     0b111 => Some(16), // INCR16
                     _ => None,
@@ -569,7 +576,10 @@ impl VipChecker {
                         self.violations.push(VipViolation::new(
                             time,
                             "AHB-BURST-LENGTH-EXCEEDED",
-                            format!("Burst melebihi panjang didefinisikan HBURST: {} > {}", self.ahb_burst_count, len),
+                            format!(
+                                "Burst melebihi panjang didefinisikan HBURST: {} > {}",
+                                self.ahb_burst_count, len
+                            ),
                         ));
                     }
                 }
@@ -580,7 +590,10 @@ impl VipChecker {
                         self.violations.push(VipViolation::new(
                             time,
                             "AHB-BURST-LENGTH-MISMATCH",
-                            format!("Burst berakhir dengan panjang {} ≠ HBURST {}", self.ahb_burst_count, len),
+                            format!(
+                                "Burst berakhir dengan panjang {} ≠ HBURST {}",
+                                self.ahb_burst_count, len
+                            ),
                         ));
                     }
                 }
@@ -634,7 +647,7 @@ impl VipChecker {
             Some(v) => v as u8,
             None => return Ok(()),
         };
-        
+
         let valid = match Self::read_bool(engine, "usb_valid") {
             Some(v) => v,
             None => return Ok(()),
@@ -660,7 +673,7 @@ impl VipChecker {
         self.usb_was_illegal = is_illegal;
 
         // Aturan 2: PID sequence checking (stub - only tracks last PID)
-        // Token PID (OUT=0b0001, IN=0b1001, SOF=0b0101, SETUP=0b1101) 
+        // Token PID (OUT=0b0001, IN=0b1001, SOF=0b0101, SETUP=0b1101)
         // harus diikuti DATA PID (DATA0=0b0011, DATA1=0b1011, DATA2=0b0111, MDATA=0b1111)
         // lalu Handshake PID (ACK=0b0010, NAK=0b1010, STALL=0b1110, NYET=0b0110)
         if let Some(last_pid) = self.last_usb_pid {
@@ -672,11 +685,11 @@ impl VipChecker {
         // Setelah DATA, host/device harus merespons ACK/NAK/STALL/NYET
 
         self.last_usb_pid = Some(pid);
-                Ok(())
+        Ok(())
     }
 
-#[allow(dead_code)]
-#[allow(dead_code)]
+    #[allow(dead_code)]
+    #[allow(dead_code)]
     fn decode_usb_pid(&self, pid4: u8) -> Option<&'static str> {
         match pid4 & 0xF {
             0b0001 => Some("OUT"),
@@ -707,13 +720,22 @@ impl VipChecker {
             Some(v) => v as u8,
             None => return Ok(()),
         };
-        
+
         let valid = match Self::read_bool(engine, "pcie_valid") {
             Some(v) => v,
-            None => { eprintln!("  [PCIe] t={}, read_bool returned None for pcie_valid", time); return Ok(()); },
+            None => {
+                eprintln!(
+                    "  [PCIe] t={}, read_bool returned None for pcie_valid",
+                    time
+                );
+                return Ok(());
+            }
         };
         let _ = Self::read_bool(engine, "pcie_ready");
-        eprintln!("  [PCIe] t={}, read valid={}, pending_before={}", time, valid, self.pcie_pending_tlps);
+        eprintln!(
+            "  [PCIe] t={}, read valid={}, pending_before={}",
+            time, valid, self.pcie_pending_tlps
+        );
 
         if !valid {
             eprintln!("  [PCIe] t={}, valid=false, returning early", time);
@@ -735,7 +757,8 @@ impl VipChecker {
         // Aturan 2: Outstanding TLP tracking
         // Request TLP (MRd, MRdLk, IORd, IOWr, CfgRd/Wr, Msg/MsgD, AtomicOps) menambah outstanding
         // Completion TLP (Cpl, CplD, CplLk, CplLkD) mengurangi outstanding
-        let is_request = matches!(tlp_type & 0x1F, 
+        let is_request = matches!(
+            tlp_type & 0x1F,
             // Memory Request (3DW/4DW)
             0x00 | 0x01 | 0x02 | 0x03 | // MRd, MRdLk, IORd, IOWr
             0x04 | 0x05 | 0x06 | 0x07 | // CfgRd0, CfgWr0, CfgRd1, CfgWr1
@@ -743,13 +766,14 @@ impl VipChecker {
             0x20 | 0x21 | 0x22 | 0x23 | // 4DW Memory
             0x24 | 0x25 | 0x26 | 0x27 // 4DW Config
         );
-        let is_completion = matches!(tlp_type & 0x1F,
+        let is_completion = matches!(
+            tlp_type & 0x1F,
             0x0A | 0x0B | 0x0E | 0x0F | // Cpl, CplD, CplLk, CplLkD (3DW)
             0x2A | 0x2B | 0x2E | 0x2F // 4DW Completion
         );
 
         if is_request {
-                self.pcie_pending_tlps += 1;
+            self.pcie_pending_tlps += 1;
         }
         // Aturan 3: Completion tanpa request yang sesuai
         // Check violation BEFORE decrementing
@@ -760,7 +784,7 @@ impl VipChecker {
                 "Completion TLP diterima tanpa request yang sesuai",
             ));
         }
-        
+
         if is_completion {
             self.pcie_pending_tlps = (self.pcie_pending_tlps - 1).max(0);
         }
@@ -771,17 +795,32 @@ impl VipChecker {
 
     fn decode_pcie_tlp_type(&self, t: u8) -> Option<&'static str> {
         match t & 0x1F {
-            0x00 => Some("MRd"), 0x01 => Some("MRdLk"), 0x02 => Some("IORd"),
-            0x03 => Some("IOWr"), 0x04 => Some("CfgRd0"), 0x05 => Some("CfgWr0"),
-            0x06 => Some("CfgRd1"), 0x07 => Some("CfgWr1"),
-            0x0A => Some("Cpl"), 0x0B => Some("CplD"),
-            0x0E => Some("CplLk"), 0x0F => Some("CplLkD"),
-            0x10 => Some("Msg"), 0x11 => Some("MsgD"),
-            0x20 => Some("MRd"), 0x21 => Some("MRdLk"), 0x22 => Some("IORd"),
-            0x23 => Some("IOWr"), 0x24 => Some("CfgRd0"), 0x25 => Some("CfgWr0"),
-            0x26 => Some("CfgRd1"), 0x27 => Some("CfgWr1"),
-            0x2A => Some("Cpl"), 0x2B => Some("CplD"),
-            0x2E => Some("CplLk"), 0x2F => Some("CplLkD"),
+            0x00 => Some("MRd"),
+            0x01 => Some("MRdLk"),
+            0x02 => Some("IORd"),
+            0x03 => Some("IOWr"),
+            0x04 => Some("CfgRd0"),
+            0x05 => Some("CfgWr0"),
+            0x06 => Some("CfgRd1"),
+            0x07 => Some("CfgWr1"),
+            0x0A => Some("Cpl"),
+            0x0B => Some("CplD"),
+            0x0E => Some("CplLk"),
+            0x0F => Some("CplLkD"),
+            0x10 => Some("Msg"),
+            0x11 => Some("MsgD"),
+            0x20 => Some("MRd"),
+            0x21 => Some("MRdLk"),
+            0x22 => Some("IORd"),
+            0x23 => Some("IOWr"),
+            0x24 => Some("CfgRd0"),
+            0x25 => Some("CfgWr0"),
+            0x26 => Some("CfgRd1"),
+            0x27 => Some("CfgWr1"),
+            0x2A => Some("Cpl"),
+            0x2B => Some("CplD"),
+            0x2E => Some("CplLk"),
+            0x2F => Some("CplLkD"),
             _ => None,
         }
     }
@@ -794,7 +833,7 @@ impl VipChecker {
             Some(v) => v as u8,
             None => return Ok(()),
         };
-        
+
         let valid = match Self::read_bool(engine, "ddr_valid") {
             Some(v) => v,
             None => return Ok(()),
@@ -852,7 +891,10 @@ impl VipChecker {
             self.violations.push(VipViolation::new(
                 time,
                 "DDR-ACCESS-WITHOUT-ACT",
-                format!("RD/WR di bank {} tanpa ACT sebelumnya (row tidak terbuka)", bank),
+                format!(
+                    "RD/WR di bank {} tanpa ACT sebelumnya (row tidak terbuka)",
+                    bank
+                ),
             ));
         }
 
@@ -880,7 +922,7 @@ impl VipChecker {
             Some(v) => v as u16,
             None => return Ok(()),
         };
-        
+
         let valid = match Self::read_bool(engine, "eth_valid") {
             Some(v) => v,
             None => return Ok(()),
@@ -894,7 +936,7 @@ impl VipChecker {
 
         // Detect frame start: valid goes high while not already in a frame
         let frame_start = valid && !self.eth_in_frame;
-        
+
         // SFD (Start Frame Delimiter) should be present at frame start
         if frame_start && !sfd {
             self.violations.push(VipViolation::new(
@@ -903,7 +945,7 @@ impl VipChecker {
                 "Frame dimulai tanpa SFD (Start Frame Delimiter)",
             ));
         }
-        
+
         // SFD (Start Frame Delimiter) menandai awal frame
         if sfd {
             self.eth_in_frame = true;
@@ -917,7 +959,10 @@ impl VipChecker {
             self.violations.push(VipViolation::new(
                 time,
                 "ETH-INVALID-ETYPE",
-                format!("Invalid EtherType: 0x{:04X} (0x0000/0xFFFF tidak valid per IEEE 802.3)", etype),
+                format!(
+                    "Invalid EtherType: 0x{:04X} (0x0000/0xFFFF tidak valid per IEEE 802.3)",
+                    etype
+                ),
             ));
         }
 
@@ -1236,7 +1281,9 @@ mod tests {
             .find(|(_, s)| s.name.as_str() == name)
             .map(|(i, s)| (i, s.width))
             .unwrap();
-        engine.state.write_signal(id, LogicVec::from_u64(if val { 1 } else { 0 }, width));
+        engine
+            .state
+            .write_signal(id, LogicVec::from_u64(if val { 1 } else { 0 }, width));
     }
 
     fn set_signal_u64(engine: &mut SimulationEngine, name: &str, val: u64) {
@@ -1249,7 +1296,9 @@ mod tests {
             .find(|(_, s)| s.name.as_str() == name)
             .map(|(i, s)| (i, s.width))
             .unwrap();
-        engine.state.write_signal(id, LogicVec::from_u64(val, width));
+        engine
+            .state
+            .write_signal(id, LogicVec::from_u64(val, width));
     }
 
     #[test]
@@ -1304,8 +1353,8 @@ mod tests {
     #[test]
     fn axi4lite_bvalid_without_request_reported() {
         let mut engine = test_engine_with_signals(&[
-            "awvalid", "awready", "wvalid", "wready", "arvalid", "arready",
-            "bvalid", "bready", "rvalid", "rready",
+            "awvalid", "awready", "wvalid", "wready", "arvalid", "arready", "bvalid", "bready",
+            "rvalid", "rready",
         ]);
         let mut chk = VipChecker::new(VipProtocol::Axi4Lite);
         // t=0: bvalid=1 tanpa outstanding AW -> pelanggaran
@@ -1321,8 +1370,8 @@ mod tests {
     #[test]
     fn axi4lite_clean_handshake_no_violation() {
         let mut engine = test_engine_with_signals(&[
-            "awvalid", "awready", "wvalid", "wready", "arvalid", "arready",
-            "bvalid", "bready", "rvalid", "rready",
+            "awvalid", "awready", "wvalid", "wready", "arvalid", "arready", "bvalid", "bready",
+            "rvalid", "rready",
         ]);
         let mut chk = VipChecker::new(VipProtocol::Axi4Lite);
         // t=0: awvalid=1, awready=0 (request outstanding)
@@ -1410,8 +1459,8 @@ mod tests {
     #[test]
     fn axi4lite_valid_withdrawn_before_ready_reported() {
         let mut engine = test_engine_with_signals(&[
-            "awvalid", "awready", "wvalid", "wready", "arvalid", "arready",
-            "bvalid", "bready", "rvalid", "rready",
+            "awvalid", "awready", "wvalid", "wready", "arvalid", "arready", "bvalid", "bready",
+            "rvalid", "rready",
         ]);
         let mut chk = VipChecker::new(VipProtocol::Axi4Lite);
         // t=0: awvalid=1, awready=0 (request pending)
@@ -1456,10 +1505,7 @@ mod tests {
         set_signal(&mut engine, "hready", true);
         set_signal_u64(&mut engine, "hresp", 1); // ERROR
         chk.check_time_step(1, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "AHB-HRESP-ERROR"));
+        assert!(chk.violations.iter().any(|v| v.rule == "AHB-HRESP-ERROR"));
     }
 
     /// AHB HRESP RETRY response dilaporkan saat HREADY=1.
@@ -1475,10 +1521,7 @@ mod tests {
         set_signal(&mut engine, "hready", true);
         set_signal_u64(&mut engine, "hresp", 2); // RETRY
         chk.check_time_step(1, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "AHB-HRESP-RETRY"));
+        assert!(chk.violations.iter().any(|v| v.rule == "AHB-HRESP-RETRY"));
     }
 
     /// AHB HRESP SPLIT response dilaporkan saat HREADY=1.
@@ -1494,10 +1537,7 @@ mod tests {
         set_signal(&mut engine, "hready", true);
         set_signal_u64(&mut engine, "hresp", 3); // SPLIT
         chk.check_time_step(1, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "AHB-HRESP-SPLIT"));
+        assert!(chk.violations.iter().any(|v| v.rule == "AHB-HRESP-SPLIT"));
     }
 
     /// AHB HRESP OKAY tidak melaporkan pelanggaran.
@@ -1608,10 +1648,7 @@ mod tests {
         set_signal_u64(&mut engine, "usb_pid", 0);
         set_signal(&mut engine, "usb_valid", true);
         chk.check_time_step(0, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "USB-INVALID-PID"));
+        assert!(chk.violations.iter().any(|v| v.rule == "USB-INVALID-PID"));
         // t=1: same state -> no duplicate
         chk.check_time_step(1, &engine).unwrap();
         assert_eq!(chk.violations.len(), 1);
@@ -1665,12 +1702,18 @@ mod tests {
         set_signal_u64(&mut engine, "pcie_tlp_type", 0x00);
         set_signal(&mut engine, "pcie_valid", true);
         chk.check_time_step(0, &engine).unwrap();
-        eprintln!("t=0: pending_tlps={}, violations={:?}", chk.pcie_pending_tlps, chk.violations);
+        eprintln!(
+            "t=0: pending_tlps={}, violations={:?}",
+            chk.pcie_pending_tlps, chk.violations
+        );
         assert_eq!(chk.pcie_pending_tlps, 1);
         // t=1: Completion TLP (Cpl = 0x0A)
         set_signal_u64(&mut engine, "pcie_tlp_type", 0x0A);
         chk.check_time_step(1, &engine).unwrap();
-        eprintln!("t=1: pending_tlps={}, violations={:?}", chk.pcie_pending_tlps, chk.violations);
+        eprintln!(
+            "t=1: pending_tlps={}, violations={:?}",
+            chk.pcie_pending_tlps, chk.violations
+        );
         if !chk.violations.is_empty() {
             eprintln!("Violations: {:?}", chk.violations);
         }
@@ -1689,10 +1732,7 @@ mod tests {
         set_signal_u64(&mut engine, "ddr_bank", 0);
         set_signal_u64(&mut engine, "ddr_addr", 0);
         chk.check_time_step(0, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "DDR-INVALID-CMD"));
+        assert!(chk.violations.iter().any(|v| v.rule == "DDR-INVALID-CMD"));
     }
 
     #[test]
@@ -1710,10 +1750,7 @@ mod tests {
         set_signal_u64(&mut engine, "ddr_cmd", 0b001); // ACT
         set_signal_u64(&mut engine, "ddr_addr", 0x200);
         chk.check_time_step(1, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "DDR-ROW-CONFLICT"));
+        assert!(chk.violations.iter().any(|v| v.rule == "DDR-ROW-CONFLICT"));
     }
 
     #[test]
@@ -1742,10 +1779,7 @@ mod tests {
         set_signal(&mut engine, "eth_valid", true);
         set_signal(&mut engine, "eth_sfd", true);
         chk.check_time_step(0, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "ETH-INVALID-ETYPE"));
+        assert!(chk.violations.iter().any(|v| v.rule == "ETH-INVALID-ETYPE"));
     }
 
     #[test]
@@ -1757,10 +1791,7 @@ mod tests {
         set_signal(&mut engine, "eth_valid", true);
         set_signal(&mut engine, "eth_sfd", false);
         chk.check_time_step(0, &engine).unwrap();
-        assert!(chk
-            .violations
-            .iter()
-            .any(|v| v.rule == "ETH-MISSING-SFD"));
+        assert!(chk.violations.iter().any(|v| v.rule == "ETH-MISSING-SFD"));
     }
 
     #[test]

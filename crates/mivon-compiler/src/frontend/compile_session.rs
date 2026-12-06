@@ -16,7 +16,6 @@ use crate::frontend::discovery::{DiscoveryOptions, FileDiscovery};
 use crate::frontend::io::MmapFile;
 use crate::frontend::lexer::FastLexer;
 use crate::frontend::module_index::{EntryKind, ModuleIndex, ModuleMeta, ParamMeta};
-use mivon_node_cache::{self as node_cache, CacheStats, PreprocEntry, ProjectCache};
 use crate::profiling::{Counter, Phase, Profiler};
 use crate::scheduler::dag::DependencyGraph;
 use crate::scheduler::incremental::IncrementalTracker;
@@ -24,6 +23,7 @@ use mivon_ast::Design;
 use mivon_core::diagnostics::DiagCode;
 use mivon_core::error::SimError;
 use mivon_core::intern::Symbol;
+use mivon_node_cache::{self as node_cache, CacheStats, PreprocEntry, ProjectCache};
 use mivon_parser::lexer::{Lexer, Token};
 use mivon_parser::preprocessor::Preprocessor;
 use mivon_parser::Parser;
@@ -1613,8 +1613,12 @@ impl CompileSession {
             .collect();
         // Pre-hash SEMUA distinct include sekali (paralel) — cache by path
         // tanpa kontensi Mutex antar worker.
-        let distinct_incs: std::collections::HashSet<PathBuf> =
-            self.cache_include_deps.values().flatten().cloned().collect();
+        let distinct_incs: std::collections::HashSet<PathBuf> = self
+            .cache_include_deps
+            .values()
+            .flatten()
+            .cloned()
+            .collect();
         let inc_hashes: HashMap<PathBuf, u64> = distinct_incs
             .par_iter()
             .map(|inc| {
@@ -1786,7 +1790,10 @@ impl CompileSession {
                     node_cache::VerifyCheckKind::Parse,
                     node_cache::CheckResult::pass(ast_hash),
                 );
-                v.set_check(node_cache::VerifyCheckKind::Elaborate, node_cache::CheckResult::fresh());
+                v.set_check(
+                    node_cache::VerifyCheckKind::Elaborate,
+                    node_cache::CheckResult::fresh(),
+                );
                 verify_results.push(v);
 
                 // types.mdb: signature module (deteksi perubahan struktural)
@@ -2031,7 +2038,9 @@ impl CompileSession {
         _opt_snapshot: Option<mivon_elaboration::util::OptimizeSnapshot>,
         context: &str,
     ) {
-        let Some(db) = self.node_cache.as_mut() else { return };
+        let Some(db) = self.node_cache.as_mut() else {
+            return;
+        };
         // Simpan IrDesign LENGKAP (bincode) di key `ir:<top>` — dipakai warm
         // run untuk melewati elaborator sepenuhnya (db.md "5. elaborate/"):
         // 1000 instance generate tidak perlu dielaborasi ulang. Dipanggil
@@ -2113,7 +2122,9 @@ impl CompileSession {
     /// Sidik input elaborasi kini (Fase 6) — `None` bila tanpa node_cache.
     /// Dipakai gerbang restore IR di run_fast/run.
     pub fn cache_elaboration_inputs_hash(&self, top: &str) -> Option<u64> {
-        self.node_cache.as_ref().map(|db| db.elaboration_inputs_hash(top))
+        self.node_cache
+            .as_ref()
+            .map(|db| db.elaboration_inputs_hash(top))
     }
     /// Isi precompiled database dari hasil compile sesi ini (per module).
     /// Dipanggil setelah parsing/compile berhasil. Menyimpan artefak per module
@@ -2121,7 +2132,9 @@ impl CompileSession {
     /// (`mlint`, `melab`, `msim`) bisa baca tanpa compile ulang.
     /// Best-effort: kegagalan tidak fatal.
     pub fn populate_precompiled(&mut self) {
-        let Some(db) = self.node_cache.as_mut() else { return };
+        let Some(db) = self.node_cache.as_mut() else {
+            return;
+        };
         let Some(pdb) = db.precompiled_db.as_mut() else {
             return;
         };
@@ -2657,18 +2670,15 @@ fn discover_names_in_source(
                 last_ident = None;
                 brace_depth = 0;
             }
-            Token::LBrace
-                if in_typedef => {
-                    brace_depth += 1;
-                }
-            Token::RBrace
-                if in_typedef && brace_depth > 0 => {
-                    brace_depth -= 1;
-                }
-            Token::Ident(n)
-                if in_typedef && brace_depth == 0 => {
-                    last_ident = Some(n);
-                }
+            Token::LBrace if in_typedef => {
+                brace_depth += 1;
+            }
+            Token::RBrace if in_typedef && brace_depth > 0 => {
+                brace_depth -= 1;
+            }
+            Token::Ident(n) if in_typedef && brace_depth == 0 => {
+                last_ident = Some(n);
+            }
             Token::Semi if in_typedef && brace_depth == 0 => {
                 if let Some(n) = last_ident {
                     typedefs.insert(n);

@@ -16,22 +16,33 @@ use std::time::Duration;
 use mivon_compiler::frontend::compile_session::{CompileSession, SessionConfig};
 use mivon_compiler::frontend::module_index::EntryKind;
 use mivon_core::error::SimError;
+use mivon_formal::FormalResult;
 use mivon_ir::{IrDesign, LogicVal, LogicVec};
-use mivon_simulator::simulator::SimulationEngine;
 use mivon_simulator::simulator::types::{Breakpoint, DebugMode, Watchpoint};
+use mivon_simulator::simulator::SimulationEngine;
 use mivon_synth::{
     fsm::{extract_fsms, render_fsm_report},
     report::{render_syn_report, render_util_report, DeviceCapacity},
     synthesize, SynthOpts,
 };
-use mivon_formal::FormalResult;
 
 use super::state::{
     blocking_assign_pos, word_count, AssertionRow, CompileInfo, CoverageInfo, CovergroupRow,
-    DepRow, DiagEntry, DiagLevel, FileNode, GuiEvent, InstanceRow, MacroRow, MicdInfo, ParamRow,
-    PipelineStage, QuickFix, QuickFixKind, SignalRow, SimInfo, SynthReport, FormalReport,
-    TextHit, TraceEvent, WaveformSignal, STAGE_SIMULATOR,
+    DepRow, DiagEntry, DiagLevel, FormalReport, GuiEvent, InstanceRow, MacroRow,
+    MicdInfo, ParamRow, PipelineStage, QuickFix, QuickFixKind, SignalRow, SimInfo, SynthReport,
+    TraceEvent, WaveformSignal,
 };
+
+// blocking_assign_pos dan word_count diimpor dari state.rs di atas.
+
+/// Node pohon file (rekursif).
+#[derive(Debug, Clone)]
+pub struct FileNode {
+    pub name: String,
+    pub path: PathBuf,
+    pub is_dir: bool,
+    pub children: Vec<FileNode>,
+}
 
 /// Scan direktori → pohon file (rekursif, sinkron).
 ///
@@ -158,12 +169,30 @@ pub fn spawn_compile(tx: Sender<GuiEvent>, paths: Vec<PathBuf>, project_root: Op
 /// Ubah `SimError` menjadi daftar `DiagEntry` (dengan `file`/`line` bila tersedia
 /// dari source snippet). Dipakai supaya Mini Map editor & Problems tab bisa
 /// menunjuk baris yang salah, bukan cuma error global.
-///
-/// Konversi lewat `DiagEntry::from_diagnostic` — mode (file, line, message,
-/// level) pemetaan TIDAK diduplikasi di sini; level diambil dari Diagnostic
-/// pusat, bukan di-hardcode `Error`.
 fn simerr_to_diags(err: &SimError) -> Vec<DiagEntry> {
-    vec![DiagEntry::from_diagnostic(&err.to_diagnostic())]
+    let diag = err.to_diagnostic();
+    let (file, line) = diag
+        .source_snippet
+        .as_ref()
+        .map(|s| (s.file.to_string(), s.line))
+        .unwrap_or_default();
+    vec![DiagEntry {
+        file,
+        line,
+        message: diag.message.to_string(),
+        level: match diag.level {
+            mivon_core::diagnostics::DiagLevel::Error => DiagLevel::Error,
+            mivon_core::diagnostics::DiagLevel::Warning => DiagLevel::Warning,
+            mivon_core::diagnostics::DiagLevel::Note => DiagLevel::Note,
+            mivon_core::diagnostics::DiagLevel::Info => DiagLevel::Info,
+            mivon_core::diagnostics::DiagLevel::Fatal => DiagLevel::Fatal,
+            mivon_core::diagnostics::DiagLevel::Bug => DiagLevel::Bug,
+            mivon_core::diagnostics::DiagLevel::Help => DiagLevel::Help,
+            mivon_core::diagnostics::DiagLevel::Trace => DiagLevel::Trace,
+            mivon_core::diagnostics::DiagLevel::Debug => DiagLevel::Debug,
+        },
+        fix: None,
+    }]
 }
 
 /// Compile + elaborate semua file. Mengembalikan (info, design), atau daftar
@@ -194,8 +223,7 @@ pub fn compile_project(
     // (ProjectID dari root + sources): OpenTitan dan test/counter.sv tidak
     // pernah berbagi cache. Artefak content-addressed di objects/ dan
     // manifest node di nodes/; graph snapshot + reference di graphs/refs/.
-    let cache_root =
-        project_root.map(mivon_compiler::node_cache::ProjectCache::default_root_for);
+    let cache_root = project_root.map(mivon_compiler::node_cache::ProjectCache::default_root_for);
     if let Some(cache_root) = cache_root.as_deref() {
         let proot = project_root.expect("cache_root hanya ada bila project_root ada");
         let pid = mivon_compiler::node_cache::ProjectCache::project_id(proot, paths, &[], &[]);
@@ -276,7 +304,7 @@ pub fn compile_project(
             status: "waiting".into(),
         },
         PipelineStage {
-            name: STAGE_SIMULATOR.into(),
+            name: "Simulator".into(),
             ms: 0,
             status: "waiting".into(),
         },
@@ -857,22 +885,18 @@ pub fn build_dep_graph(design: &IrDesign) -> Vec<DepRow> {
 /// (parent, count). Dibangun dengan membalik setiap edge sub_instances.
 /// Digunakan "find references" ke sebuah modul.
 pub fn build_rev_deps(design: &IrDesign) -> Vec<DepRow> {
-    let mut rev: std::collections::HashMap<
-        String,
-        std::collections::HashMap<String, usize>,
-    > = std::collections::HashMap::new();
-    let add_edge = |rev: &mut std::collections::HashMap<
-        String,
-        std::collections::HashMap<String, usize>,
-    >,
-                        parent: &str,
-                        child: &str| {
-        rev.entry(child.to_string())
-            .or_default()
-            .entry(parent.to_string())
-            .or_insert(0);
-        *rev.get_mut(child).unwrap().get_mut(parent).unwrap() += 1;
-    };
+    let mut rev: std::collections::HashMap<String, std::collections::HashMap<String, usize>> =
+        std::collections::HashMap::new();
+    let add_edge =
+        |rev: &mut std::collections::HashMap<String, std::collections::HashMap<String, usize>>,
+         parent: &str,
+         child: &str| {
+            rev.entry(child.to_string())
+                .or_default()
+                .entry(parent.to_string())
+                .or_insert(0);
+            *rev.get_mut(child).unwrap().get_mut(parent).unwrap() += 1;
+        };
     let top_name = design.top.name.as_str();
     for inst in &design.top.sub_instances {
         add_edge(&mut rev, top_name, inst.module_name.as_ref());
@@ -887,7 +911,10 @@ pub fn build_rev_deps(design: &IrDesign) -> Vec<DepRow> {
         .map(|(module, parents)| {
             let mut parents: Vec<(String, usize)> = parents.into_iter().collect();
             parents.sort_by(|a, b| a.0.cmp(&b.0));
-            DepRow { module, children: parents }
+            DepRow {
+                module,
+                children: parents,
+            }
         })
         .collect();
     rows.sort_by(|a, b| a.module.cmp(&b.module));
@@ -1058,9 +1085,15 @@ pub fn spawn_formal(tx: Sender<GuiEvent>, design: IrDesign) {
             let mut details: Vec<(String, String)> = Vec::new();
             for (name, result) in &results {
                 let status = match result {
-                    FormalResult::Pass => { passed += 1; "PASS".to_string() }
+                    FormalResult::Pass => {
+                        passed += 1;
+                        "PASS".to_string()
+                    }
                     FormalResult::Counterexample(d) => format!("FAIL (depth {})", d),
-                    FormalResult::InductiveProof(k) => { passed += 1; format!("INDUCTIVE (k={})", k) }
+                    FormalResult::InductiveProof(k) => {
+                        passed += 1;
+                        format!("INDUCTIVE (k={})", k)
+                    }
                     FormalResult::Unknown => "UNKNOWN".to_string(),
                     FormalResult::Error(e) => format!("ERROR: {}", e),
                 };
@@ -1560,42 +1593,6 @@ pub fn signals_to_vcd(signals: &[WaveformSignal]) -> String {
                 out.push_str(&format!("{}{}\n", v, code));
             } else {
                 out.push_str(&format!("b{} {}\n", v, code));
-            }
-        }
-    }
-    out
-}
-
-/// Pencarian teks (case-insensitive) di file RTL/header/mv proyek. Kap maksimal
-/// `max_results` hasil & lewati file tak terbaca. Dipakai tab Search → Text;
-/// klik hasil → buka file & lompat baris.
-pub fn search_text_in_files(files: &[PathBuf], needle: &str, max_results: usize) -> Vec<TextHit> {
-    let q = needle.trim().to_lowercase();
-    if q.is_empty() || max_results == 0 {
-        return Vec::new();
-    }
-    let mut out: Vec<TextHit> = Vec::new();
-    'file: for p in files {
-        if out.len() >= max_results {
-            break;
-        }
-        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if !matches!(ext, "sv" | "svh" | "v" | "vh" | "mv" | "mvh") {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(p) else {
-            continue;
-        };
-        for (i, raw) in text.lines().enumerate() {
-            if out.len() >= max_results {
-                continue 'file;
-            }
-            if raw.to_lowercase().contains(&q) {
-                out.push(TextHit {
-                    file: p.clone(),
-                    line: i + 1,
-                    text: raw.trim().to_string(),
-                });
             }
         }
     }

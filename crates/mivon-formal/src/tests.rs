@@ -7,8 +7,8 @@
 #[allow(clippy::module_inception)]
 mod tests {
     use crate::bmc::{collect_assertions, collect_combinational_assignments};
-    use crate::sec::*;
     use crate::connectivity::*;
+    use crate::sec::*;
     use crate::*;
     use mivon_core::Symbol;
     use mivon_ir::*;
@@ -1472,7 +1472,10 @@ mod tests {
             outputs: vec![(
                 "y".to_string(),
                 1,
-                SecExpr::And(Box::new(SecExpr::Input("a".to_string())), Box::new(SecExpr::Input("b".to_string()))),
+                SecExpr::And(
+                    Box::new(SecExpr::Input("a".to_string())),
+                    Box::new(SecExpr::Input("b".to_string())),
+                ),
             )],
         };
         let b = SecDesign {
@@ -1480,7 +1483,10 @@ mod tests {
             outputs: vec![(
                 "y".to_string(),
                 1,
-                SecExpr::And(Box::new(SecExpr::Input("b".to_string())), Box::new(SecExpr::Input("a".to_string()))),
+                SecExpr::And(
+                    Box::new(SecExpr::Input("b".to_string())),
+                    Box::new(SecExpr::Input("a".to_string())),
+                ),
             )],
         };
         assert_eq!(
@@ -1498,7 +1504,10 @@ mod tests {
             outputs: vec![(
                 "y".to_string(),
                 1,
-                SecExpr::Xor(Box::new(SecExpr::Input("x".to_string())), Box::new(SecExpr::Input("x".to_string()))),
+                SecExpr::Xor(
+                    Box::new(SecExpr::Input("x".to_string())),
+                    Box::new(SecExpr::Input("x".to_string())),
+                ),
             )],
         };
         let b = SecDesign {
@@ -1520,7 +1529,10 @@ mod tests {
             outputs: vec![(
                 "y".to_string(),
                 1,
-                SecExpr::And(Box::new(SecExpr::Input("a".to_string())), Box::new(SecExpr::Input("b".to_string()))),
+                SecExpr::And(
+                    Box::new(SecExpr::Input("a".to_string())),
+                    Box::new(SecExpr::Input("b".to_string())),
+                ),
             )],
         };
         let b = SecDesign {
@@ -1528,14 +1540,14 @@ mod tests {
             outputs: vec![(
                 "y".to_string(),
                 1,
-                SecExpr::Or(Box::new(SecExpr::Input("a".to_string())), Box::new(SecExpr::Input("b".to_string()))),
+                SecExpr::Or(
+                    Box::new(SecExpr::Input("a".to_string())),
+                    Box::new(SecExpr::Input("b".to_string())),
+                ),
             )],
         };
         assert!(
-            matches!(
-                check_equivalence(&a, &b),
-                SecOutcome::NotEquivalent { .. }
-            ),
+            matches!(check_equivalence(&a, &b), SecOutcome::NotEquivalent { .. }),
             "AND vs OR harus NotEquivalent"
         );
     }
@@ -1552,10 +1564,7 @@ mod tests {
             outputs: vec![("y".to_string(), 8, SecExpr::Input("x".to_string()))],
         };
         assert!(
-            matches!(
-                check_equivalence(&a, &b),
-                SecOutcome::Unsupported(_)
-            ),
+            matches!(check_equivalence(&a, &b), SecOutcome::Unsupported(_)),
             "lebar input berbeda harus Unsupported"
         );
     }
@@ -1565,17 +1574,18 @@ mod tests {
         // Output merujuk simbol tak dikenal → Unsupported.
         let a = SecDesign {
             inputs: vec![("a".to_string(), 1)],
-            outputs: vec![("y".to_string(), 1, SecExpr::Input("tidak_diketahui".to_string()))],
+            outputs: vec![(
+                "y".to_string(),
+                1,
+                SecExpr::Input("tidak_diketahui".to_string()),
+            )],
         };
         let b = SecDesign {
             inputs: vec![("a".to_string(), 1)],
             outputs: vec![("y".to_string(), 1, SecExpr::Input("a".to_string()))],
         };
         assert!(
-            matches!(
-                check_equivalence(&a, &b),
-                SecOutcome::Unsupported(_)
-            ),
+            matches!(check_equivalence(&a, &b), SecOutcome::Unsupported(_)),
             "simbol output tak dikenal harus Unsupported"
         );
     }
@@ -1592,41 +1602,55 @@ mod tests {
             top: IrModule {
                 name: Symbol::from("t"),
                 signals: vec![
-                    SignalInfo { name: Symbol::from("a"), width: 1, ..Default::default() },
-                    SignalInfo { name: Symbol::from("b"), width: 1, ..Default::default() },
-                    SignalInfo { name: Symbol::from("c"), width: 1, ..Default::default() },
-                    SignalInfo { name: Symbol::from("d"), width: 1, ..Default::default() },
+                    SignalInfo {
+                        name: Symbol::from("a"),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    SignalInfo {
+                        name: Symbol::from("b"),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    SignalInfo {
+                        name: Symbol::from("c"),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    SignalInfo {
+                        name: Symbol::from("d"),
+                        width: 1,
+                        ..Default::default()
+                    },
                 ],
                 inputs: vec![],
                 outputs: vec![],
                 inouts: vec![],
-                processes: vec![
-                    Process::Combinational {
-                        name: Symbol::from("comb"),
-                        sensitivity: vec![],
-                        body: vec![
-                            IrStmt::BlockingAssign {
-                                lhs: IrLValue::Signal(1, 1),
-                                rhs: IrExpr::Signal(0, 0),
-                                delay: None,
-                            },
-                            IrStmt::BlockingAssign {
-                                lhs: IrLValue::Signal(2, 1),
-                                rhs: IrExpr::BinaryOp(
-                                    BinaryIrOp::BitOr,
-                                    Box::new(IrExpr::Signal(1, 0)),
-                                    Box::new(IrExpr::Signal(0, 0)),
-                                ),
-                                delay: None,
-                            },
-                            IrStmt::BlockingAssign {
-                                lhs: IrLValue::Signal(3, 1),
-                                rhs: IrExpr::Signal(2, 0),
-                                delay: None,
-                            },
-                        ],
-                    },
-                ],
+                processes: vec![Process::Combinational {
+                    name: Symbol::from("comb"),
+                    sensitivity: vec![],
+                    body: vec![
+                        IrStmt::BlockingAssign {
+                            lhs: IrLValue::Signal(1, 1),
+                            rhs: IrExpr::Signal(0, 0),
+                            delay: None,
+                        },
+                        IrStmt::BlockingAssign {
+                            lhs: IrLValue::Signal(2, 1),
+                            rhs: IrExpr::BinaryOp(
+                                BinaryIrOp::BitOr,
+                                Box::new(IrExpr::Signal(1, 0)),
+                                Box::new(IrExpr::Signal(0, 0)),
+                            ),
+                            delay: None,
+                        },
+                        IrStmt::BlockingAssign {
+                            lhs: IrLValue::Signal(3, 1),
+                            rhs: IrExpr::Signal(2, 0),
+                            delay: None,
+                        },
+                    ],
+                }],
                 sub_instances: vec![],
             },
             modules: HashMap::new(),
@@ -1681,8 +1705,16 @@ mod tests {
             top: IrModule {
                 name: Symbol::from("t"),
                 signals: vec![
-                    SignalInfo { name: Symbol::from("a"), width: 1, ..Default::default() },
-                    SignalInfo { name: Symbol::from("b"), width: 1, ..Default::default() },
+                    SignalInfo {
+                        name: Symbol::from("a"),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    SignalInfo {
+                        name: Symbol::from("b"),
+                        width: 1,
+                        ..Default::default()
+                    },
                 ],
                 inputs: vec![],
                 outputs: vec![],
@@ -1721,8 +1753,16 @@ mod tests {
             top: IrModule {
                 name: Symbol::from("t"),
                 signals: vec![
-                    SignalInfo { name: Symbol::from("d"), width: 1, ..Default::default() },
-                    SignalInfo { name: Symbol::from("q"), width: 1, ..Default::default() },
+                    SignalInfo {
+                        name: Symbol::from("d"),
+                        width: 1,
+                        ..Default::default()
+                    },
+                    SignalInfo {
+                        name: Symbol::from("q"),
+                        width: 1,
+                        ..Default::default()
+                    },
                 ],
                 inputs: vec![],
                 outputs: vec![],

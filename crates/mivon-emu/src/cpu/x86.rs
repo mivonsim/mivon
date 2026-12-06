@@ -69,7 +69,7 @@ pub const VGA_TEXT_SIZE: usize = 0x4000;
 
 /// Versi blob snapshot CPU x86 (`CpuCore::snapshot`) — bump bila layout
 /// field berubah.
-const X86_SNAPSHOT_VER: u8 = 4;
+const X86_SNAPSHOT_VER: u8 = 5;
 
 /// Interpreter x86 real-mode. Register internal 64-bit (16/32-bit view sesuai
 /// prefix 66). Memori dipinjam dari pemanggil via `MemoryPort`.
@@ -123,8 +123,9 @@ pub struct X86Cpu {
     pub msr: BTreeMap<u32, u64>,
     /// Byte GDT di-cache saat lgdt (dipakai gdt_seg_base).
     pub gdt_cache: Vec<u8>,
-    /// CR0..CR7 (bit 0 CR0 = PE).
-    pub cr: [u32; 8],
+    /// CR0..CR7 (bit 0 CR0 = PE). 64-bit agar CR3/CR2 long mode tidak
+    /// terpotong di 4 GB.
+    pub cr: [u64; 8],
     /// True setelah far jump protected-mode (mode 32-bit aktif).
     pub pmode: bool,
     /// Mirror VGA text buffer (0xB8000+) — setiap sel 2 byte (char+attr).
@@ -437,6 +438,17 @@ impl X86Cpu {
         self.pmode && self.cr[0] & 0x8000_0000 != 0
     }
 
+    /// Long mode aktif? CR0.PG + CR4.PAE + EFER.LME.
+    #[inline]
+    fn long_mode_active(&self) -> bool {
+        self.paging_enabled()
+            && self.cr[4] & 0x20 != 0
+            && self
+                .msr
+                .get(&0xC000_0080)
+                .is_some_and(|v| v & (1 << 8) != 0)
+    }
+
     fn page_fault(&self, la: u64, write: bool, present: bool) -> CpuFault {
         self.pf_addr.set(Some(la));
         // Error code #PF: bit0 P (1=protection, 0=not-present), bit1 W/R.
@@ -455,11 +467,14 @@ impl X86Cpu {
         if !self.paging_enabled() {
             return Ok(la);
         }
+        if self.long_mode_active() {
+            return self.translate_long(la, write, mem);
+        }
         if self.cr[4] & 0x20 != 0 {
             return self.translate_pae(la, write, mem);
         }
         let la32 = la as u32;
-        let pd = (self.cr[3] & 0xFFFF_F000) as u64;
+        let pd = self.cr[3] & 0xFFFF_F000;
         let pde_a = pd + (((la32 >> 22) & 0x3FF) as u64) * 4;
         let pde = mem
             .read(pde_a, 4)
@@ -484,7 +499,7 @@ impl X86Cpu {
         if pte & 1 == 0 {
             return Err(self.page_fault(la, write, false));
         }
-        if write && self.cr[0] & 0x1_0000 != 0 && pte & 0x02 == 0 {
+        if write && self.cr[0] & 0x1_0000 != 0 && (pde & 0x02 == 0 || pte & 0x02 == 0) {
             return Err(self.page_fault(la, write, true));
         }
         Ok((pte & 0xFFFF_F000) as u64 + (la32 & 0xFFF) as u64)
@@ -498,7 +513,7 @@ impl X86Cpu {
     /// PAE 32-bit: PDPT (4 entri) → PD (512) → PT (512); 4 KB/2 MB/1 GB page.
     fn translate_pae(&self, la: u64, write: bool, mem: &dyn MemoryPort) -> Result<u64, CpuFault> {
         let la32 = la as u32 as u64;
-        let pdpt = (self.cr[3] & 0xFFFF_FFE0) as u64;
+        let pdpt = self.cr[3] & 0xFFFF_FFE0;
         let e0 = self.read_phys64(mem, pdpt + ((la32 >> 30) & 3) * 8)?;
         if e0 & 1 == 0 {
             return Err(self.page_fault(la, write, false));
@@ -514,7 +529,7 @@ impl X86Cpu {
         }
         if e1 & 0x80 != 0 {
             // 2 MB page.
-            if write && self.cr[0] & 0x1_0000 != 0 && e1 & 0x02 == 0 {
+            if write && self.cr[0] & 0x1_0000 != 0 && (e0 & 0x02 == 0 || e1 & 0x02 == 0) {
                 return Err(self.page_fault(la, write, true));
             }
             return Ok((e1 & 0x000F_FFFF_FFE0_0000) + (la32 & 0x1F_FFFF));
@@ -524,10 +539,71 @@ impl X86Cpu {
         if e2 & 1 == 0 {
             return Err(self.page_fault(la, write, false));
         }
-        if write && self.cr[0] & 0x1_0000 != 0 && e2 & 0x02 == 0 {
+        if write
+            && self.cr[0] & 0x1_0000 != 0
+            && (e0 & 0x02 == 0 || e1 & 0x02 == 0 || e2 & 0x02 == 0)
+        {
             return Err(self.page_fault(la, write, true));
         }
         Ok((e2 & 0x000F_FFFF_FFFF_F000) + (la32 & 0xFFF))
+    }
+
+    /// Long mode: PML4 → PDPT → PD → PT (4 level), 4 KB/2 MB/1 GB page.
+    fn translate_long(&self, la: u64, write: bool, mem: &dyn MemoryPort) -> Result<u64, CpuFault> {
+        // Canonical 48-bit: bit 63:48 harus sama dengan bit 47.
+        let sign = (la >> 47) & 1;
+        let upper = la >> 48;
+        if (sign == 0 && upper != 0) || (sign == 1 && upper != 0xFFFF) {
+            return Err(self.fault(format!("non-canonical 0x{la:x}")));
+        }
+        let pml4 = self.cr[3] & 0x000F_FFFF_FFFF_F000;
+        let e0 = self.read_phys64(mem, pml4 + ((la >> 39) & 0x1FF) * 8)?;
+        if e0 & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if e0 & 0x80 != 0 {
+            // PS reserved di PML4.
+            return Err(self.page_fault(la, write, true));
+        }
+        let pdpt = e0 & 0x000F_FFFF_FFFF_F000;
+        let e1 = self.read_phys64(mem, pdpt + ((la >> 30) & 0x1FF) * 8)?;
+        if e1 & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if e1 & 0x80 != 0 {
+            // 1 GB page.
+            if write && self.cr[0] & 0x1_0000 != 0 && (e0 & 0x02 == 0 || e1 & 0x02 == 0) {
+                return Err(self.page_fault(la, write, true));
+            }
+            return Ok((e1 & 0x000F_FFFF_C000_0000) + (la & 0x3FFF_FFFF));
+        }
+        let pd = e1 & 0x000F_FFFF_FFFF_F000;
+        let e2 = self.read_phys64(mem, pd + ((la >> 21) & 0x1FF) * 8)?;
+        if e2 & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if e2 & 0x80 != 0 {
+            // 2 MB page.
+            if write
+                && self.cr[0] & 0x1_0000 != 0
+                && (e0 & 0x02 == 0 || e1 & 0x02 == 0 || e2 & 0x02 == 0)
+            {
+                return Err(self.page_fault(la, write, true));
+            }
+            return Ok((e2 & 0x000F_FFFF_FFE0_0000) + (la & 0x1F_FFFF));
+        }
+        let pt = e2 & 0x000F_FFFF_FFFF_F000;
+        let e3 = self.read_phys64(mem, pt + ((la >> 12) & 0x1FF) * 8)?;
+        if e3 & 1 == 0 {
+            return Err(self.page_fault(la, write, false));
+        }
+        if write
+            && self.cr[0] & 0x1_0000 != 0
+            && (e0 & 0x02 == 0 || e1 & 0x02 == 0 || e2 & 0x02 == 0 || e3 & 0x02 == 0)
+        {
+            return Err(self.page_fault(la, write, true));
+        }
+        Ok((e3 & 0x000F_FFFF_FFFF_F000) + (la & 0xFFF))
     }
 
     fn read8(&self, mem: &mut dyn MemoryPort, seg: u16, off: u32) -> Result<u8, CpuFault> {
@@ -2870,7 +2946,7 @@ impl X86Cpu {
                                 };
                                 self.read_op(mem, &ea, 16, true)? as u16
                             };
-                            self.cr[0] = (self.cr[0] & !0xffff) | v as u32;
+                            self.cr[0] = (self.cr[0] & !0xffff) | v as u64;
                         }
                         _ => return Err(self.fault(format!("0f 01 /{} mod11 tak didukung", m.r))),
                     }
@@ -2938,13 +3014,13 @@ impl X86Cpu {
                     return Err(self.fault(format!("mov cr reg invalid {}", m.r)));
                 }
                 if op == 0x20 {
-                    // mov r32, crN
-                    let v = self.cr[m.r as usize];
+                    // mov r32, crN (operand 32-bit → potong ke 32 bit)
+                    let v = self.cr[m.r as usize] as u32;
                     self.r32_set(m.rm as usize, v);
                 } else {
-                    // mov crN, r32
+                    // mov crN, r32 (zero-extend ke 64 bit)
                     let v = self.r32(m.rm as usize);
-                    self.cr[m.r as usize] = v;
+                    self.cr[m.r as usize] = v as u64;
                 }
             }
             // ── clts (0f 06): clear CR0.TS ──
@@ -2959,13 +3035,29 @@ impl X86Cpu {
                 // dihasilkan selalu bisa di-restore; selector baru saat penuh
                 // diabaikan (model ini tidak punya #GP).
                 if self.msr.contains_key(&sel) || self.msr.len() < 4096 {
+                    // EFER.LMA (bit10) read-only: nilainya diturunkan dari
+                    // CR0.PG + CR4.PAE + EFER.LME, tidak boleh ditulis software.
+                    let v = if sel == 0xC000_0080 {
+                        v & !(1 << 10)
+                    } else {
+                        v
+                    };
                     self.msr.insert(sel, v);
                 }
             }
             // ── rdmsr (0f 32): ECX selector → EDX:EAX ──
             0x32 => {
                 let sel = self.r32(1);
-                let v = self.msr.get(&sel).copied().unwrap_or(0);
+                let mut v = self.msr.get(&sel).copied().unwrap_or(0);
+                // EFER.LMA (bit10) diturunkan dari mode aktif, bukan disimpan:
+                // set saat long mode menyala, clear bila tidak.
+                if sel == 0xC000_0080 {
+                    if self.long_mode_active() {
+                        v |= 1 << 10;
+                    } else {
+                        v &= !(1 << 10);
+                    }
+                }
                 self.r32_set(0, v as u32);
                 self.r32_set(2, (v >> 32) as u32);
             }
@@ -4089,7 +4181,7 @@ impl CpuCore for X86Cpu {
             // Page fault: kirim #PF (vektor 14) bila IDT menyediakan gate.
             if let Some(la) = self.pf_addr.take() {
                 let err = self.pf_err.replace(0);
-                self.cr[2] = la as u32;
+                self.cr[2] = la;
                 // Restart instruksi fault: handler iret kembali ke awal
                 // instruksi, bukan ke instruksi berikutnya.
                 self.ip = instr_ip;
@@ -4205,7 +4297,7 @@ impl CpuCore for X86Cpu {
             w.u64(*val);
         }
         for c in &self.cr {
-            w.u32(*c);
+            w.u64(*c);
         }
         w.u8(self.pmode as u8);
         w.u8(self.halted as u8);
@@ -4266,9 +4358,9 @@ impl CpuCore for X86Cpu {
             let val = r.u64()?;
             msr.insert(sel, val);
         }
-        let mut cr = [0u32; 8];
+        let mut cr = [0u64; 8];
         for slot in cr.iter_mut() {
-            *slot = r.u32()?;
+            *slot = r.u64()?;
         }
         let pmode = r.u8()? != 0;
         let halted = r.u8()? != 0;
@@ -6149,6 +6241,266 @@ mod tests {
         run(&mut cpu, &mut m, 7);
         assert_eq!(cpu.r32(0), 0, "EAX rendah");
         assert_eq!(cpu.r32(2), 1, "EDX tinggi ikut");
+    }
+
+    // ── Long mode paging (4 level) ──
+
+    /// Siapkan CPU long mode + tabel 4 level di RAM 16 MB.
+    fn long_mode_cpu(m: &mut MemoryMap) -> X86Cpu {
+        let mut cpu = pmode_cpu(m);
+        // PML4 0x1000 → PDPT 0x2000
+        m.write(0x1000, 8, 0x2000 | 3).unwrap();
+        // PDPT[1] (0x40000000..) → PD 0x3000
+        m.write(0x2000 + 8, 8, 0x3000 | 3).unwrap();
+        cpu.cr[3] = 0x1000;
+        cpu.cr[4] |= 0x20; // PAE
+        cpu.cr[0] |= 0x8000_0000; // PG
+        cpu.msr.insert(0xC000_0080, 0x100); // EFER.LME
+        cpu
+    }
+
+    #[test]
+    fn test_long_mode_4kb_translation() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0] → PT 0x4000
+        m.write(0x4000, 8, 0x80_0000 | 3).unwrap(); // 0x40000000 → 8MB
+        assert!(cpu.long_mode_active());
+        let pa = cpu.translate(0x4000_0000, false, &m).unwrap();
+        assert_eq!(pa, 0x80_0000);
+    }
+
+    #[test]
+    fn test_long_mode_2mb_page() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        m.write(0x3000, 8, 0x80_0000 | 0x87).unwrap(); // PD[0] PS 2MB
+        let pa = cpu.translate(0x4000_0000, false, &m).unwrap();
+        assert_eq!(pa, 0x80_0000);
+    }
+
+    #[test]
+    fn test_long_mode_1gb_page() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        // PDPT[1] PS 1GB di basis fisik 0x8000_0000 (di luar RAM, cukup hitung).
+        m.write(0x2000 + 8, 8, 0x8000_0000 | 0x87).unwrap();
+        // Offset memakai bit >= 21 agar mask 2MB/4KB tidak ikut lulus.
+        let pa = cpu.translate(0x4020_0000, false, &m).unwrap();
+        assert_eq!(pa, 0x8020_0000, "offset 1GB page (bit 21) ikut");
+    }
+
+    #[test]
+    fn test_long_mode_2mb_page_offset() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        m.write(0x3000, 8, 0x8000_0000 | 0x87).unwrap(); // PD[0] PS 2MB
+        let pa = cpu.translate(0x4000_2345, false, &m).unwrap();
+        assert_eq!(pa, 0x8000_2345, "offset 2MB page ikut");
+    }
+
+    #[test]
+    fn test_long_mode_non_canonical_fault() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        // Bit 47 = 0 tapi bit 48 = 1 → non-canonical.
+        let err = cpu.translate(0x0001_0000_0000_0000, false, &m).unwrap_err();
+        assert!(format!("{err:?}").contains("non-canonical"));
+        assert!(
+            cpu.pf_addr.get().is_none(),
+            "kegagalan canonical bukan #PF (CR2 tidak diisi)"
+        );
+        // High-half canonical (bit 47..63 = 1) lolos cek canonical lalu #PF
+        // not-present karena PML4[256] kosong.
+        assert!(cpu.translate(0xFFFF_8000_0000_0000, false, &m).is_err());
+        assert_eq!(cpu.pf_addr.get(), Some(0xFFFF_8000_0000_0000));
+    }
+
+    #[test]
+    fn test_long_mode_lma_in_efer() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = long_mode_cpu(&mut m);
+        // Identity-map 2 MB pertama agar kode di 0x8000 bisa dieksekusi.
+        m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD
+        m.write(0x3000, 8, 0x87).unwrap(); // PD[0] PS 2MB identity
+        let code = [
+            0xb9, 0x80, 0x00, 0x00, 0xc0, // mov ecx, 0xC0000080 (pmode 32-bit)
+            0x0f, 0x32, // rdmsr
+            0xf4, // hlt
+        ];
+        for (i, b) in code.iter().enumerate() {
+            m.write(0x8000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.ip = 0x8000;
+        cpu.step(&mut m).unwrap(); // mov ecx
+        cpu.step(&mut m).unwrap(); // rdmsr
+        let v = ((cpu.r32(2) as u64) << 32) | cpu.r32(0) as u64;
+        assert_eq!(v & (1 << 8), 1 << 8, "LME");
+        assert_eq!(v & (1 << 10), 1 << 10, "LMA dihitung dari mode aktif");
+    }
+
+    #[test]
+    fn test_long_mode_lma_read_only() {
+        // wrmsr EFER tidak boleh memalsukan LMA saat long mode mati.
+        let code = [
+            0xb9, 0x80, 0x00, 0x00, 0xc0, // mov ecx, 0xC0000080 (pmode 32-bit)
+            0x0f, 0x30, // wrmsr
+            0xf4,
+        ];
+        let mut m2 = mem_sized(0x100_0000);
+        let mut c2 = pmode_cpu(&mut m2);
+        c2.msr.insert(0xC000_0080, 0);
+        for (i, b) in code.iter().enumerate() {
+            m2.write(0x8000 + i as u64, 1, *b as u64).unwrap();
+        }
+        c2.ip = 0x8000;
+        c2.r32_set(0, (1 << 8) | (1 << 10));
+        c2.r32_set(2, 0);
+        c2.step(&mut m2).unwrap(); // mov ecx
+        c2.step(&mut m2).unwrap(); // wrmsr
+        assert_eq!(
+            c2.msr.get(&0xC000_0080).copied(),
+            Some(1 << 8),
+            "bit LMA dibuang saat ditulis"
+        );
+    }
+
+    #[test]
+    fn test_long_mode_not_present_fault() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        // PD[0] kosong → #PF not-present.
+        let err = cpu.translate(0x4000_0000, false, &m).unwrap_err();
+        assert!(format!("{err:?}").contains("page fault"));
+        assert_eq!(cpu.pf_addr.get(), Some(0x4000_0000));
+        assert_eq!(cpu.pf_err.get() & 1, 0, "P=0 not-present");
+    }
+
+    #[test]
+    fn test_long_mode_pml4_ps_reserved() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        m.write(0x1000, 8, 0x2000 | 0x80 | 1).unwrap(); // PML4.PS reserved
+        assert!(cpu.translate(0x4000_0000, false, &m).is_err());
+        assert_eq!(cpu.pf_err.get() & 1, 1, "P=1 (reserved)");
+    }
+
+    #[test]
+    fn test_long_mode_write_protect_4kb() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = long_mode_cpu(&mut m);
+        m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0] → PT
+        m.write(0x4000, 8, 0x80_0000 | 0x05).unwrap(); // P=1 RW=0
+        cpu.cr[0] |= 0x1_0000; // CR0.WP
+        let err = cpu.translate(0x4000_0000, true, &m).unwrap_err();
+        assert!(format!("{err:?}").contains("write"));
+        assert_eq!(cpu.pf_err.get(), 3, "P=1, W/R=1");
+        // Baca tetap boleh.
+        assert_eq!(cpu.translate(0x4000_0000, false, &m).unwrap(), 0x80_0000);
+    }
+
+    #[test]
+    fn test_long_mode_write_requires_rw_all_levels() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = long_mode_cpu(&mut m);
+        m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0] → PT
+        m.write(0x4000, 8, 0x80_0000 | 3).unwrap(); // PTE RW
+        cpu.cr[0] |= 0x1_0000; // CR0.WP
+        // PML4E RW=0 → write harus fault walau leaf RW=1.
+        m.write(0x1000, 8, 0x2000 | 1).unwrap();
+        assert!(cpu.translate(0x4000_0000, true, &m).is_err());
+        // PML4E RW=1 tapi PDPTE RW=0.
+        m.write(0x1000, 8, 0x2000 | 3).unwrap();
+        m.write(0x2008, 8, 0x3000 | 1).unwrap();
+        assert!(cpu.translate(0x4000_0000, true, &m).is_err());
+        // Semua level RW=1 → write boleh.
+        m.write(0x2008, 8, 0x3000 | 3).unwrap();
+        assert_eq!(cpu.translate(0x4000_0000, true, &m).unwrap(), 0x80_0000);
+    }
+
+    #[test]
+    fn test_long_mode_page_fault_sets_cr2() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = long_mode_cpu(&mut m);
+        // Identity-map 2 MB pertama (fetch kode + IDT).
+        m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD
+        m.write(0x3000, 8, 0x87).unwrap(); // PD[0] PS 2MB identity
+        pf_gate_handler(&mut m, 0x300, 0x7000);
+        cpu.idt_base = 0x300;
+        cpu.ip = 0x8000;
+        // mov eax, [0x60000000] → PD[768] kosong → #PF.
+        let code = [0xa1, 0x00, 0x00, 0x00, 0x60, 0xf4];
+        for (i, b) in code.iter().enumerate() {
+            m.write(0x8000 + i as u64, 1, *b as u64).unwrap();
+        }
+        cpu.step(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x7000, "handler #PF long mode");
+        assert_eq!(cpu.cr[2], 0x6000_0000, "CR2 = alamat fault");
+        let esp = cpu.gpr[4];
+        assert_eq!(m.read(esp as u64, 4).unwrap(), 0, "P=0, read");
+    }
+
+    #[test]
+    fn test_snapshot_restores_high_cr() {
+        let mut cpu = X86Cpu::new();
+        cpu.cr[3] = 0x1_2345_6789;
+        cpu.cr[2] = 0xFFFF_8000_DEAD_BEEF;
+        let blob = cpu.snapshot().unwrap();
+        let mut r = X86Cpu::new();
+        r.restore(&blob).unwrap();
+        assert_eq!(r.cr[3], 0x1_2345_6789, "CR3 > 4 GB utuh");
+        assert_eq!(r.cr[2], 0xFFFF_8000_DEAD_BEEF, "CR2 64-bit utuh");
+    }
+
+    #[test]
+    fn test_long_mode_lme_without_pg_is_identity() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = pmode_cpu(&mut m);
+        cpu.cr[4] |= 0x20;
+        cpu.msr.insert(0xC000_0080, 0x100); // LME tanpa CR0.PG
+        assert!(!cpu.long_mode_active());
+        assert_eq!(cpu.translate(0x1234_5678, false, &m).unwrap(), 0x1234_5678);
+    }
+
+    #[test]
+    fn test_long_mode_cr3_above_4gb() {
+        // CR3 64-bit: tabel di 0x1_0000_0000 harus dipakai utuh, bukan
+        // terpotong ke 32 bit (MINOR-1 audit).
+        let mut m = mem_sized(0x100_0000);
+        m.add(
+            RamRegion::new(
+                Symbol::intern("hi"),
+                0x1_0000_0000,
+                0x10_000,
+                RegionKind::Ram,
+                false,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let mut cpu = pmode_cpu(&mut m);
+        m.write(0x1_0000_0000, 8, 0x1_0000_1000 | 3).unwrap(); // PML4[0]
+        m.write(0x1_0000_1000, 8, 0x1_0000_2000 | 3).unwrap(); // PDPT[0]
+        m.write(0x1_0000_2000, 8, 0x87).unwrap(); // PD[0] 2MB
+        cpu.cr[3] = 0x1_0000_0000;
+        cpu.cr[4] |= 0x20;
+        cpu.cr[0] |= 0x8000_0000;
+        cpu.msr.insert(0xC000_0080, 0x100);
+        assert!(cpu.long_mode_active());
+        assert_eq!(cpu.translate(0x0012_3456, false, &m).unwrap(), 0x0012_3456);
+    }
+
+    #[test]
+    fn test_long_mode_pml4_pdpt_not_present() {
+        let mut m = mem_sized(0x100_0000);
+        let cpu = long_mode_cpu(&mut m);
+        // PML4[1] kosong → #PF P=0.
+        assert!(cpu.translate(0x0080_0000_0000, false, &m).is_err());
+        assert_eq!(cpu.pf_addr.get(), Some(0x0080_0000_0000));
+        assert_eq!(cpu.pf_err.get() & 1, 0, "P=0 (PML4)");
+        // PDPT[0] kosong (PDPT[1] sudah terisi) → #PF P=0.
+        assert!(cpu.translate(0x0000_1234, false, &m).is_err());
+        assert_eq!(cpu.pf_err.get() & 1, 0, "P=0 (PDPT)");
     }
 
     #[test]

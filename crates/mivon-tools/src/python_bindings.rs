@@ -165,7 +165,10 @@ fn py_compile(source: &str) -> PyResult<String> {
         Ok("compiled OK".to_string())
     } else {
         let err = unsafe { std::ffi::CStr::from_ptr(err_buf.as_ptr()) }.to_string_lossy();
-        Err(pyo3::exceptions::PyValueError::new_err(format!("compile error: {}", err)))
+        Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "compile error: {}",
+            err
+        )))
     }
 }
 
@@ -177,7 +180,10 @@ fn py_count_modules(source: &str) -> PyResult<usize> {
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("invalid source: {}", e)))?;
     let count = unsafe { mivon_count_modules(c_src.as_ptr()) };
     if count < 0 {
-        Err(pyo3::exceptions::PyValueError::new_err(format!("count error code {}", count)))
+        Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "count error code {}",
+            count
+        )))
     } else {
         Ok(count as usize)
     }
@@ -188,7 +194,9 @@ fn py_count_modules(source: &str) -> PyResult<usize> {
 #[pyfunction]
 fn py_version() -> String {
     let c_str = unsafe { mivon_version() };
-    unsafe { std::ffi::CStr::from_ptr(c_str) }.to_string_lossy().into_owned()
+    unsafe { std::ffi::CStr::from_ptr(c_str) }
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Safe Rust wrapper: get build info.
@@ -197,9 +205,13 @@ fn py_version() -> String {
 fn py_build_info() -> PyResult<String> {
     let ptr = unsafe { mivon_build_info() };
     if ptr.is_null() {
-        return Err(pyo3::exceptions::PyRuntimeError::new_err("allocation failed"));
+        return Err(pyo3::exceptions::PyRuntimeError::new_err(
+            "allocation failed",
+        ));
     }
-    let info = unsafe { std::ffi::CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+    let info = unsafe { std::ffi::CStr::from_ptr(ptr) }
+        .to_string_lossy()
+        .into_owned();
     unsafe { mivon_free_string(ptr) };
     Ok(info)
 }

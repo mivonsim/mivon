@@ -55,7 +55,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
             ui.add_space(8.0);
 
             // ── Parameters ──
-            ui.label(egui::RichText::new("Parameters").strong().size(11.0));
+            ui.label(egui::Richgpui::StyledText::new("Parameters").strong().size(11.0));
             let mut remove_param: Option<usize> = None;
             for (i, p) in state.gen_params.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
@@ -101,7 +101,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
             ui.add_space(8.0);
 
             // ── Ports ──
-            ui.label(egui::RichText::new("Ports").strong().size(11.0));
+            ui.label(egui::Richgpui::StyledText::new("Ports").strong().size(11.0));
             let mut remove_port: Option<usize> = None;
             for (i, p) in state.gen_ports.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
@@ -150,7 +150,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
             // ── Error (bila ada) — tidak memblokir pengeditan ──
             if !state.gen_error.is_empty() {
                 ui.label(
-                    egui::RichText::new(format!("⚠ {}", state.gen_error))
+                    egui::Richgpui::StyledText::new(format!("⚠ {}", state.gen_error))
                         .color(egui::Color32::from_rgb(239, 68, 68))
                         .size(11.0),
                 );
@@ -158,7 +158,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
             }
 
             // ── Pratinjau live ──
-            ui.label(egui::RichText::new("Pratinjau").strong().size(11.0));
+            ui.label(egui::Richgpui::StyledText::new("Pratinjau").strong().size(11.0));
             egui::ScrollArea::vertical()
                 .id_salt("genwiz_preview_scroll")
                 .max_height(220.0)
@@ -184,7 +184,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui
-                    .button(egui::RichText::new("✨ Buat & Buka").strong())
+                    .button(egui::Richgpui::StyledText::new("✨ Buat & Buka").strong())
                     .on_hover_text("Tulis file .sv ke project & buka di editor")
                     .clicked()
                 {

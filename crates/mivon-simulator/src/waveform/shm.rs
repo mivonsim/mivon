@@ -7,10 +7,10 @@
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{BufWriter, Write, Read, BufReader};
+use std::io::{BufReader, BufWriter, Read, Write};
 
-use flate2::write::ZlibEncoder;
 use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
 use flate2::Compression;
 
 use mivon_core::LogicVec;
@@ -127,9 +127,12 @@ impl ShmWriter {
             .read(mmap_enabled)
             .truncate(true)
             .open(path)?;
-        
+
         let out = if compressed {
-            ShmOut::Compressed(ZlibEncoder::new(BufWriter::new(file.try_clone()?), Compression::default()))
+            ShmOut::Compressed(ZlibEncoder::new(
+                BufWriter::new(file.try_clone()?),
+                Compression::default(),
+            ))
         } else {
             ShmOut::Plain(BufWriter::new(file.try_clone()?))
         };
@@ -252,7 +255,7 @@ impl ShmWriter {
                 None => continue,
             };
             let val_str = format!("{}", state[i]);
-            
+
             if self.delta_encoding {
                 let last = self.last_values.get(&id);
                 if last == Some(&val_str) {
@@ -290,19 +293,22 @@ impl ShmWriter {
     /// Tulis index di akhir file untuk random access.
     pub fn close(mut self) -> Result<(), std::io::Error> {
         self.write_all(b"$dumpvars $end\n")?;
-        
+
         // Tulis index untuk random access.
         if !self.index.is_empty() {
             self.write_all(b"$index\n")?;
             // Collect index entries to avoid borrow conflict.
             let index_entries: Vec<_> = self.index.to_vec();
             for entry in index_entries {
-                let line = format!("{} {} {}\n", entry.time, entry.file_offset, entry.signal_count);
+                let line = format!(
+                    "{} {} {}\n",
+                    entry.time, entry.file_offset, entry.signal_count
+                );
                 self.write_all(line.as_bytes())?;
             }
             self.write_all(b"$end\n")?;
         }
-        
+
         match self.out {
             ShmOut::Compressed(encoder) => {
                 encoder.finish()?;
@@ -375,16 +381,16 @@ impl ShmReader {
     /// Otomatis mendeteksi kompresi zlib.
     pub fn load(path: &str) -> Result<ShmData, std::io::Error> {
         let file = File::open(path)?;
-        
+
         // Cek magic number untuk deteksi kompresi.
         let mut file = BufReader::new(file);
         let mut magic = [0u8; 4];
         file.read_exact(&mut magic)?;
-        
+
         // Reset reader ke awal file.
         let file = File::open(path)?;
         let mut file = BufReader::new(file);
-        
+
         // Improved detection: try decompression first if magic doesn't match,
         // but also handle edge case where compressed data coincidentally starts with magic.
         let content = if magic.as_slice() == SHM_MAGIC {
@@ -400,7 +406,8 @@ impl ShmReader {
                     let mut decoder = ZlibDecoder::new(BufReader::new(file));
                     let mut decompressed = Vec::new();
                     decoder.read_to_end(&mut decompressed)?;
-                    String::from_utf8(decompressed).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
+                    String::from_utf8(decompressed)
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
                 }
             }
         } else {
@@ -408,7 +415,8 @@ impl ShmReader {
             let mut decoder = ZlibDecoder::new(file);
             let mut decompressed = Vec::new();
             decoder.read_to_end(&mut decompressed)?;
-            String::from_utf8(decompressed).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
+            String::from_utf8(decompressed)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
         };
 
         let mut time_unit = 0u64;
@@ -435,7 +443,11 @@ impl ShmReader {
                         parts[1].parse::<u64>(),
                         parts[2].parse::<u32>(),
                     ) {
-                        index.push(IndexEntry { time, file_offset: offset, signal_count: count });
+                        index.push(IndexEntry {
+                            time,
+                            file_offset: offset,
+                            signal_count: count,
+                        });
                     }
                 }
                 continue;
@@ -459,7 +471,12 @@ impl ShmReader {
                     let width: usize = parts[1].parse().unwrap_or(0);
                     let id: u32 = parts[2].parse().unwrap_or(0);
                     let name = parts[3].to_string();
-                    vars.push(VarDef { id, vtype, width, name });
+                    vars.push(VarDef {
+                        id,
+                        vtype,
+                        width,
+                        name,
+                    });
                 }
             } else if let Some(t) = line.strip_prefix('#') {
                 current_time = Some(t.parse().unwrap_or(0));
@@ -530,8 +547,14 @@ mod tests {
         w.close().unwrap();
 
         let content = fs::read_to_string(path).unwrap();
-        assert!(content.contains("$var w 1 1 clk $end"), "definisi clk harus ada");
-        assert!(content.contains("$var r 1 2 rst $end"), "definisi rst harus ada");
+        assert!(
+            content.contains("$var w 1 1 clk $end"),
+            "definisi clk harus ada"
+        );
+        assert!(
+            content.contains("$var r 1 2 rst $end"),
+            "definisi rst harus ada"
+        );
         assert!(content.contains("#10"), "time 10 harus ada");
         assert!(content.contains("b1 1"), "nilai clk=1 harus ada");
         assert!(content.contains("$dumpvars"), "end marker harus ada");
@@ -571,30 +594,33 @@ mod tests {
     fn test_shm_compressed() {
         let path = "/tmp/opencode/test_shm_compressed.shm";
         let _ = fs::remove_file(path);
-        
+
         let mut w = ShmWriter::create_with_options(path, 1, true, true, false).unwrap();
         let id = w.define_signal("clk", VarType::Wire, 1).unwrap();
         assert_eq!(id, 1);
-        
+
         // Tulis perubahan nilai (delta encoding aktif).
         assert!(w.write_value_change(10, "clk", "1").is_ok());
         assert!(w.write_value_change(20, "clk", "0").is_ok());
         assert!(w.write_value_change(30, "clk", "1").is_ok()); // berubah
         assert!(w.write_value_change(40, "clk", "1").is_ok()); // sama, seharusnya di-skip
-        
+
         w.close().unwrap();
-        
+
         // File harus terkompresi (magic bukan SHM).
         let data = fs::read(path).unwrap();
-        assert!(&data[0..4] != SHM_MAGIC, "file terkompresi tidak boleh magic SHM");
-        
+        assert!(
+            &data[0..4] != SHM_MAGIC,
+            "file terkompresi tidak boleh magic SHM"
+        );
+
         // Baca kembali.
         let data = ShmReader::load(path).unwrap();
         assert_eq!(data.time_unit, 1);
         assert_eq!(data.vars.len(), 1);
         // Hanya 3 perubahan karena delta encoding skip duplicate.
         assert_eq!(data.changes.len(), 3);
-        
+
         let _ = fs::remove_file(path);
     }
 
@@ -602,27 +628,29 @@ mod tests {
     fn test_shm_delta_encoding() {
         let path = "/tmp/opencode/test_shm_delta.shm";
         let _ = fs::remove_file(path);
-        
+
         let mut w = ShmWriter::create_with_options(path, 1, false, true, false).unwrap();
         let _id = w.define_signal("clk", VarType::Wire, 1).unwrap();
-        
+
         // Tulis nilai berulang.
         w.write_value_change(10, "clk", "1").unwrap();
         w.write_value_change(20, "clk", "1").unwrap(); // sama, skip
         w.write_value_change(30, "clk", "0").unwrap(); // berubah
         w.write_value_change(40, "clk", "0").unwrap(); // sama, skip
         w.write_value_change(50, "clk", "1").unwrap(); // berubah
-        
+
         w.close().unwrap();
-        
+
         let content = fs::read_to_string(path).unwrap();
         // Hanya 3 time entries karena delta encoding.
-        let time_count = content.matches("#10").count() + content.matches("#30").count() + content.matches("#50").count();
+        let time_count = content.matches("#10").count()
+            + content.matches("#30").count()
+            + content.matches("#50").count();
         assert_eq!(time_count, 3, "hanya 3 perubahan yang ditulis");
-        
+
         let data = ShmReader::load(path).unwrap();
         assert_eq!(data.changes.len(), 3);
-        
+
         let _ = fs::remove_file(path);
     }
 
@@ -630,24 +658,27 @@ mod tests {
     fn test_shm_index() {
         let path = "/tmp/opencode/test_shm_index.shm";
         let _ = fs::remove_file(path);
-        
+
         let mut w = ShmWriter::create_with_options(path, 1, false, true, false).unwrap();
         let _id = w.define_signal("clk", VarType::Wire, 1).unwrap();
-        
+
         // Tulis beberapa state changes.
-        w.dump_state(10, &create_test_design(), &[LogicVec::from_u64(1, 1)]).unwrap();
-        w.dump_state(20, &create_test_design(), &[LogicVec::from_u64(0, 1)]).unwrap();
-        w.dump_state(30, &create_test_design(), &[LogicVec::from_u64(1, 1)]).unwrap();
-        
+        w.dump_state(10, &create_test_design(), &[LogicVec::from_u64(1, 1)])
+            .unwrap();
+        w.dump_state(20, &create_test_design(), &[LogicVec::from_u64(0, 1)])
+            .unwrap();
+        w.dump_state(30, &create_test_design(), &[LogicVec::from_u64(1, 1)])
+            .unwrap();
+
         w.close().unwrap();
-        
+
         // Baca kembali dan verifikasi index.
         let data = ShmReader::load(path).unwrap();
         assert_eq!(data.index.len(), 3, "index harus memiliki 3 entry");
         assert_eq!(data.index[0].time, 10);
         assert_eq!(data.index[1].time, 20);
         assert_eq!(data.index[2].time, 30);
-        
+
         let _ = fs::remove_file(path);
     }
 }
@@ -655,15 +686,18 @@ mod tests {
 /// Helper untuk membuat design test minimal.
 #[cfg(test)]
 fn create_test_design() -> IrDesign {
-    use mivon_ir::{IrDesign, IrModule, SignalInfo, SignalKind};
     use mivon_core::Symbol;
-    
+    use mivon_ir::{IrDesign, IrModule, SignalInfo, SignalKind};
+
     let mut design = IrDesign::default();
     design.top = IrModule {
         name: Symbol::intern("test"),
-        signals: vec![
-            SignalInfo { name: Symbol::intern("clk"), width: 1, kind: SignalKind::Wire, ..Default::default() },
-        ],
+        signals: vec![SignalInfo {
+            name: Symbol::intern("clk"),
+            width: 1,
+            kind: SignalKind::Wire,
+            ..Default::default()
+        }],
         inputs: vec![0],
         outputs: vec![],
         ..Default::default()

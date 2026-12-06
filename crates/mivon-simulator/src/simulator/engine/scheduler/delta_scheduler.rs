@@ -15,7 +15,6 @@ use std::sync::Mutex;
 
 use crate::simulator::types::RegionEvent;
 
-
 /// An event scheduled at a given simulation time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DeltaEvent {
@@ -72,12 +71,7 @@ impl<E> DeltaScheduler<E> for SequentialDeltaScheduler<E> {
 
     fn advance_to(&mut self, time: u64) -> Vec<E> {
         let mut out = Vec::new();
-        let keys: Vec<u64> = self
-            .events
-            .keys()
-            .copied()
-            .filter(|&t| t <= time)
-            .collect();
+        let keys: Vec<u64> = self.events.keys().copied().filter(|&t| t <= time).collect();
         for t in keys {
             if let Some(mut evs) = self.events.remove(&t) {
                 out.append(&mut evs);
@@ -138,11 +132,7 @@ impl<E> DeltaScheduler<E> for ParallelDeltaScheduler<E> {
     fn advance_to(&mut self, time: u64) -> Vec<E> {
         let mut out = Vec::new();
         let mut guard = self.inner.lock().unwrap();
-        let keys: Vec<u64> = guard
-            .keys()
-            .copied()
-            .filter(|&t| t <= time)
-            .collect();
+        let keys: Vec<u64> = guard.keys().copied().filter(|&t| t <= time).collect();
         for t in keys {
             if let Some(mut evs) = guard.remove(&t) {
                 out.append(&mut evs);
@@ -152,12 +142,7 @@ impl<E> DeltaScheduler<E> for ParallelDeltaScheduler<E> {
     }
 
     fn pending(&self) -> usize {
-        self.inner
-            .lock()
-            .unwrap()
-            .values()
-            .map(Vec::len)
-            .sum()
+        self.inner.lock().unwrap().values().map(Vec::len).sum()
     }
 }
 
@@ -294,10 +279,7 @@ mod tests {
         assert_eq!(all.len(), 800, "no events may be lost under concurrency");
         // Times must be non-decreasing.
         for w in all.windows(2) {
-            assert!(
-                w[0].time <= w[1].time,
-                "merged events must be time-ordered"
-            );
+            assert!(w[0].time <= w[1].time, "merged events must be time-ordered");
         }
         assert_eq!(merged.pending(), 0);
     }
@@ -384,9 +366,12 @@ pub type ParallelRegionScheduler = ParallelDeltaScheduler<RegionEvent>;
 mod region_scheduler_tests {
     use super::*;
     use crate::simulator::types::{EventKind, EventRegion, RegionEvent};
-    
+
     fn re(region: EventRegion, kind: EventKind) -> RegionEvent {
-        RegionEvent { region, event: kind }
+        RegionEvent {
+            region,
+            event: kind,
+        }
     }
 
     #[test]

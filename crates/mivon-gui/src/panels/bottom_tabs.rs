@@ -9,7 +9,7 @@ use ratatui::{
 
 use super::super::state::{BottomTab, GuiState};
 use super::{
-    assertions, benchmark, ci, console, coverage, debugger, pipeline, problems, regression, formal,
+    assertions, benchmark, ci, console, coverage, debugger, formal, pipeline, problems, regression,
     signals, synthesis, terminal, trace, waveform,
 };
 use crate::theme::Theme;

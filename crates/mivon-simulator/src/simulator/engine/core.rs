@@ -4,12 +4,12 @@ use super::EVENT_COMPACT_THRESHOLD;
 use crate::foreign::ForeignEvent;
 use crate::scheduler::clock_domain::ClockDomain;
 use crate::simulator::engine::scheduler::delta_scheduler::ParallelRegionScheduler;
-use crate::simulator::JITStmtCompiler;
 use crate::simulator::parallel::ParallelConfig;
 use crate::simulator::sdf::SdfData;
 use crate::simulator::state::SimulationState;
 use crate::simulator::types::*;
 use crate::simulator::vip_checker::{VipChecker, VipProtocol};
+use crate::simulator::JITStmtCompiler;
 use crate::waveform::{
     CsvWaveWriter, FsdbWriter, FstWaveWriter, ShmWriter, SignalStats, VcdWriter,
 };
@@ -678,7 +678,8 @@ impl SimulationEngine {
 
         // Compile blocking assign using statement JIT
         let stmt_compiler = self.jit_stmt_compiler.as_mut().unwrap();
-        let compiled_stmt = stmt_compiler.compile_blocking_assign(read_ids, write_id, &compiled_expr);
+        let compiled_stmt =
+            stmt_compiler.compile_blocking_assign(read_ids, write_id, &compiled_expr);
 
         // Execute compiled statement
         let mut outputs = vec![0u64; self.state.signals.len().max(write_id + 1)];
@@ -802,13 +803,23 @@ impl SimulationEngine {
                 // For a signal read, we need to create a load expression
                 // The JITCompiler doesn't directly support signal loads,
                 // so we'll use a const 0 for now (placeholder)
-                Some(compiler.compile_const(0, self.state.signals.get(*id).map(|s| s.width).unwrap_or(1)))
+                Some(
+                    compiler.compile_const(
+                        0,
+                        self.state.signals.get(*id).map(|s| s.width).unwrap_or(1),
+                    ),
+                )
             }
             IrExpr::BinaryOp(op, lhs, rhs) => {
                 let lhs_compiled = self.compile_expr_for_jit(lhs, compiler)?;
                 let rhs_compiled = self.compile_expr_for_jit(rhs, compiler)?;
                 let width = self.get_expr_width(lhs);
-                Some(compiler.compile_binary(Self::binary_op_to_str(op), &lhs_compiled, &rhs_compiled, width))
+                Some(compiler.compile_binary(
+                    Self::binary_op_to_str(op),
+                    &lhs_compiled,
+                    &rhs_compiled,
+                    width,
+                ))
             }
             IrExpr::UnaryOp(op, operand) => {
                 let op_compiled = self.compile_expr_for_jit(operand, compiler)?;
@@ -2709,13 +2720,18 @@ impl SimulationEngine {
         let mut targets = HashSet::new();
         for stmt in body {
             match stmt {
-                IrStmt::BlockingAssign { lhs: IrLValue::Signal(id, ..), .. }
-                | IrStmt::NonBlockingAssign { lhs: IrLValue::Signal(id, ..), .. } => {
+                IrStmt::BlockingAssign {
+                    lhs: IrLValue::Signal(id, ..),
+                    ..
+                }
+                | IrStmt::NonBlockingAssign {
+                    lhs: IrLValue::Signal(id, ..),
+                    ..
+                } => {
                     targets.insert(*id);
                 }
                 IrStmt::BlockingAssign { .. } | IrStmt::NonBlockingAssign { .. } => {}
-                IrStmt::Block { stmts: inner }
-                | IrStmt::NamedBlock { stmts: inner, .. } => {
+                IrStmt::Block { stmts: inner } | IrStmt::NamedBlock { stmts: inner, .. } => {
                     targets.extend(Self::collect_process_write_signals(inner));
                 }
                 IrStmt::If {
@@ -2753,18 +2769,12 @@ impl SimulationEngine {
     /// `evaluate_bodies_parallel`, lalu write-back serial via
     /// `apply_parallel_writes`. Fallback serial bila hanya satu grup atau
     /// semua proses konflik.
-    fn run_eval_processes_write_parallel(
-        &mut self,
-        pids: &[usize],
-    ) -> Result<(), SimError> {
+    fn run_eval_processes_write_parallel(&mut self, pids: &[usize]) -> Result<(), SimError> {
         if pids.is_empty() {
             return Ok(());
         }
         if pids.len() == 1 {
-            return self.process_event(
-                EventKind::EvalProcess(pids[0]),
-                self.current_time as usize,
-            );
+            return self.process_event(EventKind::EvalProcess(pids[0]), self.current_time as usize);
         }
 
         // ── Bangun body_map dari process_body_cache ──
@@ -2845,13 +2855,12 @@ impl SimulationEngine {
         let mut all_writes: Vec<crate::simulator::parallel::ParallelWrite> = Vec::new();
         for group in &groups {
             let layer_pids: Vec<&usize> = group.iter().collect();
-            let writes =
-                crate::scheduler::sim_dag::evaluate_bodies_parallel(
-                    &layer_pids,
-                    &body_map,
-                    &signal_snapshot,
-                    sig_info,
-                )?;
+            let writes = crate::scheduler::sim_dag::evaluate_bodies_parallel(
+                &layer_pids,
+                &body_map,
+                &signal_snapshot,
+                sig_info,
+            )?;
             all_writes.extend(writes);
         }
         self.apply_parallel_writes(&all_writes);
@@ -3823,7 +3832,11 @@ mod arsitektur_03_stage1_tests {
         }
         // Proses 0 (tulis s0) dan proses 1 (tulis s1) adalah disjoint → paralel.
         let result = e.run_eval_processes_write_parallel(&[0, 1]);
-        assert!(result.is_ok(), "disjoint write harus sukses: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "disjoint write harus sukses: {:?}",
+            result.err()
+        );
         // s0 dan s1 harus ter-write ke nilai baru
         assert_eq!(e.state.read_signal(0), &LogicVec::from_u64(1, 8));
         assert_eq!(e.state.read_signal(1), &LogicVec::from_u64(2, 8));
@@ -3853,7 +3866,11 @@ mod arsitektur_03_stage1_tests {
         // Proses 0 (tulis s0) dan proses 2 (tulis s0) konflik → fallback serial.
         // Proses 2 dievaluasi setelah proses 0 → s0 = 3 (last-write-wins serial).
         let result = e.run_eval_processes_write_parallel(&[0, 2]);
-        assert!(result.is_ok(), "conflict fallback harus sukses: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "conflict fallback harus sukses: {:?}",
+            result.err()
+        );
         assert_eq!(e.state.read_signal(0), &LogicVec::from_u64(3, 8));
     }
 
@@ -3875,7 +3892,11 @@ mod arsitektur_03_stage1_tests {
             e.process_body_cache.insert(pid, arc);
         }
         let result = e.run_eval_processes_write_parallel(&[1]);
-        assert!(result.is_ok(), "single process harus sukses: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "single process harus sukses: {:?}",
+            result.err()
+        );
         assert_eq!(e.state.read_signal(1), &LogicVec::from_u64(2, 8));
     }
 
@@ -3887,4 +3908,3 @@ mod arsitektur_03_stage1_tests {
         assert!(result.is_ok(), "empty harus sukses");
     }
 }
-

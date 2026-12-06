@@ -76,7 +76,9 @@ impl Frame {
 /// implied by some cube in `super_frame` (each `c` in `sub` has some `s`
 /// in `super_frame` with `s => c`).
 pub fn ic3_frame_subsumes(sub: &Frame, super_frame: &Frame) -> bool {
-    sub.cubes.iter().all(|c| super_frame.cubes.iter().any(|s| s.implies(c)))
+    sub.cubes
+        .iter()
+        .all(|c| super_frame.cubes.iter().any(|s| s.implies(c)))
 }
 
 /// Resolve two cubes on `var`: combine their literals, dropping `var` and

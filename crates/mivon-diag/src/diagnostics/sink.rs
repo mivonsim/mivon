@@ -106,8 +106,8 @@ impl DiagSink {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::diagnostics::{DiagCode, DiagLevel};
     use crate::diagnostics::record::Diagnostic;
+    use crate::diagnostics::{DiagCode, DiagLevel};
 
     fn error_diag() -> Diagnostic {
         Diagnostic::error(DiagCode::UndefinedSignal, "undefined signal")

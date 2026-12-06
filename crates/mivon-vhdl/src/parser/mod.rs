@@ -115,10 +115,17 @@ pub struct VhdlSubtypeDecl {
 /// Type definitions
 #[derive(Debug, Clone, PartialEq)]
 pub enum VhdlTypeDef {
-    ScalarRange { left: String, right: String, direction: String }, // to/downto
+    ScalarRange {
+        left: String,
+        right: String,
+        direction: String,
+    }, // to/downto
     Enum(Vec<String>),
     Record(Vec<VhdlRecordField>),
-    Array { index_type: String, element_type: String },
+    Array {
+        index_type: String,
+        element_type: String,
+    },
     Access(String),
     File(String),
 }
@@ -241,10 +248,7 @@ pub enum VhdlStmt {
         line: usize,
     },
     /// Return statement
-    Return {
-        value: Option<String>,
-        line: usize,
-    },
+    Return { value: Option<String>, line: usize },
     /// Wait statement
     Wait {
         sensitivity: Option<String>,
@@ -308,9 +312,21 @@ pub struct VhdlCaseAlt {
 /// Parser errors
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParseError {
-    UnexpectedToken { expected: String, found: Token, line: usize, column: usize },
-    UnexpectedEof { line: usize, column: usize },
-    InvalidSyntax { message: String, line: usize, column: usize },
+    UnexpectedToken {
+        expected: String,
+        found: Token,
+        line: usize,
+        column: usize,
+    },
+    UnexpectedEof {
+        line: usize,
+        column: usize,
+    },
+    InvalidSyntax {
+        message: String,
+        line: usize,
+        column: usize,
+    },
 }
 
 /// VHDL Parser
@@ -407,7 +423,11 @@ impl Parser {
             } else if self.check(&Token::Architecture) {
                 nodes.push(self.parse_architecture()?);
             } else if self.check(&Token::Package) {
-                if self.peek_n(1).map(|t| matches!(t.token, Token::Body)).unwrap_or(false) {
+                if self
+                    .peek_n(1)
+                    .map(|t| matches!(t.token, Token::Body))
+                    .unwrap_or(false)
+                {
                     nodes.push(self.parse_package_body()?);
                 } else {
                     nodes.push(self.parse_package()?);
@@ -474,7 +494,12 @@ impl Parser {
         }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlNode::Entity { name, generics, ports, line })
+        Ok(VhdlNode::Entity {
+            name,
+            generics,
+            ports,
+            line,
+        })
     }
 
     fn parse_generic_clause(&mut self) -> Result<Vec<VhdlGeneric>, ParseError> {
@@ -494,7 +519,11 @@ impl Parser {
                 None
             };
 
-            generics.push(VhdlGeneric { name, type_name, default_value });
+            generics.push(VhdlGeneric {
+                name,
+                type_name,
+                default_value,
+            });
 
             if self.check(&Token::SemiColon) {
                 self.advance();
@@ -562,15 +591,20 @@ impl Parser {
 
             // Mode can be a keyword (in, out, inout, buffer, linkage) or identifier
             let mode = if self.check(&Token::In) {
-                self.advance(); "in".to_string()
+                self.advance();
+                "in".to_string()
             } else if self.check(&Token::Out) {
-                self.advance(); "out".to_string()
+                self.advance();
+                "out".to_string()
             } else if self.check(&Token::Inout) {
-                self.advance(); "inout".to_string()
+                self.advance();
+                "inout".to_string()
             } else if self.check(&Token::Buffer) {
-                self.advance(); "buffer".to_string()
+                self.advance();
+                "buffer".to_string()
             } else if self.check(&Token::Linkage) {
-                self.advance(); "linkage".to_string()
+                self.advance();
+                "linkage".to_string()
             } else {
                 self.consume_ident()?
             };
@@ -579,7 +613,11 @@ impl Parser {
             let type_name = self.consume_ident()?;
             eprintln!("    port type = {}", type_name);
 
-            ports.push(VhdlPort { name, mode, type_name });
+            ports.push(VhdlPort {
+                name,
+                mode,
+                type_name,
+            });
 
             if self.check(&Token::SemiColon) {
                 self.advance();
@@ -687,7 +725,11 @@ impl Parser {
         };
 
         self.expect(Token::SemiColon)?;
-        Ok(VhdlDeclItem::Signal(VhdlSignal { name, type_name, initial_value }))
+        Ok(VhdlDeclItem::Signal(VhdlSignal {
+            name,
+            type_name,
+            initial_value,
+        }))
     }
 
     fn parse_variable_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
@@ -704,7 +746,11 @@ impl Parser {
         };
 
         self.expect(Token::SemiColon)?;
-        Ok(VhdlDeclItem::Variable(VhdlVariable { name, type_name, initial_value }))
+        Ok(VhdlDeclItem::Variable(VhdlVariable {
+            name,
+            type_name,
+            initial_value,
+        }))
     }
 
     fn parse_constant_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
@@ -715,7 +761,11 @@ impl Parser {
         self.expect(Token::VarAssign)?;
         let value = self.parse_literal_or_ident()?;
         self.expect(Token::SemiColon)?;
-        Ok(VhdlDeclItem::Constant(VhdlConstant { name, type_name, value }))
+        Ok(VhdlDeclItem::Constant(VhdlConstant {
+            name,
+            type_name,
+            value,
+        }))
     }
 
     fn parse_type_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
@@ -745,18 +795,26 @@ impl Parser {
                 self.expect(Token::Colon)?;
                 let field_type = self.consume_ident()?;
                 self.expect(Token::SemiColon)?;
-                fields.push(VhdlRecordField { name: field_name, type_name: field_type });
+                fields.push(VhdlRecordField {
+                    name: field_name,
+                    type_name: field_type,
+                });
             }
             self.expect(Token::End)?;
-            if self.check(&Token::Record) { self.advance(); }
+            if self.check(&Token::Record) {
+                self.advance();
+            }
             VhdlTypeDef::Record(fields)
         } else if self.check(&Token::Array) {
             self.advance(); // array
-            // Simplified: array (index_type) of element_type
+                            // Simplified: array (index_type) of element_type
             let index_type = self.consume_ident()?;
             self.expect(Token::Of)?;
             let element_type = self.consume_ident()?;
-            VhdlTypeDef::Array { index_type, element_type }
+            VhdlTypeDef::Array {
+                index_type,
+                element_type,
+            }
         } else if self.check(&Token::Access) {
             self.advance(); // access
             let target_type = self.consume_ident()?;
@@ -768,10 +826,18 @@ impl Parser {
         } else {
             // Scalar range type: range left to/downto right
             let left = self.consume_ident()?;
-            let direction = if self.check(&Token::To) { "to" } else { "downto" };
+            let direction = if self.check(&Token::To) {
+                "to"
+            } else {
+                "downto"
+            };
             self.advance(); // downto
             let right = self.consume_ident()?;
-            VhdlTypeDef::ScalarRange { left, right, direction: direction.to_string() }
+            VhdlTypeDef::ScalarRange {
+                left,
+                right,
+                direction: direction.to_string(),
+            }
         };
 
         self.expect(Token::SemiColon)?;
@@ -787,7 +853,11 @@ impl Parser {
         let constraint = if self.check(&Token::Range) {
             self.advance();
             let left = self.consume_ident()?;
-            let dir = if self.check(&Token::To) { "to" } else { "downto" };
+            let dir = if self.check(&Token::To) {
+                "to"
+            } else {
+                "downto"
+            };
             self.advance();
             let right = self.consume_ident()?;
             Some(format!("range {} {} {}", left, dir, right))
@@ -796,7 +866,11 @@ impl Parser {
         };
 
         self.expect(Token::SemiColon)?;
-        Ok(VhdlDeclItem::SubtypeDecl(VhdlSubtypeDecl { name, base_type, constraint }))
+        Ok(VhdlDeclItem::SubtypeDecl(VhdlSubtypeDecl {
+            name,
+            base_type,
+            constraint,
+        }))
     }
 
     fn parse_component_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
@@ -813,14 +887,24 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Component) { self.advance(); }
+        if self.check(&Token::Component) {
+            self.advance();
+        }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlDeclItem::Component(VhdlComponent { name, ports, generics }))
+        Ok(VhdlDeclItem::Component(VhdlComponent {
+            name,
+            ports,
+            generics,
+        }))
     }
 
     fn parse_subprogram_decl(&mut self, is_function: bool) -> Result<VhdlDeclItem, ParseError> {
-        if is_function { self.expect(Token::Function)?; } else { self.expect(Token::Procedure)?; }
+        if is_function {
+            self.expect(Token::Function)?;
+        } else {
+            self.expect(Token::Procedure)?;
+        }
         let name = self.consume_ident()?;
 
         let mut parameters = Vec::new();
@@ -830,23 +914,36 @@ impl Parser {
             self.advance();
             while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
                 let param_name = self.consume_ident()?;
-                let mode = if self.check(&Token::In) { self.advance(); "in".to_string() }
-                    else if self.check(&Token::Out) { self.advance(); "out".to_string() }
-                    else if self.check(&Token::Inout) { self.advance(); "inout".to_string() }
-                    else { "in".to_string() };
+                let mode = if self.check(&Token::In) {
+                    self.advance();
+                    "in".to_string()
+                } else if self.check(&Token::Out) {
+                    self.advance();
+                    "out".to_string()
+                } else if self.check(&Token::Inout) {
+                    self.advance();
+                    "inout".to_string()
+                } else {
+                    "in".to_string()
+                };
                 self.expect(Token::Colon)?;
                 let type_name = self.consume_ident()?;
-                parameters.push(VhdlParam { name: param_name, mode, type_name });
-                if self.check(&Token::SemiColon) { self.advance(); }
+                parameters.push(VhdlParam {
+                    name: param_name,
+                    mode,
+                    type_name,
+                });
+                if self.check(&Token::SemiColon) {
+                    self.advance();
+                }
             }
             self.expect(Token::RParen)?;
         }
 
-        if is_function
-            && self.check(&Token::Return) {
-                self.advance();
-                return_type = Some(self.consume_ident()?);
-            }
+        if is_function && self.check(&Token::Return) {
+            self.advance();
+            return_type = Some(self.consume_ident()?);
+        }
 
         self.expect(Token::Is)?;
 
@@ -870,14 +967,30 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if is_function { self.expect(Token::Function)?; } else { self.expect(Token::Procedure)?; }
+        if is_function {
+            self.expect(Token::Function)?;
+        } else {
+            self.expect(Token::Procedure)?;
+        }
         self.consume_ident()?; // name
         self.expect(Token::SemiColon)?;
 
         if is_function {
-            Ok(VhdlDeclItem::Function(VhdlSubprogram { name, is_function: true, parameters, return_type, body }))
+            Ok(VhdlDeclItem::Function(VhdlSubprogram {
+                name,
+                is_function: true,
+                parameters,
+                return_type,
+                body,
+            }))
         } else {
-            Ok(VhdlDeclItem::Procedure(VhdlSubprogram { name, is_function: false, parameters, return_type, body }))
+            Ok(VhdlDeclItem::Procedure(VhdlSubprogram {
+                name,
+                is_function: false,
+                parameters,
+                return_type,
+                body,
+            }))
         }
     }
 
@@ -898,7 +1011,11 @@ impl Parser {
         self.expect(Token::Is)?;
         let target = self.consume_ident()?;
         self.expect(Token::SemiColon)?;
-        Ok(VhdlDeclItem::Alias(VhdlAlias { name, type_name, target }))
+        Ok(VhdlDeclItem::Alias(VhdlAlias {
+            name,
+            type_name,
+            target,
+        }))
     }
 
     fn parse_file_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
@@ -906,11 +1023,21 @@ impl Parser {
         let name = self.consume_ident()?;
         self.expect(Token::Colon)?;
         let type_name = self.consume_ident()?;
-        let mode = if self.check(&Token::In) { self.advance(); "in".to_string() }
-            else if self.check(&Token::Out) { self.advance(); "out".to_string() }
-            else { "in".to_string() };
+        let mode = if self.check(&Token::In) {
+            self.advance();
+            "in".to_string()
+        } else if self.check(&Token::Out) {
+            self.advance();
+            "out".to_string()
+        } else {
+            "in".to_string()
+        };
         self.expect(Token::SemiColon)?;
-        Ok(VhdlDeclItem::FileDecl(VhdlFileDecl { name, type_name, mode }))
+        Ok(VhdlDeclItem::FileDecl(VhdlFileDecl {
+            name,
+            type_name,
+            mode,
+        }))
     }
 
     fn parse_statement(&mut self) -> Result<Option<VhdlStmt>, ParseError> {
@@ -949,7 +1076,11 @@ impl Parser {
         } else if let Some(tok) = self.peek() {
             if let Token::Ident(_) = &tok.token {
                 // Could be label or assignment
-                if self.peek_n(1).map(|t| matches!(t.token, Token::Colon)).unwrap_or(false) {
+                if self
+                    .peek_n(1)
+                    .map(|t| matches!(t.token, Token::Colon))
+                    .unwrap_or(false)
+                {
                     // Label followed by statement
                     Ok(Some(self.parse_labeled_stmt()?))
                 } else {
@@ -1008,14 +1139,23 @@ impl Parser {
         }
         let full_name = comp_parts.join(" ");
         // Extract just the entity name (last identifier)
-        let component_name = comp_parts.last()
-            .map(|s| s.trim_start_matches("Ident(\"").trim_end_matches("\")").to_string())
+        let component_name = comp_parts
+            .last()
+            .map(|s| {
+                s.trim_start_matches("Ident(\"")
+                    .trim_end_matches("\")")
+                    .to_string()
+            })
             .unwrap_or(full_name);
 
         // Optional architecture specification
-        let _architecture = if self.check(&Token::Ident("architecture".to_string())) || self.check(&Token::Ident("arch".to_string())) {
+        let _architecture = if self.check(&Token::Ident("architecture".to_string()))
+            || self.check(&Token::Ident("arch".to_string()))
+        {
             self.advance();
-            if self.check_ident() { self.consume_ident()?; }
+            if self.check_ident() {
+                self.consume_ident()?;
+            }
             true
         } else {
             false
@@ -1032,7 +1172,9 @@ impl Parser {
                 self.expect(Token::Arrow)?;
                 let value = self.parse_literal_or_ident()?;
                 generic_map.push((name, value));
-                if self.check(&Token::Comma) { self.advance(); }
+                if self.check(&Token::Comma) {
+                    self.advance();
+                }
             }
             self.expect(Token::RParen)?;
         }
@@ -1048,7 +1190,9 @@ impl Parser {
                 self.expect(Token::Arrow)?;
                 let value = self.parse_literal_or_ident()?;
                 port_map.push((name, value));
-                if self.check(&Token::Comma) { self.advance(); }
+                if self.check(&Token::Comma) {
+                    self.advance();
+                }
             }
             self.expect(Token::RParen)?;
         }
@@ -1068,7 +1212,10 @@ impl Parser {
         self.parse_process_stmt_with_label(None)
     }
 
-    fn parse_process_stmt_with_label(&mut self, label: Option<String>) -> Result<VhdlStmt, ParseError> {
+    fn parse_process_stmt_with_label(
+        &mut self,
+        label: Option<String>,
+    ) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::Process)?;
 
@@ -1080,7 +1227,9 @@ impl Parser {
             } else {
                 while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
                     sensitivity.push(self.consume_ident()?);
-                    if self.check(&Token::Comma) { self.advance(); }
+                    if self.check(&Token::Comma) {
+                        self.advance();
+                    }
                 }
             }
             self.expect(Token::RParen)?;
@@ -1114,18 +1263,31 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Process) { self.advance(); }
-        if label.is_some() { self.consume_ident()?; }
+        if self.check(&Token::Process) {
+            self.advance();
+        }
+        if label.is_some() {
+            self.consume_ident()?;
+        }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Process { label, sensitivity, declarative_items, stmts, line })
+        Ok(VhdlStmt::Process {
+            label,
+            sensitivity,
+            declarative_items,
+            stmts,
+            line,
+        })
     }
 
     fn parse_block_stmt(&mut self) -> Result<VhdlStmt, ParseError> {
         self.parse_block_stmt_with_label(None)
     }
 
-    fn parse_block_stmt_with_label(&mut self, label: Option<String>) -> Result<VhdlStmt, ParseError> {
+    fn parse_block_stmt_with_label(
+        &mut self,
+        label: Option<String>,
+    ) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::Block)?;
 
@@ -1150,28 +1312,48 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Block) { self.advance(); }
+        if self.check(&Token::Block) {
+            self.advance();
+        }
         let label_str = label.unwrap_or_default();
-        if !label_str.is_empty() { self.consume_ident()?; }
+        if !label_str.is_empty() {
+            self.consume_ident()?;
+        }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Block { label: label_str, stmts, line })
+        Ok(VhdlStmt::Block {
+            label: label_str,
+            stmts,
+            line,
+        })
     }
 
     fn parse_generate_stmt(&mut self) -> Result<VhdlStmt, ParseError> {
         self.parse_generate_stmt_with_label(None)
     }
 
-    fn parse_generate_stmt_with_label(&mut self, label: Option<String>) -> Result<VhdlStmt, ParseError> {
+    fn parse_generate_stmt_with_label(
+        &mut self,
+        label: Option<String>,
+    ) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
-        if label.is_none() && self.peek_n(1).map(|t| matches!(t.token, Token::Colon)).unwrap_or(false) {
+        if label.is_none()
+            && self
+                .peek_n(1)
+                .map(|t| matches!(t.token, Token::Colon))
+                .unwrap_or(false)
+        {
             let lbl = self.consume_ident()?;
             self.expect(Token::Colon)?;
             return self.parse_generate_stmt_with_label(Some(lbl));
         }
 
         self.expect(Token::Generate)?;
-        let scheme = if self.check(&Token::For) { "for".to_string() } else { "if".to_string() };
+        let scheme = if self.check(&Token::For) {
+            "for".to_string()
+        } else {
+            "if".to_string()
+        };
 
         if self.check(&Token::For) {
             self.advance(); // for
@@ -1180,7 +1362,7 @@ impl Parser {
             let _range = self.consume_ident()?; // simplified
         } else if self.check(&Token::If) {
             self.advance(); // if
-            // condition
+                            // condition
             let _ = self.consume_ident()?;
         }
 
@@ -1196,11 +1378,20 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Generate) { self.advance(); }
-        if label.is_some() { self.consume_ident()?; }
+        if self.check(&Token::Generate) {
+            self.advance();
+        }
+        if label.is_some() {
+            self.consume_ident()?;
+        }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Generate { label, scheme, stmts, line })
+        Ok(VhdlStmt::Generate {
+            label,
+            scheme,
+            stmts,
+            line,
+        })
     }
 
     fn parse_if_stmt(&mut self) -> Result<VhdlStmt, ParseError> {
@@ -1225,7 +1416,11 @@ impl Parser {
         let mut elsif_branches = Vec::new();
         let mut else_stmts = Vec::new();
 
-        while !self.check(&Token::End) && !self.check(&Token::Elsif) && !self.check(&Token::Else) && !self.check(&Token::Eof) {
+        while !self.check(&Token::End)
+            && !self.check(&Token::Elsif)
+            && !self.check(&Token::Else)
+            && !self.check(&Token::Eof)
+        {
             if let Some(stmt) = self.parse_statement()? {
                 then_stmts.push(stmt);
             } else {
@@ -1238,7 +1433,11 @@ impl Parser {
             let cond = self.consume_ident()?; // simplified
             self.expect(Token::Then)?;
             let mut branch_stmts = Vec::new();
-            while !self.check(&Token::End) && !self.check(&Token::Elsif) && !self.check(&Token::Else) && !self.check(&Token::Eof) {
+            while !self.check(&Token::End)
+                && !self.check(&Token::Elsif)
+                && !self.check(&Token::Else)
+                && !self.check(&Token::Eof)
+            {
                 if let Some(stmt) = self.parse_statement()? {
                     branch_stmts.push(stmt);
                 } else {
@@ -1260,10 +1459,18 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::If) { self.advance(); }
+        if self.check(&Token::If) {
+            self.advance();
+        }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::If { condition, then_stmts, elsif_branches, else_stmts, line })
+        Ok(VhdlStmt::If {
+            condition,
+            then_stmts,
+            elsif_branches,
+            else_stmts,
+            line,
+        })
     }
 
     fn parse_case_stmt(&mut self) -> Result<VhdlStmt, ParseError> {
@@ -1292,13 +1499,18 @@ impl Parser {
                 let mut choices = Vec::new();
                 while !self.check(&Token::Arrow) && !self.check(&Token::Eof) {
                     choices.push(self.parse_case_choice()?);
-                    if self.check(&Token::Comma) { self.advance(); }
+                    if self.check(&Token::Comma) {
+                        self.advance();
+                    }
                 }
                 eprintln!("  case choices: {:?}", choices);
                 self.expect(Token::Arrow)?;
 
                 let mut stmts = Vec::new();
-                while !self.check(&Token::When) && !self.check(&Token::End) && !self.check(&Token::Eof) {
+                while !self.check(&Token::When)
+                    && !self.check(&Token::End)
+                    && !self.check(&Token::Eof)
+                {
                     if let Some(stmt) = self.parse_statement()? {
                         stmts.push(stmt);
                     } else {
@@ -1312,10 +1524,16 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Case) { self.advance(); }
+        if self.check(&Token::Case) {
+            self.advance();
+        }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Case { expression, alternatives, line })
+        Ok(VhdlStmt::Case {
+            expression,
+            alternatives,
+            line,
+        })
     }
 
     fn parse_case_choice(&mut self) -> Result<String, ParseError> {
@@ -1367,7 +1585,10 @@ impl Parser {
         self.parse_loop_stmt_with_label(None)
     }
 
-    fn parse_loop_stmt_with_label(&mut self, label: Option<String>) -> Result<VhdlStmt, ParseError> {
+    fn parse_loop_stmt_with_label(
+        &mut self,
+        label: Option<String>,
+    ) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::Loop)?;
 
@@ -1381,8 +1602,12 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Loop) { self.advance(); }
-        if label.is_some() { self.consume_ident()?; }
+        if self.check(&Token::Loop) {
+            self.advance();
+        }
+        if label.is_some() {
+            self.consume_ident()?;
+        }
         self.expect(Token::SemiColon)?;
 
         Ok(VhdlStmt::Loop { label, stmts, line })
@@ -1390,7 +1615,11 @@ impl Parser {
 
     fn parse_for_loop(&mut self) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
-        let label = if self.peek_n(1).map(|t| matches!(t.token, Token::Colon)).unwrap_or(false) {
+        let label = if self
+            .peek_n(1)
+            .map(|t| matches!(t.token, Token::Colon))
+            .unwrap_or(false)
+        {
             Some(self.consume_ident()?)
         } else {
             None
@@ -1412,11 +1641,21 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Loop) { self.advance(); }
-        if label.is_some() { self.consume_ident()?; }
+        if self.check(&Token::Loop) {
+            self.advance();
+        }
+        if label.is_some() {
+            self.consume_ident()?;
+        }
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::ForLoop { label, parameter, range, stmts, line })
+        Ok(VhdlStmt::ForLoop {
+            label,
+            parameter,
+            range,
+            stmts,
+            line,
+        })
     }
 
     fn parse_wait_or_while(&mut self) -> Result<VhdlStmt, ParseError> {
@@ -1425,17 +1664,31 @@ impl Parser {
         if self.check(&Token::Wait) {
             self.advance(); // wait
             let sensitivity = if self.check(&Token::On) {
-                self.advance(); Some(self.consume_ident()?)
-            } else { None };
+                self.advance();
+                Some(self.consume_ident()?)
+            } else {
+                None
+            };
             let condition = if self.check(&Token::Until) {
-                self.advance(); Some(self.consume_ident()?)
-            } else { None };
+                self.advance();
+                Some(self.consume_ident()?)
+            } else {
+                None
+            };
             let timeout = if self.check(&Token::For) {
-                self.advance(); Some(self.consume_ident()?)
-            } else { None };
+                self.advance();
+                Some(self.consume_ident()?)
+            } else {
+                None
+            };
             self.expect(Token::SemiColon)?;
 
-            Ok(VhdlStmt::Wait { sensitivity, condition, timeout, line })
+            Ok(VhdlStmt::Wait {
+                sensitivity,
+                condition,
+                timeout,
+                line,
+            })
         } else {
             // While loop (not standard VHDL, but handle gracefully)
             self.advance(); // while
@@ -1452,10 +1705,16 @@ impl Parser {
             }
 
             self.expect(Token::End)?;
-            if self.check(&Token::Loop) { self.advance(); }
+            if self.check(&Token::Loop) {
+                self.advance();
+            }
             self.expect(Token::SemiColon)?;
 
-            Ok(VhdlStmt::WhileLoop { condition, stmts, line })
+            Ok(VhdlStmt::WhileLoop {
+                condition,
+                stmts,
+                line,
+            })
         }
     }
 
@@ -1465,15 +1724,24 @@ impl Parser {
 
         let label = if self.check_ident() {
             Some(self.consume_ident()?)
-        } else { None };
+        } else {
+            None
+        };
 
         let condition = if self.check(&Token::When) {
-            self.advance(); Some(self.consume_ident()?)
-        } else { None };
+            self.advance();
+            Some(self.consume_ident()?)
+        } else {
+            None
+        };
 
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Exit { label, condition, line })
+        Ok(VhdlStmt::Exit {
+            label,
+            condition,
+            line,
+        })
     }
 
     fn parse_next_stmt(&mut self) -> Result<VhdlStmt, ParseError> {
@@ -1482,15 +1750,24 @@ impl Parser {
 
         let label = if self.check_ident() {
             Some(self.consume_ident()?)
-        } else { None };
+        } else {
+            None
+        };
 
         let condition = if self.check(&Token::When) {
-            self.advance(); Some(self.consume_ident()?)
-        } else { None };
+            self.advance();
+            Some(self.consume_ident()?)
+        } else {
+            None
+        };
 
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Next { label, condition, line })
+        Ok(VhdlStmt::Next {
+            label,
+            condition,
+            line,
+        })
     }
 
     fn parse_return_stmt(&mut self) -> Result<VhdlStmt, ParseError> {
@@ -1499,7 +1776,9 @@ impl Parser {
 
         let value = if self.check_ident() {
             Some(self.consume_ident()?)
-        } else { None };
+        } else {
+            None
+        };
 
         self.expect(Token::SemiColon)?;
 
@@ -1512,16 +1791,27 @@ impl Parser {
         let condition = self.consume_ident()?; // simplified
 
         let report = if self.check(&Token::Report) {
-            self.advance(); Some(self.consume_ident()?)
-        } else { None };
+            self.advance();
+            Some(self.consume_ident()?)
+        } else {
+            None
+        };
 
         let severity = if self.check(&Token::Severity) {
-            self.advance(); Some(self.consume_ident()?)
-        } else { None };
+            self.advance();
+            Some(self.consume_ident()?)
+        } else {
+            None
+        };
 
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Assert { condition, report, severity, line })
+        Ok(VhdlStmt::Assert {
+            condition,
+            report,
+            severity,
+            line,
+        })
     }
 
     fn parse_report_stmt(&mut self) -> Result<VhdlStmt, ParseError> {
@@ -1530,28 +1820,45 @@ impl Parser {
         let message = self.consume_ident()?; // simplified
 
         let severity = if self.check(&Token::Severity) {
-            self.advance(); Some(self.consume_ident()?)
-        } else { None };
+            self.advance();
+            Some(self.consume_ident()?)
+        } else {
+            None
+        };
 
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlStmt::Report { message, severity, line })
+        Ok(VhdlStmt::Report {
+            message,
+            severity,
+            line,
+        })
     }
 
     fn parse_assignment(&mut self) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         let target = self.consume_ident()?;
 
-        if self.check(&Token::Assign) { // <=
+        if self.check(&Token::Assign) {
+            // <=
             self.advance();
             let value = self.consume_ident()?; // simplified
             self.expect(Token::SemiColon)?;
-            Ok(VhdlStmt::SignalAssign { target, value, line })
-        } else if self.check(&Token::VarAssign) { // :=
+            Ok(VhdlStmt::SignalAssign {
+                target,
+                value,
+                line,
+            })
+        } else if self.check(&Token::VarAssign) {
+            // :=
             self.advance();
             let value = self.consume_ident()?; // simplified
             self.expect(Token::SemiColon)?;
-            Ok(VhdlStmt::VariableAssign { target, value, line })
+            Ok(VhdlStmt::VariableAssign {
+                target,
+                value,
+                line,
+            })
         } else {
             // Component instantiation
             self.expect(Token::Colon)?;
@@ -1569,7 +1876,9 @@ impl Parser {
                     self.expect(Token::Arrow)?;
                     let value = self.consume_ident()?;
                     generic_map.push((name, value));
-                    if self.check(&Token::Comma) { self.advance(); }
+                    if self.check(&Token::Comma) {
+                        self.advance();
+                    }
                 }
                 self.expect(Token::RParen)?;
             }
@@ -1583,7 +1892,9 @@ impl Parser {
                     self.expect(Token::Arrow)?;
                     let value = self.consume_ident()?;
                     port_map.push((name, value));
-                    if self.check(&Token::Comma) { self.advance(); }
+                    if self.check(&Token::Comma) {
+                        self.advance();
+                    }
                 }
                 self.expect(Token::RParen)?;
             }
@@ -1616,7 +1927,9 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::Package) { self.advance(); }
+        if self.check(&Token::Package) {
+            self.advance();
+        }
         // Optional package name after 'end package'
         if self.check_ident() {
             self.consume_ident()?;
@@ -1643,8 +1956,12 @@ impl Parser {
         }
 
         self.expect(Token::End)?;
-        if self.check(&Token::PackageBody) || self.check(&Token::Package) { self.advance(); }
-        if self.check(&Token::Body) { self.advance(); }
+        if self.check(&Token::PackageBody) || self.check(&Token::Package) {
+            self.advance();
+        }
+        if self.check(&Token::Body) {
+            self.advance();
+        }
         self.consume_ident()?; // name
         self.expect(Token::SemiColon)?;
 
@@ -1660,11 +1977,17 @@ impl Parser {
         self.expect(Token::Is)?;
 
         self.expect(Token::End)?;
-        if self.check(&Token::Configuration) { self.advance(); }
+        if self.check(&Token::Configuration) {
+            self.advance();
+        }
         self.consume_ident()?; // name
         self.expect(Token::SemiColon)?;
 
-        Ok(VhdlNode::Configuration { name, entity_name, line })
+        Ok(VhdlNode::Configuration {
+            name,
+            entity_name,
+            line,
+        })
     }
 }
 
@@ -1711,7 +2034,10 @@ mod tests {
         let src = "architecture rtl of test is begin end architecture;";
         let nodes = parse_vhdl(src).unwrap();
         assert_eq!(nodes.len(), 1);
-        if let VhdlNode::Architecture { name, entity_name, .. } = &nodes[0] {
+        if let VhdlNode::Architecture {
+            name, entity_name, ..
+        } = &nodes[0]
+        {
             assert_eq!(name, "rtl");
             assert_eq!(entity_name, "test");
         }
@@ -1721,7 +2047,10 @@ mod tests {
     fn test_parse_signal_decl() {
         let src = "architecture rtl of test is signal a : bit; begin end architecture;";
         let nodes = parse_vhdl(src).unwrap();
-        if let VhdlNode::Architecture { declarative_items, .. } = &nodes[0] {
+        if let VhdlNode::Architecture {
+            declarative_items, ..
+        } = &nodes[0]
+        {
             assert_eq!(declarative_items.len(), 1);
             if let VhdlDeclItem::Signal(sig) = &declarative_items[0] {
                 assert_eq!(sig.name, "a");
@@ -1732,7 +2061,8 @@ mod tests {
 
     #[test]
     fn test_parse_process() {
-        let src = "architecture rtl of test is begin process (clk) begin end process; end architecture;";
+        let src =
+            "architecture rtl of test is begin process (clk) begin end process; end architecture;";
         let nodes = parse_vhdl(src).unwrap();
         if let VhdlNode::Architecture { statements, .. } = &nodes[0] {
             assert_eq!(statements.len(), 1);
@@ -1777,7 +2107,12 @@ mod tests {
         let nodes = parse_vhdl(src).unwrap();
         if let VhdlNode::Architecture { statements, .. } = &nodes[0] {
             assert_eq!(statements.len(), 1);
-            if let VhdlStmt::Instance { label, component_name, .. } = &statements[0] {
+            if let VhdlStmt::Instance {
+                label,
+                component_name,
+                ..
+            } = &statements[0]
+            {
                 assert_eq!(label, "u1");
                 assert_eq!(component_name, "and2");
             }

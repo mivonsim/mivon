@@ -42,54 +42,88 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     let mut items: Vec<ListItem> = Vec::new();
 
     // Ringkasan status.
-    let status_color = if rep.ok { Color::Green } else { Color::LightRed };
-    items.push(ListItem::new(format!(
-        "Sintesis: {}  |  {}\n",
-        if rep.ok { "BERHASIL" } else { "ADA MASALAH" },
-        if rep.ok { "design sintesizable" } else { "periksa laporan SYN di bawah" }
-    ))
-    .style(Style::default().fg(status_color).add_modifier(Modifier::BOLD)));
+    let status_color = if rep.ok {
+        Color::Green
+    } else {
+        Color::LightRed
+    };
+    items.push(
+        ListItem::new(format!(
+            "Sintesis: {}  |  {}\n",
+            if rep.ok { "BERHASIL" } else { "ADA MASALAH" },
+            if rep.ok {
+                "design sintesizable"
+            } else {
+                "periksa laporan SYN di bawah"
+            }
+        ))
+        .style(
+            Style::default()
+                .fg(status_color)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
 
     // SYN check.
-    items.push(ListItem::new("── SYN Check ──").style(
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-    ));
+    items.push(
+        ListItem::new("── SYN Check ──").style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
     for line in rep.syn_check.lines().take(12) {
         items.push(ListItem::new(format!("  {}", line)).style(Style::default().fg(Color::White)));
     }
     items.push(ListItem::new("").style(Style::default()));
 
     // Utilisasi.
-    items.push(ListItem::new("── Utilisasi ──").style(
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-    ));
+    items.push(
+        ListItem::new("── Utilisasi ──").style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
     for line in rep.util.lines().take(12) {
         items.push(ListItem::new(format!("  {}", line)).style(Style::default().fg(Color::White)));
     }
     items.push(ListItem::new("").style(Style::default()));
 
     // FSM.
-    items.push(ListItem::new("── FSM ──").style(
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-    ));
+    items.push(
+        ListItem::new("── FSM ──").style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
     for line in rep.fsm.lines().take(10) {
         items.push(ListItem::new(format!("  {}", line)).style(Style::default().fg(Color::White)));
     }
     items.push(ListItem::new("").style(Style::default()));
 
     // Timing.
-    items.push(ListItem::new("── Static Timing ──").style(
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-    ));
+    items.push(
+        ListItem::new("── Static Timing ──").style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
     for line in rep.timing.lines().take(10) {
         items.push(ListItem::new(format!("  {}", line)).style(Style::default().fg(Color::White)));
     }
     items.push(ListItem::new("").style(Style::default()));
 
     // Area.
-    items.push(ListItem::new("── Area ──").style(
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-    ));
+    items.push(
+        ListItem::new("── Area ──").style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
     for line in rep.area.lines().take(10) {
         items.push(ListItem::new(format!("  {}", line)).style(Style::default().fg(Color::White)));
     }

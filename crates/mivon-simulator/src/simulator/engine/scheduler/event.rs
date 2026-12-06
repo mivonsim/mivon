@@ -1646,7 +1646,10 @@ impl SimulationEngine {
                 signal_groups.entry(sig_id).or_default().push((lvalue, val));
             } else {
                 // Concat or other complex lvalue - process sequentially for safety
-                signal_groups.entry(usize::MAX).or_default().push((lvalue, val));
+                signal_groups
+                    .entry(usize::MAX)
+                    .or_default()
+                    .push((lvalue, val));
             }
         }
 
@@ -1670,7 +1673,8 @@ impl SimulationEngine {
             let parallel_writes: Vec<ParallelWrite> = conflict_free
                 .into_iter()
                 .filter_map(|(lvalue, val)| {
-                    self.signal_id_from_lvalue(&lvalue).map(|id| (id, 0usize, val))
+                    self.signal_id_from_lvalue(&lvalue)
+                        .map(|id| (id, 0usize, val))
                 })
                 .collect();
 

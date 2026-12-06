@@ -309,26 +309,24 @@ impl Ctx {
                 );
                 *err += 1;
             }
-            IrStmt::Repeat { count, .. }
-                if !expr_is_const(count) => {
-                    self.push(
-                        module,
-                        "SYN-8",
-                        SynSeverity::Error,
-                        "repeat dengan count non-konstan tidak bisa di-unroll".into(),
-                    );
-                    *err += 1;
-                }
-            IrStmt::LoopFor { cond, .. }
-                if !expr_is_const(cond) => {
-                    self.push(
-                        module,
-                        "SYN-8",
-                        SynSeverity::Error,
-                        "for dengan kondisi non-konstan tidak bisa di-unroll".into(),
-                    );
-                    *err += 1;
-                }
+            IrStmt::Repeat { count, .. } if !expr_is_const(count) => {
+                self.push(
+                    module,
+                    "SYN-8",
+                    SynSeverity::Error,
+                    "repeat dengan count non-konstan tidak bisa di-unroll".into(),
+                );
+                *err += 1;
+            }
+            IrStmt::LoopFor { cond, .. } if !expr_is_const(cond) => {
+                self.push(
+                    module,
+                    "SYN-8",
+                    SynSeverity::Error,
+                    "for dengan kondisi non-konstan tidak bisa di-unroll".into(),
+                );
+                *err += 1;
+            }
             IrStmt::MethodCallStmt { obj, .. } => {
                 self.check_expr_for_class(obj, module, err, warn);
             }

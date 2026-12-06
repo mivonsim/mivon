@@ -49,7 +49,8 @@ impl AiDebugEngine {
                 ),
                 (
                     DiagCode::UnexpectedToken,
-                    "Periksa token yang tidak terduga —可能 ada karakter yang salah atau hilang".to_string(),
+                    "Periksa token yang tidak terduga —可能 ada karakter yang salah atau hilang"
+                        .to_string(),
                     0.80,
                     false,
                 ),
@@ -75,7 +76,8 @@ impl AiDebugEngine {
                 // Simulation errors
                 (
                     DiagCode::NbaWriteConflict,
-                    "Periksa race condition pada sinyal yang ditulis oleh multiple always block".to_string(),
+                    "Periksa race condition pada sinyal yang ditulis oleh multiple always block"
+                        .to_string(),
                     0.75,
                     false,
                 ),
@@ -94,7 +96,8 @@ impl AiDebugEngine {
                 // Runtime
                 (
                     DiagCode::NotImplemented,
-        "Fitur belum diimplementasikan — periksa dokumentasi atau gunakan alternatif".to_string(),
+                    "Fitur belum diimplementasikan — periksa dokumentasi atau gunakan alternatif"
+                        .to_string(),
                     0.95,
                     false,
                 ),
@@ -104,15 +107,14 @@ impl AiDebugEngine {
 
     /// Cari saran perbaikan untuk kode diagnostik.
     pub fn suggest(&self, code: DiagCode) -> Option<AiFixSuggestion> {
-        self.suggestions
-            .iter()
-            .find(|(c, _, _, _)| *c == code)
-            .map(|(c, suggestion, confidence, auto)| AiFixSuggestion {
+        self.suggestions.iter().find(|(c, _, _, _)| *c == code).map(
+            |(c, suggestion, confidence, auto)| AiFixSuggestion {
                 diag_code: *c,
                 suggestion: suggestion.clone(),
                 confidence: *confidence,
                 auto_applicable: *auto,
-            })
+            },
+        )
     }
 
     /// Cari semua saran dengan confidence di atas threshold.
@@ -167,7 +169,10 @@ mod tests {
         let suggestion = engine.suggest(DiagCode::UnclosedBlock);
         assert!(suggestion.is_some());
         let s = suggestion.unwrap();
-        assert!(s.suggestion.to_lowercase().contains("kurung") || s.suggestion.to_lowercase().contains("block"));
+        assert!(
+            s.suggestion.to_lowercase().contains("kurung")
+                || s.suggestion.to_lowercase().contains("block")
+        );
         assert!(!s.auto_applicable);
     }
 
@@ -177,7 +182,10 @@ mod tests {
         let suggestion = engine.suggest(DiagCode::WidthMismatch);
         assert!(suggestion.is_some());
         let s = suggestion.unwrap();
-        assert!(s.suggestion.to_lowercase().contains("lebar") || s.suggestion.to_lowercase().contains("width"));
+        assert!(
+            s.suggestion.to_lowercase().contains("lebar")
+                || s.suggestion.to_lowercase().contains("width")
+        );
     }
 
     #[test]
@@ -186,7 +194,10 @@ mod tests {
         let suggestion = engine.suggest(DiagCode::NbaWriteConflict);
         assert!(suggestion.is_some());
         let s = suggestion.unwrap();
-        assert!(s.suggestion.to_lowercase().contains("race"), "harus menyebutkan race condition");
+        assert!(
+            s.suggestion.to_lowercase().contains("race"),
+            "harus menyebutkan race condition"
+        );
     }
 
     #[test]
@@ -196,7 +207,8 @@ mod tests {
         assert!(suggestion.is_some());
         let s = suggestion.unwrap();
         assert!(
-            s.suggestion.to_lowercase().contains("x") || s.suggestion.to_lowercase().contains("inisialisasi"),
+            s.suggestion.to_lowercase().contains("x")
+                || s.suggestion.to_lowercase().contains("inisialisasi"),
             "harus menyebutkan X atau inisialisasi"
         );
     }
@@ -206,7 +218,10 @@ mod tests {
         let engine = AiDebugEngine::new();
         // Use a variant that's not in our suggestions list
         let suggestion = engine.suggest(DiagCode::InternalError);
-        assert!(suggestion.is_none(), "kode tidak dikenal harus kembali None");
+        assert!(
+            suggestion.is_none(),
+            "kode tidak dikenal harus kembali None"
+        );
     }
 
     #[test]

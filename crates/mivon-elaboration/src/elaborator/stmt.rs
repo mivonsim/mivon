@@ -2801,12 +2801,12 @@ impl Elaborator {
                 Box::new(self.elaborate_sequence(s, signal_map, signals)?),
                 *n,
             ),
-            Sequence::GotoRepeat(s) => IrSequence::GotoRepeat(
-                Box::new(self.elaborate_sequence(s, signal_map, signals)?),
-            ),
-            Sequence::GotoRepeatPlus(s) => IrSequence::GotoRepeatPlus(
-                Box::new(self.elaborate_sequence(s, signal_map, signals)?),
-            ),
+            Sequence::GotoRepeat(s) => {
+                IrSequence::GotoRepeat(Box::new(self.elaborate_sequence(s, signal_map, signals)?))
+            }
+            Sequence::GotoRepeatPlus(s) => IrSequence::GotoRepeatPlus(Box::new(
+                self.elaborate_sequence(s, signal_map, signals)?,
+            )),
             Sequence::Implication(ante, cons) => IrSequence::Implication(
                 Box::new(self.elaborate_sequence(ante, signal_map, signals)?),
                 Box::new(self.elaborate_sequence(cons, signal_map, signals)?),

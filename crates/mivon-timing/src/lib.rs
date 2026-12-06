@@ -33,9 +33,7 @@ pub const VERSION: &str = "0.1.0";
 mod lib_tests {
     use super::*;
     use mivon_core::intern::Symbol;
-    use mivon_netlist::{
-        CellInstance, CellKind, Netlist, PinConn, Port, PortDir,
-    };
+    use mivon_netlist::{CellInstance, CellKind, Netlist, PinConn, Port, PortDir};
 
     /// Helper: bangun netlist in (port) -> LUT u0 -> mid -> FF u1(D) -> q,
     /// dengan clock clk dan output out = mid (buffer).
@@ -70,10 +68,7 @@ mod lib_tests {
 
         // FF u1: clk->c, mid->d, output q
         let mut ff = CellInstance::new(Symbol::intern("u1"), CellKind::Dff, 1);
-        ff.inputs = vec![
-            PinConn::whole(clk_net, "c"),
-            PinConn::whole(mid_net, "d"),
-        ];
+        ff.inputs = vec![PinConn::whole(clk_net, "c"), PinConn::whole(mid_net, "d")];
         ff.outputs = vec![PinConn::whole(q_net, "q")];
 
         // Buffer buf: mid -> out
@@ -133,10 +128,7 @@ mod lib_tests {
         lut.inputs = vec![PinConn::whole(a, "i0")];
         lut.outputs = vec![PinConn::whole(b, "o")];
         let mut ff = CellInstance::new(Symbol::intern("ff"), CellKind::Dff, 1);
-        ff.inputs = vec![
-            PinConn::whole(clk, "c"),
-            PinConn::whole(b, "d"),
-        ];
+        ff.inputs = vec![PinConn::whole(clk, "c"), PinConn::whole(b, "d")];
         ff.outputs = vec![PinConn::whole(q, "q")];
         nl.add_cell(lut);
         nl.add_cell(ff);

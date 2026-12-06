@@ -10,10 +10,10 @@ use super::super::state::GuiState;
 
 pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Outline").strong().size(12.0));
+        ui.label(egui::Richgpui::StyledText::new("Outline").strong().size(12.0));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .button(egui::RichText::new("✕").size(10.0))
+                .button(egui::Richgpui::StyledText::new("✕").size(10.0))
                 .on_hover_text("Tutup outline")
                 .clicked()
             {
@@ -25,7 +25,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
     let Some(design) = state.design.as_ref() else {
         ui.add_space(8.0);
         ui.label(
-            egui::RichText::new("Compile dulu untuk melihat outline")
+            egui::Richgpui::StyledText::new("Compile dulu untuk melihat outline")
                 .weak()
                 .italics(),
         );
@@ -45,13 +45,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
         .show(ui, |ui| {
             // ── Instances ──
             if !design.top.sub_instances.is_empty() {
-                ui.label(egui::RichText::new("Instances").strong().size(11.0));
+                ui.label(egui::Richgpui::StyledText::new("Instances").strong().size(11.0));
                 for inst in &design.top.sub_instances {
                     let label = format!("{} : {}", inst.instance_name, inst.module_name);
                     if q.is_empty() || label.to_lowercase().contains(&q) {
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("▸").weak().size(10.0));
-                            ui.label(egui::RichText::new(&label).monospace().size(12.0));
+                            ui.label(egui::Richgpui::StyledText::new("▸").weak().size(10.0));
+                            ui.label(egui::Richgpui::StyledText::new(&label).monospace().size(12.0));
                         });
                     }
                 }
@@ -60,21 +60,21 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
 
             // ── Signals ──
             if !design.top.signals.is_empty() {
-                ui.label(egui::RichText::new("Signals").strong().size(11.0));
+                ui.label(egui::Richgpui::StyledText::new("Signals").strong().size(11.0));
             }
             for sig in &design.top.signals {
                 let name = sig.name.to_string();
                 if q.is_empty() || name.to_lowercase().contains(&q) {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("·").weak().size(10.0));
-                        ui.label(egui::RichText::new(&name).monospace().size(12.0));
+                        ui.label(egui::Richgpui::StyledText::new("·").weak().size(10.0));
+                        ui.label(egui::Richgpui::StyledText::new(&name).monospace().size(12.0));
                         ui.label(
-                            egui::RichText::new(format!("[{}]", sig.width))
+                            egui::Richgpui::StyledText::new(format!("[{}]", sig.width))
                                 .weak()
                                 .size(10.0),
                         );
                         ui.label(
-                            egui::RichText::new(format!("{:?}", sig.kind))
+                            egui::Richgpui::StyledText::new(format!("{:?}", sig.kind))
                                 .weak()
                                 .size(10.0),
                         );

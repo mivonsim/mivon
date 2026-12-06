@@ -58,7 +58,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut GuiState) {
                     .map(|c| c.micd.as_ref().map(|m| m.files).unwrap_or(0))
                     .unwrap_or(0),
             };
-            let text = egui::RichText::new(format!("{} ({})", label, count)).size(12.0);
+            let text = egui::Richgpui::StyledText::new(format!("{} ({})", label, count)).size(12.0);
             if ui.selectable_label(state.bottom_tab == tab, text).clicked() {
                 clicked = Some(tab);
             }
@@ -113,7 +113,7 @@ fn problems_tab(ui: &mut egui::Ui, state: &mut GuiState) {
         .chain(state.lsp_diags.iter())
         .collect();
     if all.is_empty() {
-        ui.label(egui::RichText::new("No problems detected").weak().italics());
+        ui.label(egui::Richgpui::StyledText::new("No problems detected").weak().italics());
         return;
     }
     // Aksi dikumpulkan dulu (borrow `state.diagnostics` immutable selesai)
@@ -132,26 +132,26 @@ fn problems_tab(ui: &mut egui::Ui, state: &mut GuiState) {
             _ => ("ℹ", egui::Color32::from_rgb(59, 130, 246)),
         };
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(icon).color(color));
+            ui.label(egui::Richgpui::StyledText::new(icon).color(color));
             // Lokasi — klik → buka file di editor & lompat ke baris.
             let loc = format!("{}:{}", d.file, d.line);
             // on_hover_text dipanggil di Response (bukan builder Link) —
             // API egui 0.35 tidak lagi menyediakannya di builder widget.
             let loc_resp = ui
                 .add(egui::Link::new(
-                    egui::RichText::new(&loc).weak().monospace().size(11.0),
+                    egui::Richgpui::StyledText::new(&loc).weak().monospace().size(11.0),
                 ))
                 .on_hover_text("Buka file & lompat ke baris ini");
             if loc_resp.clicked() {
                 goto = Some((d.file.clone(), d.line));
             }
-            ui.label(egui::RichText::new(&d.message).size(12.0).color(color));
+            ui.label(egui::Richgpui::StyledText::new(&d.message).size(12.0).color(color));
             // Quick Fix — hanya diagnostic yang punya perbaikan otomatis.
             if let Some(fix) = &d.fix {
                 let fix_resp = ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new(format!("💡 {}", fix.action)).size(11.0),
+                            egui::Richgpui::StyledText::new(format!("💡 {}", fix.action)).size(11.0),
                         )
                         .small()
                         .fill(egui::Color32::from_rgb(30, 41, 59)),
@@ -190,18 +190,18 @@ fn open_diag_location(state: &mut GuiState, file: &str, line: usize) {
 
 fn console_tab(ui: &mut egui::Ui, state: &mut GuiState) {
     if state.console.is_empty() {
-        ui.label(egui::RichText::new("Console kosong").weak().italics());
+        ui.label(egui::Richgpui::StyledText::new("Console kosong").weak().italics());
         return;
     }
     for line in &state.console {
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new(&line.time)
+                egui::Richgpui::StyledText::new(&line.time)
                     .weak()
                     .monospace()
                     .size(11.0),
             );
-            ui.label(egui::RichText::new(&line.msg).monospace().size(12.0));
+            ui.label(egui::Richgpui::StyledText::new(&line.msg).monospace().size(12.0));
         });
     }
 }
@@ -209,7 +209,7 @@ fn console_tab(ui: &mut egui::Ui, state: &mut GuiState) {
 fn signals_tab(ui: &mut egui::Ui, state: &mut GuiState) {
     if state.signals.is_empty() {
         ui.label(
-            egui::RichText::new("Jalankan simulasi untuk melihat signal")
+            egui::Richgpui::StyledText::new("Jalankan simulasi untuk melihat signal")
                 .weak()
                 .italics(),
         );
@@ -220,21 +220,21 @@ fn signals_tab(ui: &mut egui::Ui, state: &mut GuiState) {
         .num_columns(4)
         .min_col_width(90.0)
         .show(ui, |ui| {
-            ui.label(egui::RichText::new("Signal").strong().size(11.0));
-            ui.label(egui::RichText::new("Width").strong().size(11.0));
-            ui.label(egui::RichText::new("Value (hex)").strong().size(11.0));
-            ui.label(egui::RichText::new("Kind").strong().size(11.0));
+            ui.label(egui::Richgpui::StyledText::new("Signal").strong().size(11.0));
+            ui.label(egui::Richgpui::StyledText::new("Width").strong().size(11.0));
+            ui.label(egui::Richgpui::StyledText::new("Value (hex)").strong().size(11.0));
+            ui.label(egui::Richgpui::StyledText::new("Kind").strong().size(11.0));
             ui.end_row();
 
             for s in &state.signals {
-                ui.label(egui::RichText::new(&s.name).monospace().size(12.0));
+                ui.label(egui::Richgpui::StyledText::new(&s.name).monospace().size(12.0));
                 ui.label(s.width.to_string());
                 ui.label(
-                    egui::RichText::new(&s.value)
+                    egui::Richgpui::StyledText::new(&s.value)
                         .monospace()
                         .color(egui::Color32::from_rgb(79, 193, 255)),
                 );
-                ui.label(egui::RichText::new(&s.kind).weak().size(11.0));
+                ui.label(egui::Richgpui::StyledText::new(&s.kind).weak().size(11.0));
                 ui.end_row();
             }
         });

@@ -431,6 +431,16 @@ pub(crate) fn pad_type(t: String) -> String {
     }
 }
 
+/// Sanitasi identifier untuk output SV: ganti karakter non-ASCII dengan `_`.
+/// MV lexer terima Unicode (`is_alphanumeric`), tapi SV lexer EDA (iverilog/
+/// verilator) hanya ASCII → non-ASCII di nama module/signal/port/syscall
+/// menghasilkan SV tak parseable (fuzz bug roundtrip_mismatch x3).
+pub(crate) fn sanitize_ident(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_ascii() { c } else { '_' })
+        .collect()
+}
+
 /// Suffix inisialisasi deklarasi: `= expr` bila ada, kosong bila tidak.
 pub(crate) fn emit_init(init: &Option<Expr>) -> String {
     init.as_ref()
@@ -468,7 +478,7 @@ pub(crate) fn emit_signal_decl_multi(ty: &MvType, names: &[String]) -> String {
     let name_parts: Vec<String> = names
         .iter()
         .map(|n| {
-            let mut s = n.clone();
+            let mut s = sanitize_ident(n);
             for d in &dims {
                 let nn = match d {
                     Expr::Int(v) => format!("{}", v.saturating_sub(1)),
@@ -518,7 +528,7 @@ pub(crate) fn emit_wire_decl_multi(net: &str, ty: &MvType, names: &[String]) -> 
     let name_parts: Vec<String> = names
         .iter()
         .map(|n| {
-            let mut s = n.clone();
+            let mut s = sanitize_ident(n);
             for d in &dims {
                 let nn = match d {
                     Expr::Int(v) => format!("{}", v.saturating_sub(1)),
@@ -546,7 +556,7 @@ pub(crate) fn emit_signal_decl(ty: &MvType, name: &str) -> String {
         dims.extend(ds.iter());
         elem = inner;
     }
-    let mut s = format!("{} {name}", expr::emit_type(elem));
+    let mut s = format!("{} {}", expr::emit_type(elem), sanitize_ident(name));
     for d in dims {
         let n = match d {
             Expr::Int(v) => format!("{}", v.saturating_sub(1)),

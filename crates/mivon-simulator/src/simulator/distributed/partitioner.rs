@@ -652,12 +652,17 @@ mod tests {
         // So partition 0 should have signals mapped to new IDs
 
         let sub_top = &sub_design.top;
-        assert!(!sub_top.processes.is_empty(), "partition should have processes");
+        assert!(
+            !sub_top.processes.is_empty(),
+            "partition should have processes"
+        );
 
         // Check that process body references valid signal IDs (0..num_signals-1)
         for process in &sub_top.processes {
             match process {
-                Process::Combinational { body, sensitivity, .. } => {
+                Process::Combinational {
+                    body, sensitivity, ..
+                } => {
                     // Check sensitivity references valid signal ID
                     for sens in sensitivity {
                         assert!(
@@ -678,10 +683,18 @@ mod tests {
 
         // Verify inputs/outputs reference valid signal IDs
         for &sig_id in &sub_top.inputs {
-            assert!(sig_id < sub_top.signals.len(), "input signal ID {} out of bounds", sig_id);
+            assert!(
+                sig_id < sub_top.signals.len(),
+                "input signal ID {} out of bounds",
+                sig_id
+            );
         }
         for &sig_id in &sub_top.outputs {
-            assert!(sig_id < sub_top.signals.len(), "output signal ID {} out of bounds", sig_id);
+            assert!(
+                sig_id < sub_top.signals.len(),
+                "output signal ID {} out of bounds",
+                sig_id
+            );
         }
     }
 }
@@ -698,7 +711,12 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
             verify_lvalue_signal_ids(lhs, max_sig_id);
             verify_expr_signal_ids(rhs, max_sig_id);
         }
-        IrStmt::If { cond, true_branch, false_branch, .. } => {
+        IrStmt::If {
+            cond,
+            true_branch,
+            false_branch,
+            ..
+        } => {
             verify_expr_signal_ids(cond, max_sig_id);
             for s in true_branch {
                 collect_and_verify_signal_ids(s, max_sig_id);
@@ -707,7 +725,12 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
                 collect_and_verify_signal_ids(s, max_sig_id);
             }
         }
-        IrStmt::Case { expr, items, default, .. } => {
+        IrStmt::Case {
+            expr,
+            items,
+            default,
+            ..
+        } => {
             verify_expr_signal_ids(expr, max_sig_id);
             for item in items {
                 for label_expr in &item.labels {
@@ -721,7 +744,13 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
                 collect_and_verify_signal_ids(s, max_sig_id);
             }
         }
-        IrStmt::LoopFor { cond, init, step, body, .. } => {
+        IrStmt::LoopFor {
+            cond,
+            init,
+            step,
+            body,
+            ..
+        } => {
             verify_expr_signal_ids(cond, max_sig_id);
             if let Some(init) = init {
                 collect_and_verify_signal_ids(init, max_sig_id);
@@ -751,7 +780,9 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
                 collect_and_verify_signal_ids(s, max_sig_id);
             }
         }
-        IrStmt::Foreach { array_var, body, .. } => {
+        IrStmt::Foreach {
+            array_var, body, ..
+        } => {
             verify_expr_signal_ids(array_var, max_sig_id);
             for s in body {
                 collect_and_verify_signal_ids(s, max_sig_id);
@@ -777,9 +808,15 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
                 verify_expr_signal_ids(arg, max_sig_id);
             }
         }
-        IrStmt::EventControl { sigs, body, iff, .. } => {
+        IrStmt::EventControl {
+            sigs, body, iff, ..
+        } => {
             for (sig_id, _) in sigs {
-                assert!(*sig_id < max_sig_id, "EventControl signal ID {} out of bounds", sig_id);
+                assert!(
+                    *sig_id < max_sig_id,
+                    "EventControl signal ID {} out of bounds",
+                    sig_id
+                );
             }
             for s in body {
                 collect_and_verify_signal_ids(s, max_sig_id);
@@ -789,7 +826,11 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
             }
         }
         IrStmt::EventTrigger { sig_id, .. } => {
-            assert!(*sig_id < max_sig_id, "EventTrigger signal ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "EventTrigger signal ID {} out of bounds",
+                sig_id
+            );
         }
         IrStmt::MethodCallStmt { obj, args, .. } => {
             verify_expr_signal_ids(obj, max_sig_id);
@@ -804,7 +845,12 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
                 }
             }
         }
-        IrStmt::Assert { cond, pass_stmt, fail_stmt, .. } => {
+        IrStmt::Assert {
+            cond,
+            pass_stmt,
+            fail_stmt,
+            ..
+        } => {
             verify_expr_signal_ids(cond, max_sig_id);
             for s in pass_stmt {
                 collect_and_verify_signal_ids(s, max_sig_id);
@@ -813,7 +859,12 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
                 collect_and_verify_signal_ids(s, max_sig_id);
             }
         }
-        IrStmt::Assume { cond, pass_stmt, fail_stmt, .. } => {
+        IrStmt::Assume {
+            cond,
+            pass_stmt,
+            fail_stmt,
+            ..
+        } => {
             verify_expr_signal_ids(cond, max_sig_id);
             for s in pass_stmt {
                 collect_and_verify_signal_ids(s, max_sig_id);
@@ -822,9 +873,16 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
                 collect_and_verify_signal_ids(s, max_sig_id);
             }
         }
-        IrStmt::WaitOrder { events, failure_stmts } => {
+        IrStmt::WaitOrder {
+            events,
+            failure_stmts,
+        } => {
             for ev in events {
-                assert!(*ev < max_sig_id, "WaitOrder event signal ID {} out of bounds", ev);
+                assert!(
+                    *ev < max_sig_id,
+                    "WaitOrder event signal ID {} out of bounds",
+                    ev
+                );
             }
             for s in failure_stmts {
                 collect_and_verify_signal_ids(s, max_sig_id);
@@ -856,8 +914,13 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
         IrStmt::Release { lvalue, .. } | IrStmt::Deassign { lvalue, .. } => {
             verify_lvalue_signal_ids(lvalue, max_sig_id);
         }
-        IrStmt::SysFinish | IrStmt::Null | IrStmt::Break | IrStmt::Continue
-        | IrStmt::Disable { .. } | IrStmt::WaitFork | IrStmt::Cover { .. }
+        IrStmt::SysFinish
+        | IrStmt::Null
+        | IrStmt::Break
+        | IrStmt::Continue
+        | IrStmt::Disable { .. }
+        | IrStmt::WaitFork
+        | IrStmt::Cover { .. }
         | IrStmt::Expect { .. } => {}
     }
 }
@@ -866,29 +929,61 @@ fn collect_and_verify_signal_ids(stmt: &IrStmt, max_sig_id: usize) {
 fn verify_lvalue_signal_ids(lvalue: &IrLValue, max_sig_id: usize) {
     match lvalue {
         IrLValue::Signal(sig_id, ..) => {
-            assert!(*sig_id < max_sig_id, "LValue::Signal ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::Signal ID {} out of bounds",
+                sig_id
+            );
         }
         IrLValue::RangeSelect(sig_id, ..) => {
-            assert!(*sig_id < max_sig_id, "LValue::RangeSelect ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::RangeSelect ID {} out of bounds",
+                sig_id
+            );
         }
         IrLValue::BitSelect(sig_id, ..) => {
-            assert!(*sig_id < max_sig_id, "LValue::BitSelect ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::BitSelect ID {} out of bounds",
+                sig_id
+            );
         }
         IrLValue::ArrayIndex { sig_id, index, .. } => {
-            assert!(*sig_id < max_sig_id, "LValue::ArrayIndex ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::ArrayIndex ID {} out of bounds",
+                sig_id
+            );
             verify_expr_signal_ids(index, max_sig_id);
         }
         IrLValue::ArrayRangeSelect { sig_id, .. } => {
-            assert!(*sig_id < max_sig_id, "LValue::ArrayRangeSelect ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::ArrayRangeSelect ID {} out of bounds",
+                sig_id
+            );
         }
         IrLValue::ArrayBitSelect { sig_id, .. } => {
-            assert!(*sig_id < max_sig_id, "LValue::ArrayBitSelect ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::ArrayBitSelect ID {} out of bounds",
+                sig_id
+            );
         }
         IrLValue::ExprPartSelect { sig_id, .. } => {
-            assert!(*sig_id < max_sig_id, "LValue::ExprPartSelect ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::ExprPartSelect ID {} out of bounds",
+                sig_id
+            );
         }
         IrLValue::ObjectField { sig_id, .. } => {
-            assert!(*sig_id < max_sig_id, "LValue::ObjectField ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "LValue::ObjectField ID {} out of bounds",
+                sig_id
+            );
         }
         IrLValue::Concat(lvalues) => {
             for lv in lvalues {
@@ -903,13 +998,25 @@ fn verify_lvalue_signal_ids(lvalue: &IrLValue, max_sig_id: usize) {
 fn verify_expr_signal_ids(expr: &IrExpr, max_sig_id: usize) {
     match expr {
         IrExpr::Signal(sig_id, ..) => {
-            assert!(*sig_id < max_sig_id, "Expr::Signal ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "Expr::Signal ID {} out of bounds",
+                sig_id
+            );
         }
         IrExpr::RangeSelect(sig_id, ..) => {
-            assert!(*sig_id < max_sig_id, "Expr::RangeSelect ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "Expr::RangeSelect ID {} out of bounds",
+                sig_id
+            );
         }
         IrExpr::BitSelect(sig_id, ..) => {
-            assert!(*sig_id < max_sig_id, "Expr::BitSelect ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "Expr::BitSelect ID {} out of bounds",
+                sig_id
+            );
         }
         IrExpr::ExprRangeSelect(inner, ..)
         | IrExpr::ExprBitSelect(inner, ..)
@@ -917,7 +1024,11 @@ fn verify_expr_signal_ids(expr: &IrExpr, max_sig_id: usize) {
             verify_expr_signal_ids(inner, max_sig_id);
         }
         IrExpr::ArrayIndex { sig_id, index, .. } => {
-            assert!(*sig_id < max_sig_id, "Expr::ArrayIndex ID {} out of bounds", sig_id);
+            assert!(
+                *sig_id < max_sig_id,
+                "Expr::ArrayIndex ID {} out of bounds",
+                sig_id
+            );
             verify_expr_signal_ids(index, max_sig_id);
         }
         IrExpr::Concat(slices) => {

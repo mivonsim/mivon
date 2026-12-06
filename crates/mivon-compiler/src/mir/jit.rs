@@ -909,7 +909,8 @@ mod tests {
 
     #[test]
     fn test_mir_jit_cache_save_load_roundtrip() {
-        let tmp = std::env::temp_dir().join(format!("mir_jit_cache_test_{}.bin", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("mir_jit_cache_test_{}.bin", std::process::id()));
         let _ = std::fs::remove_file(&tmp);
 
         // Compiler A: compile a process, then save cache to disk.
@@ -950,7 +951,10 @@ mod tests {
 
     #[test]
     fn test_mir_jit_set_cache_path_no_file_yet() {
-        let tmp = std::env::temp_dir().join(format!("mir_jit_cache_path_test_{}.bin", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!(
+            "mir_jit_cache_path_test_{}.bin",
+            std::process::id()
+        ));
         let _ = std::fs::remove_file(&tmp);
 
         let mut compiler = MirJitCompiler::new().unwrap();
@@ -968,7 +972,8 @@ mod tests {
         // Reproduces the HIGH finding: load_cache inserts placeholders with
         // null code_ptr. Recompiling the same process must not hand back a
         // null pointer to callers.
-        let tmp = std::env::temp_dir().join(format!("mir_jit_null_test_{}.bin", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("mir_jit_null_test_{}.bin", std::process::id()));
         let _ = std::fs::remove_file(&tmp);
 
         // Compiler A: compile + save.
@@ -1006,10 +1011,7 @@ mod tests {
             }],
         };
         let compiled = compiler_b.compile_process(&process, 2);
-        assert!(
-            compiled.is_some(),
-            "recompile after load must return Some"
-        );
+        assert!(compiled.is_some(), "recompile after load must return Some");
         let compiled = compiled.unwrap();
         assert!(
             !compiled.code_ptr.is_null(),

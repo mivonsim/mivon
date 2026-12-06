@@ -60,10 +60,7 @@ impl IncrementalCache {
     /// Cek banyak file sekaligus, mengembalikan vektor boolean (true =
     /// perlu reparse) dalam urutan input yang sama. Memperbarui state cache
     /// untuk setiap file.
-    pub fn batch_needs_reparse(
-        &mut self,
-        items: &[(PathBuf, String)],
-    ) -> Vec<bool> {
+    pub fn batch_needs_reparse(&mut self, items: &[(PathBuf, String)]) -> Vec<bool> {
         items
             .iter()
             .map(|(path, content)| self.needs_reparse(path, content))
@@ -145,16 +142,10 @@ mod tests {
         let mut cache = IncrementalCache::new();
         let a = PathBuf::from("a.sv");
         let b = PathBuf::from("b.sv");
-        let res = cache.batch_needs_reparse(&[
-            (a.clone(), "A".into()),
-            (b.clone(), "B".into()),
-        ]);
+        let res = cache.batch_needs_reparse(&[(a.clone(), "A".into()), (b.clone(), "B".into())]);
         assert_eq!(res, vec![true, true]);
         // Kedua kali: sama → tidak perlu reparse.
-        let res2 = cache.batch_needs_reparse(&[
-            (a.clone(), "A".into()),
-            (b.clone(), "B".into()),
-        ]);
+        let res2 = cache.batch_needs_reparse(&[(a.clone(), "A".into()), (b.clone(), "B".into())]);
         assert_eq!(res2, vec![false, false]);
     }
 

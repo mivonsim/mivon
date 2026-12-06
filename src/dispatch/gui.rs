@@ -7,7 +7,7 @@ use crate::cli::GuiArgs;
 
 pub(crate) fn dispatch_gui(a: &GuiArgs) -> ! {
     let targets: Vec<std::path::PathBuf> = a.targets.iter().map(std::path::PathBuf::from).collect();
-    match mivon_gui::run_with_args(targets, a.max_time, a.top.as_deref()) {
+    match mivon_gui::run_with_args(targets, a.max_time, a.top.clone()) {
         Ok(()) => std::process::exit(0),
         Err(e) => {
             eprintln!("GUI error: {}", e);

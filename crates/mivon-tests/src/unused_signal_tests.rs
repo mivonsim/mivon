@@ -2,12 +2,12 @@
 //! dibaca/ditulis statement manapun dan bukan input/output/inout, lalu
 //! remap SignalId agar indeks tetap konsisten.
 use mivon_api::compile_str;
-use mivon_ir::{
-    eliminate_unused_signals_ir, IrDesign, IrInstance, IrLValue, IrModule, IrStmt, IrExpr,
-    NetType, Process, SignalInfo, SignalKind, SignalSensitivity,
-};
 use mivon_core::intern::Symbol;
 use mivon_core::LogicVec;
+use mivon_ir::{
+    eliminate_unused_signals_ir, IrDesign, IrExpr, IrInstance, IrLValue, IrModule, IrStmt, NetType,
+    Process, SignalInfo, SignalKind, SignalSensitivity,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -41,11 +41,20 @@ fn test_eliminate_unused_signals_removes_unused_signal() {
     let mut design = compile_str(UNUSED_SRC).expect("compile harus sukses");
     let before = design.top.signals.len();
     let removed = eliminate_unused_signals_ir(&mut design);
-    assert!(removed, "harusnya menghapus setidaknya satu sinyal yang tidak terpakai");
-    assert!(design.top.signals.len() < before, "jumlah sinyal harus berkurang");
+    assert!(
+        removed,
+        "harusnya menghapus setidaknya satu sinyal yang tidak terpakai"
+    );
+    assert!(
+        design.top.signals.len() < before,
+        "jumlah sinyal harus berkurang"
+    );
 
     // Top module tetap konsisten (tidak panic saat remap SignalId).
-    assert!(design.top.signals.len() > 0, "top module masih harus punya sinyal");
+    assert!(
+        design.top.signals.len() > 0,
+        "top module masih harus punya sinyal"
+    );
 }
 
 /// Semua sinyal terpakai → tidak ada yang dihapus, count sama.
@@ -54,8 +63,15 @@ fn test_eliminate_unused_signals_all_used_no_change() {
     let mut design = compile_str(ALL_USED_SRC).expect("compile harus sukses");
     let before = design.top.signals.len();
     let removed = eliminate_unused_signals_ir(&mut design);
-    assert!(!removed, "tidak ada sinyal yang tidak terpakai, jadi tidak ada yang dihapus");
-    assert_eq!(design.top.signals.len(), before, "jumlah sinyal tidak boleh berubah");
+    assert!(
+        !removed,
+        "tidak ada sinyal yang tidak terpakai, jadi tidak ada yang dihapus"
+    );
+    assert_eq!(
+        design.top.signals.len(),
+        before,
+        "jumlah sinyal tidak boleh berubah"
+    );
 }
 
 /// Modul non-top di `design.modules` juga diproses.
@@ -64,7 +80,10 @@ fn test_eliminate_unused_signals_processes_submodules() {
     let mut design = compile_str(UNUSED_SRC).expect("compile harus sukses");
     let _removed = eliminate_unused_signals_ir(&mut design);
     // Tidak boleh panic; top module (minimal) telah ditangani.
-    assert!(design.top.signals.len() > 0, "top module masih harus punya setidaknya satu sinyal");
+    assert!(
+        design.top.signals.len() > 0,
+        "top module masih harus punya setidaknya satu sinyal"
+    );
 }
 
 /// Sinyal yang hanya digunakan di port_map sub-instance (koneksi ke child
@@ -142,12 +161,29 @@ fn test_eliminate_keeps_port_map_signal_and_remaps() {
     assert_eq!(design.top.signals.len(), 3, "a, b, x tinggal; y dihapus");
 
     // x (id lama 2) tetap di id baru 2 karena kept order a(0), b(1), x(2).
-    let port_x = design.top.sub_instances[0].port_map.get(&Symbol::intern("x")).cloned();
-    let port_clk = design.top.sub_instances[0].port_map.get(&Symbol::intern("clk")).cloned();
-    assert_eq!(port_x, Some(2), "port_map x harus menunjuk ke sinyal x setelah remap");
-    assert_eq!(port_clk, Some(2), "port_map clk juga menunjuk ke x (alias port)");
+    let port_x = design.top.sub_instances[0]
+        .port_map
+        .get(&Symbol::intern("x"))
+        .cloned();
+    let port_clk = design.top.sub_instances[0]
+        .port_map
+        .get(&Symbol::intern("clk"))
+        .cloned();
+    assert_eq!(
+        port_x,
+        Some(2),
+        "port_map x harus menunjuk ke sinyal x setelah remap"
+    );
+    assert_eq!(
+        port_clk,
+        Some(2),
+        "port_map clk juga menunjuk ke x (alias port)"
+    );
     // Tidak ada id yang melebihi signals.len() (tidak ada dangling/stale id).
     for (_name, sid) in design.top.sub_instances[0].port_map.iter() {
-        assert!(*sid < design.top.signals.len(), "port_map id tidak boleh out-of-bounds");
+        assert!(
+            *sid < design.top.signals.len(),
+            "port_map id tidak boleh out-of-bounds"
+        );
     }
 }

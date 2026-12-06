@@ -768,12 +768,13 @@ fn token_text(tok: &Token) -> String {
         Token::Percent => "%".into(),
         Token::Eq => "==".into(),
         Token::Neq => "!=".into(),
+        Token::NotEquiv => "!==".into(),
         // Lexer memetakan `===` literal ke Token::Equiv (BUKAN CaseEq yang
         // untuk `==?`) — tanpa arm ini mfmt render `Equiv` (Debug) merusak
         // `count === count` → `countEquivcount` (ditemukan fuzzer, golden).
         Token::Equiv => "===".into(),
-        Token::CaseEq => "===".into(),
-        Token::CaseNeq => "!==".into(),
+        Token::CaseEq => "==?".into(),
+        Token::CaseNeq => "!=?".into(),
         Token::WildcardEq => "==*".into(),
         Token::WildcardNeq => "!=*".into(),
         Token::Lt => "<".into(),
@@ -816,6 +817,10 @@ fn token_text(tok: &Token) -> String {
         Token::Arrow => "->".into(),
         Token::BiDirArrow => "<->".into(),
         Token::StarArrow => "*>".into(),
+        Token::PipeArrow => "|->".into(),
+        Token::PipeFatArrow => "|=>".into(),
+        Token::FatArrow => "=>".into(),
+        Token::HashHash => "##".into(),
         _ => format!("{}", tok),
     }
 }

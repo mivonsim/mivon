@@ -93,7 +93,10 @@ mod tests {
     #[test]
     fn test_level_display_matches_as_str() {
         assert_eq!(format!("{}", DiagLevel::Fatal), DiagLevel::Fatal.as_str());
-        assert_eq!(format!("{}", DiagLevel::Warning), DiagLevel::Warning.as_str());
+        assert_eq!(
+            format!("{}", DiagLevel::Warning),
+            DiagLevel::Warning.as_str()
+        );
         assert_eq!(format!("{}", DiagLevel::Info), DiagLevel::Info.as_str());
         assert_eq!(format!("{}", DiagLevel::Debug), DiagLevel::Debug.as_str());
     }

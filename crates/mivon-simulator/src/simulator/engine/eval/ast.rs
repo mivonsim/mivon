@@ -328,11 +328,10 @@ impl SimulationEngine {
                 } else {
                     String::new()
                 };
-                self.uvm_config_db_data.insert((
-                    inst_name.clone(),
-                    field_name.clone(),
-                    type_param.clone(),
-                ), value);
+                self.uvm_config_db_data.insert(
+                    (inst_name.clone(), field_name.clone(), type_param.clone()),
+                    value,
+                );
                 // VERIF-06: wait_modified ter-blokir menunggu key ini → bangun.
                 self.config_db_release_waiters(&inst_name, &field_name)?;
                 Ok(LogicVec::from_u64(1, 1))

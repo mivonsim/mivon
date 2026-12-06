@@ -1351,7 +1351,7 @@ tidak mengubah state CPU.
 
 Verifikasi tahap ini: `cargo test -p mivon-emu` **160 pass**
 (+12 test PIC, +8 test PIT, +8 test IDT/IRQ x86). Suite penuh saat ini:
-**184 pass** (lihat §20.10). Smoke test boot ISO Ubuntu server 20M & 26M
+**197 pass** (lihat §20.11). Smoke test boot ISO Ubuntu server 20M & 26M
 langkah menghasilkan `pc` dan console **identik** dengan baseline commit
 sebelumnya (tidak ada regresi jalur boot GRUB).
 
@@ -1424,10 +1424,41 @@ PAE 2 MB page, PAE not-present → #PF, PAE WP 4 KB, PDPTE.PS reserved,
 PAE tanpa PG = identity, snapshot MSR). Smoke test boot ISO Ubuntu 5M/20M
 tetap identik (`pc=0x8b76` / `0x911c`).
 
-Batasan: **long mode belum aktif** — EFER.LME/LMA hanya disimpan, belum
-mengubah decoding 64-bit; instruksi 64-bit (REX, RIP-relative, GPR 64-bit)
-dan 4-level paging (PML4) menyusul. PAE tanpa long mode hanya untuk kernel
-32-bit PAE.
+Batasan: **decoding instruksi 64-bit belum ada** — paging 4-level sudah
+tersedia (§20.11), tetapi REX/operand 64-bit/RIP-relative/GPR r8–r15/GDT
+64-bit belum, sehingga long mode belum bisa menjalankan kernel amd64.
+PAE tanpa long mode hanya untuk kernel 32-bit PAE.
+
+---
+
+## 20.11 Long mode paging 4-level (2026-12-05)
+
+Fondasi translasi alamat 64-bit; decoding instruksi 64-bit menyusul.
+
+- **Aktivasi**: `CR0.PG=1` + `CR4.PAE=1` + `EFER.LME=1` (MSR `0xC0000080`)
+  → `long_mode_active()`. `rdmsr` EFER melaporkan **LMA (bit10)** saat aktif;
+  LMA **read-only** — `wrmsr` membuang bit 10 agar software tidak bisa
+  memalsukannya.
+- **Register kontrol 64-bit**: `CR0..CR7` disimpan sebagai `u64`, jadi `CR3`
+  dan `CR2` long mode tidak terpotong di batas 4 GB (snapshot versi 5).
+- **Walk 4 level**: `CR3` → PML4 (512 × 8 B) → PDPT → PD → PT; mendukung
+  **4 KB**, **2 MB** (`PDE.PS`), **1 GB** (`PDPTE.PS`) page, `CR0.WP`.
+  `PS` di PML4 adalah reserved → `#PF`.
+- **Canonical 48-bit**: bit 63:48 harus sama dengan bit 47; non-canonical
+  menghasilkan fault eksplisit (CR2 tidak diisi).
+- Jalur non-PAE dan PAE 32-bit tetap dipakai saat long mode tidak aktif.
+
+Verifikasi: `cargo test -p mivon-emu` **197 pass, 0 fail, 4 ignored**
+(+13 test: 4 KB, 2 MB + offset, 1 GB + offset, non-canonical + high-half,
+not-present PD/PML4/PDPT, `PML4.PS`, `CR0.WP`, LME tanpa PG, `rdmsr` LMA
+sungguhan, `wrmsr` LMA read-only, CR3 di atas 4 GB). Test memanggil
+`translate()` langsung dan menjalankan `rdmsr`/`wrmsr`; belum ada eksekusi
+instruksi 64-bit.
+
+Batasan: **decoding instruksi 64-bit belum ada** (REX, operand 64-bit,
+RIP-relative, GPR r8–r15, GDT 64-bit) — long mode belum bisa menjalankan
+kernel amd64. Non-canonical seharusnya `#GP`, saat ini fault eksplisit.
+NX/EFER.NXE belum ditegakkan.
 
 ---
 
@@ -1449,7 +1480,7 @@ MHIR → Memory/Bus → CPU interpreter → device model → Linux boot
 | **R3** | **JIT** (Tier C): basic-block translation via Cranelift + softmmu/TLB + MMIO trap + interrupt delivery | Boot Linux < 30 s; `$` shell; `uname -a`; ISO Linux RISC-V boot |
 | **R4** | **RTL device bridge** (Direct RTL Device end-to-end): UART RTL via bus co-sim; Tier B (cycle-based compiled) untuk peripheral RTL | ✅ store+read `0x10000000` → `uart_console.sv` RTL → host console + status register (`rv32_soc`, 4 test e2e); ✅ interrupt device UART bit 3 + timer bit 4 device-initiated (picorv32 `ENABLE_IRQ` → handler `PROGADDR_IRQ` → `eoi` ack → `retirq`, console "AB"/"T"); ⏳ mode `hybrid` |
 | **R5** | **Deterministic replay** + snapshot penuh (machine state); Virtual Time lengkap | `mivon replay trace.bin` reproduksi bug; snapshot boot < 1 s |
-| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-05: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, IDT 32-bit + PIC 8259 + PIT 8254 ✅, paging 32-bit + PAE + #PF + MSR ✅, long mode/UEFI/ACPI/APIC ⏳ |
+| **R6** | **Windows/UEFI**: mesin x86-64 (translation ISA ketiga) + chipset (PIC/APIC/ACPI minimal) → phase bootloader → kernel → device init → Safe Mode | Windows bootloader + kernel (functional); desktop = R6 lanjutan. Status 2026-12-05: x86 16/32-bit + El Torito boot ✅, `--serial` UART 16550/BIOS/VGA ✅, IDT 32-bit + PIC 8259 + PIT 8254 ✅, paging 32-bit + PAE + #PF + MSR ✅, paging long mode 4-level + LMA read-only + CR 64-bit ✅, decode 64-bit/UEFI/ACPI/APIC ⏳ |
 | **R7** | **Full hybrid co-emulation**: multi-core SMP, per-region accuracy, distribusi lintas host, VHDL/SystemC frontend | SMP Linux boot; mode `coemu` penuh; SoC VHDL boot |
 
 **Catatan scope**: R0–R4 adalah jalur kritis (Linux RISC-V + Direct RTL Device —

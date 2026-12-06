@@ -40,18 +40,16 @@ fn collect_assignments(processes: &[Process], include_seq: bool) -> Vec<(usize, 
                     lhs: IrLValue::Signal(id, _),
                     rhs,
                     ..
+                } if !is_seq => {
+                    out.push((*id, rhs.clone()));
                 }
-                    if !is_seq => {
-                        out.push((*id, rhs.clone()));
-                    }
                 IrStmt::NonBlockingAssign {
                     lhs: IrLValue::Signal(id, _),
                     rhs,
                     ..
+                } if include_seq && is_seq => {
+                    out.push((*id, rhs.clone()));
                 }
-                    if include_seq && is_seq => {
-                        out.push((*id, rhs.clone()));
-                    }
                 IrStmt::Block { stmts: inner } => walk(inner, include_seq, is_seq, out),
                 IrStmt::NamedBlock { stmts: inner, .. } => walk(inner, include_seq, is_seq, out),
                 IrStmt::If {
@@ -253,7 +251,10 @@ const MAX_HIER_DEPTH: usize = 32;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HierNode {
     Top(usize),
-    Child { instances: Vec<usize>, signal: usize },
+    Child {
+        instances: Vec<usize>,
+        signal: usize,
+    },
 }
 
 /// Bangun HierNode dari path instansi + id sinyal.
@@ -309,7 +310,10 @@ fn resolve_hier_name(design: &IrDesign, name: &str) -> Option<HierNode> {
                     .signals
                     .iter()
                     .position(|s| s.name.as_str() == signal_name)?;
-                return Some(HierNode::Child { instances: inst_path, signal });
+                return Some(HierNode::Child {
+                    instances: inst_path,
+                    signal,
+                });
             }
         }
         None
@@ -318,11 +322,7 @@ fn resolve_hier_name(design: &IrDesign, name: &str) -> Option<HierNode> {
 
 /// Tambah edge bidirectional antara dua node (port menyambungkan sebagai satu
 /// jaringan, jadi konektivitas bersifat simetris).
-fn add_hier_edge(
-    adj: &mut HashMap<HierNode, Vec<HierNode>>,
-    a: &HierNode,
-    b: &HierNode,
-) {
+fn add_hier_edge(adj: &mut HashMap<HierNode, Vec<HierNode>>, a: &HierNode, b: &HierNode) {
     if a == b {
         return;
     }
@@ -603,12 +603,15 @@ mod tests {
     #[test]
     fn test_connectivity_chain() {
         let design = test_design();
-        let results = check_connectivity(&design, &[
-            ("a".to_string(), "b".to_string()),
-            ("a".to_string(), "c".to_string()),
-            ("a".to_string(), "d".to_string()),
-            ("b".to_string(), "a".to_string()),
-        ]);
+        let results = check_connectivity(
+            &design,
+            &[
+                ("a".to_string(), "b".to_string()),
+                ("a".to_string(), "c".to_string()),
+                ("a".to_string(), "d".to_string()),
+                ("b".to_string(), "a".to_string()),
+            ],
+        );
         assert_eq!(results.len(), 4);
 
         // a -> b: connected, 1 hop
@@ -634,19 +637,30 @@ mod tests {
     #[test]
     fn test_connectivity_unknown_signal() {
         let design = test_design();
-        let results = check_connectivity(&design, &[
-            ("nonexistent".to_string(), "a".to_string()),
-            ("a".to_string(), "nonexistent".to_string()),
-        ]);
+        let results = check_connectivity(
+            &design,
+            &[
+                ("nonexistent".to_string(), "a".to_string()),
+                ("a".to_string(), "nonexistent".to_string()),
+            ],
+        );
         assert_eq!(results.len(), 2);
 
         assert!(!results[0].connected);
         assert!(results[0].error.is_some());
-        assert!(results[0].error.as_ref().unwrap().contains("sinyal 'nonexistent' tidak ditemukan"));
+        assert!(results[0]
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("sinyal 'nonexistent' tidak ditemukan"));
 
         assert!(!results[1].connected);
         assert!(results[1].error.is_some());
-        assert!(results[1].error.as_ref().unwrap().contains("sinyal 'nonexistent' tidak ditemukan"));
+        assert!(results[1]
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("sinyal 'nonexistent' tidak ditemukan"));
     }
 
     #[test]
@@ -716,8 +730,8 @@ mod tests {
 
     #[test]
     fn test_connectivity_hierarchical_cross_instance() {
-        use std::sync::Arc;
         use mivon_ir::IrInstance;
+        use std::sync::Arc;
 
         // Top: sinyal "a" (id 0) dan "x" (id 1). Instance "u0" dari modul "sub".
         // port_map: {"b": 0} → top sinyal "a" mengemudi child port "b".
@@ -820,13 +834,15 @@ mod tests {
         assert!(!r2[0].connected);
 
         // Sinyal child tak dikenal: error.
-        let r3 = check_connectivity_hierarchical(&design, &[("a".to_string(), "u0.zzz".to_string())]);
+        let r3 =
+            check_connectivity_hierarchical(&design, &[("a".to_string(), "u0.zzz".to_string())]);
         assert_eq!(r3.len(), 1);
         assert!(!r3[0].connected);
         assert!(r3[0].error.is_some());
 
         // Sinyal top tak dikenal: error.
-        let r4 = check_connectivity_hierarchical(&design, &[("zzz".to_string(), "u0.c".to_string())]);
+        let r4 =
+            check_connectivity_hierarchical(&design, &[("zzz".to_string(), "u0.c".to_string())]);
         assert_eq!(r4.len(), 1);
         assert!(!r4[0].connected);
         assert!(r4[0].error.is_some());
@@ -834,8 +850,8 @@ mod tests {
 
     #[test]
     fn test_connectivity_hierarchical_multi_level() {
-        use std::sync::Arc;
         use mivon_ir::IrInstance;
+        use std::sync::Arc;
 
         // Hierarki 3 level: top → u0 (mod "mid") → u00 (mod "leaf").
         // top: sinyal "a" (id 0).
@@ -968,21 +984,21 @@ mod tests {
         };
 
         // a (top) → u0.b (mid port) → u0.c (mid internal) → u0.u00.d (leaf port) → u0.u00.e
-        let r = check_connectivity_hierarchical(&design, &[
-            ("a".to_string(), "u0.u00.e".to_string()),
-        ]);
+        let r =
+            check_connectivity_hierarchical(&design, &[("a".to_string(), "u0.u00.e".to_string())]);
         assert_eq!(r.len(), 1);
-        assert!(r[0].connected, "a harus terhubung ke u0.u00.e lewat 3 level hierarki");
-        assert_eq!(r[0].path_len, Some(4));
-        assert_eq!(
-            r[0].path,
-            vec!["a", "u0.b", "u0.c", "u0.u00.d", "u0.u00.e"]
+        assert!(
+            r[0].connected,
+            "a harus terhubung ke u0.u00.e lewat 3 level hierarki"
         );
+        assert_eq!(r[0].path_len, Some(4));
+        assert_eq!(r[0].path, vec!["a", "u0.b", "u0.c", "u0.u00.d", "u0.u00.e"]);
 
         // Tidak ada jalur dari a ke sinyal yang tidak ada di leaf
-        let r2 = check_connectivity_hierarchical(&design, &[
-            ("a".to_string(), "u0.u00.zzz".to_string()),
-        ]);
+        let r2 = check_connectivity_hierarchical(
+            &design,
+            &[("a".to_string(), "u0.u00.zzz".to_string())],
+        );
         assert_eq!(r2.len(), 1);
         assert!(!r2[0].connected);
         assert!(r2[0].error.is_some());
@@ -1041,9 +1057,8 @@ mod tests {
             stmt_lines: HashMap::new(),
             net_aliases: HashMap::new(),
         };
-        let r3 = check_connectivity_hierarchical(&design2, &[
-            ("x".to_string(), "u0.u00.e".to_string()),
-        ]);
+        let r3 =
+            check_connectivity_hierarchical(&design2, &[("x".to_string(), "u0.u00.e".to_string())]);
         assert_eq!(r3.len(), 1);
         assert!(!r3[0].connected);
     }

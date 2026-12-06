@@ -501,7 +501,7 @@ impl LspBackend {
                 Token::RBrack => "]".into(),
                 Token::LBrace => "{".into(),
                 Token::RBrace => "}".into(),
-                Token::Eq => "=".into(),
+                Token::Eq => "==".into(),
                 Token::Equiv => "===".into(),
                 Token::Neq => "!=".into(),
                 Token::Lt => "<".into(),

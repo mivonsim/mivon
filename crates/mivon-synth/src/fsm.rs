@@ -96,11 +96,12 @@ fn collect_const_writes_to(stmts: &[IrStmt], sig_id: usize, out: &mut Vec<u64>) 
         match stmt {
             IrStmt::BlockingAssign { lhs, rhs, .. }
             | IrStmt::NonBlockingAssign { lhs, rhs, .. }
-                if lvalue_sig_id(lhs) == Some(sig_id) => {
-                    if let Some(v) = try_const_u64(rhs) {
-                        out.push(v);
-                    }
+                if lvalue_sig_id(lhs) == Some(sig_id) =>
+            {
+                if let Some(v) = try_const_u64(rhs) {
+                    out.push(v);
                 }
+            }
             IrStmt::Block { stmts: inner } => collect_const_writes_to(inner, sig_id, out),
             IrStmt::NamedBlock { stmts: inner, .. } => collect_const_writes_to(inner, sig_id, out),
             IrStmt::If {
@@ -123,14 +124,14 @@ fn has_nba_write_to(stmts: &[IrStmt], sig_id: usize) -> bool {
             IrStmt::NonBlockingAssign {
                 lhs: IrLValue::Signal(id, _),
                 ..
+            } if *id == sig_id => {
+                return true;
             }
-                if *id == sig_id => {
-                    return true;
-                }
             IrStmt::Block { stmts: inner } | IrStmt::NamedBlock { stmts: inner, .. }
-                if has_nba_write_to(inner, sig_id) => {
-                    return true;
-                }
+                if has_nba_write_to(inner, sig_id) =>
+            {
+                return true;
+            }
             IrStmt::Case { items, default, .. } => {
                 for item in items {
                     if has_nba_write_to(&item.body, sig_id) {

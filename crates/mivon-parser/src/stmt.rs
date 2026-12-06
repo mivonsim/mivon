@@ -346,17 +346,18 @@ impl Parser {
                     // `a[*] |-> b` → `GotoRepeat(Expr(a)) |-> Expr(b)`
                     // `a[+] |-> b` → `GotoRepeatPlus(Expr(a)) |-> Expr(b)`
                     let first_after_lbrack = self.peek_ahead(1);
-                    if self.peek() == &Token::LBrack && (first_after_lbrack == &Token::Star || first_after_lbrack == &Token::Plus) {
-                        let mut seq = self.parse_sequence_repetition(
-                            super::types::Sequence::Expr(expr),
-                        )?;
+                    if self.peek() == &Token::LBrack
+                        && (first_after_lbrack == &Token::Star
+                            || first_after_lbrack == &Token::Plus)
+                    {
+                        let mut seq =
+                            self.parse_sequence_repetition(super::types::Sequence::Expr(expr))?;
                         while self.peek() == &Token::HashHash {
                             self.advance();
                             let delay = self.parse_sequence_delay()?;
                             let next = self.parse_expr(0)?;
-                            let next = self.parse_sequence_repetition(
-                                super::types::Sequence::Expr(next),
-                            )?;
+                            let next =
+                                self.parse_sequence_repetition(super::types::Sequence::Expr(next))?;
                             seq = super::types::Sequence::Concat(
                                 Box::new(seq),
                                 Box::new(super::types::Sequence::Concat(

@@ -335,8 +335,7 @@ pub fn open_cache_layer(
         .collect();
     let pid = ProjectCache::project_id(&proot, &files, &inc, &defs);
     let config = flags_hash(&defs, &inc);
-    let layer = CacheLayer::open(&root, &pid, config).map_err(|e| {
-        diag_io(format!("lapisan cache pipeline tidak tersedia: {}", e))
-    })?;
+    let layer = CacheLayer::open(&root, &pid, config)
+        .map_err(|e| diag_io(format!("lapisan cache pipeline tidak tersedia: {}", e)))?;
     Ok((layer, pid))
 }

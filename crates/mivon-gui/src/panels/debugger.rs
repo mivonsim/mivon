@@ -11,7 +11,11 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     let block = Block::default()
         .title(format!(
             "Debugger  {}",
-            if state.debug_mode { "[DEBUG ON]" } else { "[DEBUG OFF]" }
+            if state.debug_mode {
+                "[DEBUG ON]"
+            } else {
+                "[DEBUG OFF]"
+            }
         ))
         .borders(Borders::ALL)
         .style(Style::default().bg(Color::Black));
@@ -29,14 +33,21 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     if let Some(d) = &state.design {
         let n_mod = 1usize + d.modules.len();
         let n_inst: usize = d.top.sub_instances.len()
-            + d.modules.values().map(|m| m.sub_instances.len()).sum::<usize>();
+            + d.modules
+                .values()
+                .map(|m| m.sub_instances.len())
+                .sum::<usize>();
         let info = Paragraph::new(format!(
             "Top: {}  |  Modul: {}  |  Instance: {}",
             d.top.name.as_str(),
             n_mod,
             n_inst
         ))
-        .style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD));
+        .style(
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        );
         f.render_widget(
             info,
             ratatui::layout::Rect {
@@ -61,16 +72,17 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     // ── Breakpoints ──
     let bp_items: Vec<ListItem> = if state.breakpoints.is_empty() {
         vec![ListItem::new("(tidak ada breakpoint)").style(
-            Style::default().fg(Color::Gray).add_modifier(Modifier::ITALIC),
+            Style::default()
+                .fg(Color::Gray)
+                .add_modifier(Modifier::ITALIC),
         )]
     } else {
         state
             .breakpoints
             .iter()
             .map(|bp| {
-                ListItem::new(format!("● {}", bp)).style(
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                )
+                ListItem::new(format!("● {}", bp))
+                    .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
             })
             .collect()
     };
@@ -85,17 +97,15 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     // ── Watchpoints ──
     let wp_items: Vec<ListItem> = if state.watchpoints.is_empty() {
         vec![ListItem::new("(tidak ada watchpoint)").style(
-            Style::default().fg(Color::Gray).add_modifier(Modifier::ITALIC),
+            Style::default()
+                .fg(Color::Gray)
+                .add_modifier(Modifier::ITALIC),
         )]
     } else {
         state
             .watchpoints
             .iter()
-            .map(|wp| {
-                ListItem::new(format!("◐ {}", wp)).style(
-                    Style::default().fg(Color::Yellow),
-                )
-            })
+            .map(|wp| ListItem::new(format!("◐ {}", wp)).style(Style::default().fg(Color::Yellow)))
             .collect()
     };
     let wp_list = List::new(wp_items).block(
@@ -112,9 +122,7 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
         .iter()
         .rev()
         .take(chunks[2].height as usize)
-        .map(|ev| {
-            ListItem::new(format!("> {}", ev)).style(Style::default().fg(Color::Cyan))
-        })
+        .map(|ev| ListItem::new(format!("> {}", ev)).style(Style::default().fg(Color::Cyan)))
         .collect();
     let ev_list = List::new(ev_items).block(
         Block::default()

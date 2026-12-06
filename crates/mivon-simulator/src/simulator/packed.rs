@@ -750,7 +750,12 @@ mod tests {
 
     #[test]
     fn test_logicvec_roundtrip() {
-        let lv = lv(vec![LogicVal::One, LogicVal::Zero, LogicVal::X, LogicVal::Z]);
+        let lv = lv(vec![
+            LogicVal::One,
+            LogicVal::Zero,
+            LogicVal::X,
+            LogicVal::Z,
+        ]);
         let p = PackedLogicVec::from_logicvec(&lv);
         assert_eq!(p.width(), 4);
         let back = p.to_logicvec();
@@ -774,10 +779,7 @@ mod tests {
 
     #[test]
     fn test_to_bool() {
-        assert_eq!(
-            PackedLogicVec::fill(LogicVal::One, 8).to_bool(),
-            Some(true)
-        );
+        assert_eq!(PackedLogicVec::fill(LogicVal::One, 8).to_bool(), Some(true));
         assert_eq!(
             PackedLogicVec::fill(LogicVal::Zero, 8).to_bool(),
             Some(false)
@@ -839,7 +841,7 @@ mod tests {
         let lv = lv(vec![LogicVal::X, LogicVal::One]);
         let a = PackedLogicVec::from_logicvec(&lv); // x1
         let b = PackedLogicVec::from_u64(0x01, 2); // 01
-        // a & b: bit0: X&1 = X, bit1: 1&0 = 0 → x0
+                                                   // a & b: bit0: X&1 = X, bit1: 1&0 = 0 → x0
         let r = a.bitwise_and(&b);
         let back = r.to_logicvec();
         assert_eq!(back.bits[0], LogicVal::X);
@@ -858,7 +860,10 @@ mod tests {
             PackedLogicVec::fill(LogicVal::Zero, 8).red_and().to_bool(),
             Some(false)
         );
-        assert!(PackedLogicVec::fill(LogicVal::X, 8).red_and().to_bool().is_none());
+        assert!(PackedLogicVec::fill(LogicVal::X, 8)
+            .red_and()
+            .to_bool()
+            .is_none());
         // mixed 1 and 0 → 0
         let p = PackedLogicVec::from_u64(0x01, 8); // 00000001
         assert_eq!(p.red_and().to_bool(), Some(false));
@@ -874,7 +879,10 @@ mod tests {
             PackedLogicVec::fill(LogicVal::One, 8).red_or().to_bool(),
             Some(true)
         );
-        assert!(PackedLogicVec::fill(LogicVal::X, 8).red_or().to_bool().is_none());
+        assert!(PackedLogicVec::fill(LogicVal::X, 8)
+            .red_or()
+            .to_bool()
+            .is_none());
         // only zeros → 0
         let p = PackedLogicVec::from_u64(0x00, 8);
         assert_eq!(p.red_or().to_bool(), Some(false));
@@ -892,19 +900,22 @@ mod tests {
         assert_eq!(p.red_xor().to_bool(), Some(true));
         // X present → X
         let lv = lv(vec![LogicVal::One, LogicVal::X]);
-        assert!(PackedLogicVec::from_logicvec(&lv).red_xor().to_bool().is_none());
+        assert!(PackedLogicVec::from_logicvec(&lv)
+            .red_xor()
+            .to_bool()
+            .is_none());
     }
 
     #[test]
     fn test_red_nand_nor_xnor() {
         let all_one = PackedLogicVec::fill(LogicVal::One, 4);
         assert_eq!(all_one.red_nand().to_bool(), Some(false)); // not(1) = 0
-        assert_eq!(all_one.red_nor().to_bool(), Some(false));  // not(1) = 0
-        assert_eq!(all_one.red_xnor().to_bool(), Some(true));  // not(xor of all 1s even→0) = 1
+        assert_eq!(all_one.red_nor().to_bool(), Some(false)); // not(1) = 0
+        assert_eq!(all_one.red_xnor().to_bool(), Some(true)); // not(xor of all 1s even→0) = 1
 
         let all_zero = PackedLogicVec::fill(LogicVal::Zero, 4);
         assert_eq!(all_zero.red_nand().to_bool(), Some(true)); // not(0) = 1
-        assert_eq!(all_zero.red_nor().to_bool(), Some(true));  // not(0) = 1
+        assert_eq!(all_zero.red_nor().to_bool(), Some(true)); // not(0) = 1
     }
 
     // ─── Shift ───
@@ -927,7 +938,7 @@ mod tests {
         let p = PackedLogicVec::from_u64(0x80, 8); // 10000000, MSB=1
         let r = p.sshr(1);
         assert_eq!(r.to_u64(), 0xC0); // 11000000
-        // MSB = 0 → fills with 0
+                                      // MSB = 0 → fills with 0
         let p = PackedLogicVec::from_u64(0x40, 8); // 01000000, MSB=0
         let r = p.sshr(1);
         assert_eq!(r.to_u64(), 0x20); // 00100000
@@ -953,15 +964,24 @@ mod tests {
         //   pattern bit0=X (don't-care), bit1=Zero matches, bit2=One matches,
         //   bit3=X (don't-care) → all match → true
         let val = PackedLogicVec::from_logicvec(&lv(vec![
-            LogicVal::X, LogicVal::Zero, LogicVal::One, LogicVal::Zero,
+            LogicVal::X,
+            LogicVal::Zero,
+            LogicVal::One,
+            LogicVal::Zero,
         ]));
         let pat = PackedLogicVec::from_logicvec(&lv(vec![
-            LogicVal::X, LogicVal::Zero, LogicVal::One, LogicVal::X,
+            LogicVal::X,
+            LogicVal::Zero,
+            LogicVal::One,
+            LogicVal::X,
         ]));
         assert_eq!(val.casex_eq(&pat).to_bool(), Some(true));
         // casex false when a non-X pattern bit differs
         let pat2 = PackedLogicVec::from_logicvec(&lv(vec![
-            LogicVal::X, LogicVal::One, LogicVal::One, LogicVal::X,
+            LogicVal::X,
+            LogicVal::One,
+            LogicVal::One,
+            LogicVal::X,
         ])); // bit1=One vs val Zero → differ
         assert_eq!(val.casex_eq(&pat2).to_bool(), Some(false));
 

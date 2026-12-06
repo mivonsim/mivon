@@ -86,9 +86,10 @@ fn scan_body(stmts: &[IrStmt], out: &mut BodyScan) {
             IrStmt::Repeat { body, .. } | IrStmt::Foreach { body, .. } => scan_body(body, out),
             IrStmt::Delay { .. } => out.has_timed = true,
             IrStmt::BlockingAssign { delay, .. } | IrStmt::NonBlockingAssign { delay, .. }
-                if delay.is_some() => {
-                    out.has_timed = true;
-                }
+                if delay.is_some() =>
+            {
+                out.has_timed = true;
+            }
             IrStmt::EventControl { sigs, body, .. } => {
                 for (sid, edge) in sigs {
                     if edge.is_some() {

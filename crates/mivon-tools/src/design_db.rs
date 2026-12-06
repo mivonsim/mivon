@@ -100,8 +100,7 @@ impl DesignDatabase {
 
     /// Simpan database ke berkas JSON.
     pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self)
-            .map_err(|e| format!("serialize: {}", e))?;
+        let json = serde_json::to_string_pretty(self).map_err(|e| format!("serialize: {}", e))?;
         std::fs::write(path, json).map_err(|e| e.to_string())
     }
 
@@ -191,10 +190,7 @@ mod tests {
         ));
         let mut tops: Vec<Symbol> = db.tops();
         tops.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-        assert_eq!(
-            tops,
-            vec![Symbol::intern("a"), Symbol::intern("b")]
-        );
+        assert_eq!(tops, vec![Symbol::intern("a"), Symbol::intern("b")]);
     }
 
     #[test]

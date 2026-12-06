@@ -219,9 +219,9 @@ pub(crate) fn dispatch_ipxact(a: &crate::cli::MipxactArgs) -> ! {
                 let component = IpxactComponent::from_module(module, &ports);
                 let xml = component.to_xml();
                 if let Some(path) = output {
-                    component.save_xml(Path::new(&path)).map_err(|e| {
-                        SimError::with_diag(DiagCode::IoError, e)
-                    })?;
+                    component
+                        .save_xml(Path::new(&path))
+                        .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
                     println!("{}", xml);
                 } else {
                     println!("{}", xml);
@@ -280,12 +280,18 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
         let cmd = a.command.as_deref().unwrap_or("");
         match cmd {
             "record" => {
-                let top = a.top.as_deref().ok_or_else(|| {
-                    SimError::with_diag(DiagCode::IoError, "--mdb-top required")
-                })?;
+                let top = a
+                    .top
+                    .as_deref()
+                    .ok_or_else(|| SimError::with_diag(DiagCode::IoError, "--mdb-top required"))?;
                 let entry = mivon_api::tools::design_db::DesignEntry::new(
                     Symbol::intern(top),
-                    a.source_files.as_deref().unwrap_or("").split(',').map(|s| s.to_string()).collect(),
+                    a.source_files
+                        .as_deref()
+                        .unwrap_or("")
+                        .split(',')
+                        .map(|s| s.to_string())
+                        .collect(),
                     a.signal_count,
                     a.process_count,
                     a.checksum.clone().unwrap_or_default(),
@@ -293,39 +299,39 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
                 let mut db_store = DesignDatabase::load(Path::new(&a.db))
                     .unwrap_or_else(|_| DesignDatabase::new());
                 db_store.record(entry.clone());
-                db_store.save(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
-                })?;
+                db_store
+                    .save(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("save db: {e}")))?;
                 println!(
                     "Recorded design '{}': {} signals, {} processes, checksum={}",
-                    a.top.as_deref().unwrap_or(""), a.signal_count, a.process_count,
+                    a.top.as_deref().unwrap_or(""),
+                    a.signal_count,
+                    a.process_count,
                     a.checksum.as_deref().unwrap_or("")
                 );
             }
             "get" => {
-                let top = a.top.as_deref().ok_or_else(|| {
-                    SimError::with_diag(DiagCode::IoError, "--mdb-top required")
+                let top = a
+                    .top
+                    .as_deref()
+                    .ok_or_else(|| SimError::with_diag(DiagCode::IoError, "--mdb-top required"))?;
+                let db_store = DesignDatabase::load(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("load db: {e}")))?;
+                let got = db_store.get(&Symbol::intern(top)).ok_or_else(|| {
+                    SimError::with_diag(DiagCode::IoError, format!("design '{}' not found", top))
                 })?;
-                let db_store = DesignDatabase::load(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("load db: {e}"))
-                })?;
-                let got = db_store
-                    .get(&Symbol::intern(top))
-                    .ok_or_else(|| SimError::with_diag(DiagCode::IoError, format!("design '{}' not found", top)))?;
                 println!(
                     "top={} signals={} processes={} checksum={} compiled_at={}",
                     got.top, got.signal_count, got.process_count, got.checksum, got.compiled_at
                 );
             }
             "list" => {
-                let db_store = DesignDatabase::load(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("load db: {e}"))
-                })?;
+                let db_store = DesignDatabase::load(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("load db: {e}")))?;
                 let all = db_store.get_all();
                 if a.json {
-                    let json_str =
-                        serde_json::to_string_pretty(&all)
-                            .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
+                    let json_str = serde_json::to_string_pretty(&all)
+                        .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
                     println!("{json_str}");
                 } else {
                     for (top, entry) in &all {
@@ -337,12 +343,18 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
                 }
             }
             "update" => {
-                let top = a.top.as_deref().ok_or_else(|| {
-                    SimError::with_diag(DiagCode::IoError, "--mdb-top required")
-                })?;
+                let top = a
+                    .top
+                    .as_deref()
+                    .ok_or_else(|| SimError::with_diag(DiagCode::IoError, "--mdb-top required"))?;
                 let entry = mivon_api::tools::design_db::DesignEntry::new(
                     Symbol::intern(top),
-                    a.source_files.as_deref().unwrap_or("").split(',').map(|s| s.to_string()).collect(),
+                    a.source_files
+                        .as_deref()
+                        .unwrap_or("")
+                        .split(',')
+                        .map(|s| s.to_string())
+                        .collect(),
                     a.signal_count,
                     a.process_count,
                     a.checksum.clone().unwrap_or_default(),
@@ -354,18 +366,25 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
                     db_store.save(Path::new(&a.db)).map_err(|e| {
                         SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
                     })?;
-                    println!("Updated design '{}': checksum={}", a.top.as_deref().unwrap_or(""), a.checksum.as_deref().unwrap_or(""));
+                    println!(
+                        "Updated design '{}': checksum={}",
+                        a.top.as_deref().unwrap_or(""),
+                        a.checksum.as_deref().unwrap_or("")
+                    );
                 } else {
-                    println!("Design '{}' unchanged (checksum identical)", a.top.as_deref().unwrap_or(""));
+                    println!(
+                        "Design '{}' unchanged (checksum identical)",
+                        a.top.as_deref().unwrap_or("")
+                    );
                 }
             }
             "remove" => {
-                let top = a.top.as_deref().ok_or_else(|| {
-                    SimError::with_diag(DiagCode::IoError, "--mdb-top required")
-                })?;
-                let mut db_store = DesignDatabase::load(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("load db: {e}"))
-                })?;
+                let top = a
+                    .top
+                    .as_deref()
+                    .ok_or_else(|| SimError::with_diag(DiagCode::IoError, "--mdb-top required"))?;
+                let mut db_store = DesignDatabase::load(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("load db: {e}")))?;
                 let removed = db_store.remove(&Symbol::intern(top));
                 if removed {
                     db_store.save(Path::new(&a.db)).map_err(|e| {
@@ -380,27 +399,25 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
                 let mut db_store = DesignDatabase::load(Path::new(&a.db))
                     .unwrap_or_else(|_| DesignDatabase::new());
                 db_store.clear();
-                db_store.save(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
-                })?;
+                db_store
+                    .save(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("save db: {e}")))?;
                 println!("Cleared all design entries");
             }
             "save" => {
-                let db_store = DesignDatabase::load(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("load db: {e}"))
-                })?;
-                db_store.save(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
-                })?;
+                let db_store = DesignDatabase::load(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("load db: {e}")))?;
+                db_store
+                    .save(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("save db: {e}")))?;
                 println!("Saved design database to {}", a.db);
             }
             "load" => {
                 let path = a.path.clone().ok_or_else(|| {
                     SimError::with_diag(DiagCode::IoError, "--mdb-path required for load")
                 })?;
-                let loaded = DesignDatabase::load(Path::new(&path)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("load db: {e}"))
-                })?;
+                let loaded = DesignDatabase::load(Path::new(&path))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("load db: {e}")))?;
                 let all = loaded.get_all();
                 println!("Loaded {} design entries from {}", all.len(), path);
                 for (top, entry) in &all {
@@ -411,14 +428,12 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
                 }
             }
             "get-all" => {
-                let db_store = DesignDatabase::load(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("load db: {e}"))
-                })?;
+                let db_store = DesignDatabase::load(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("load db: {e}")))?;
                 let all = db_store.get_all();
                 if a.json {
-                    let json_str =
-                        serde_json::to_string_pretty(&all)
-                            .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
+                    let json_str = serde_json::to_string_pretty(&all)
+                        .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
                     println!("{json_str}");
                 } else {
                     for (top, entry) in &all {
@@ -445,7 +460,6 @@ pub(crate) fn dispatch_mdb(a: &crate::cli::MdbArgs) -> ! {
 pub(crate) fn dispatch_mfarm(a: &crate::cli::MfarmArgs) -> ! {
     let result: Result<(), SimError> = {
         use mivon_api::tools::sim_farm::{FarmConfig, Priority, SimFarm};
-        
 
         let mut farm = SimFarm::new(FarmConfig::default());
 
@@ -467,13 +481,12 @@ pub(crate) fn dispatch_mfarm(a: &crate::cli::MfarmArgs) -> ! {
                 let id = farm.submit(name, files.clone(), *max_time, priority);
                 println!("Submitted job '{}' (id={})", name, id);
             }
-            crate::cli::MfarmCmd::RegisterWorker {
-                id,
-                addr,
-                capacity,
-            } => {
+            crate::cli::MfarmCmd::RegisterWorker { id, addr, capacity } => {
                 farm.register_worker(id, addr, *capacity);
-                println!("Registered worker '{}' at {} (capacity={})", id, addr, capacity);
+                println!(
+                    "Registered worker '{}' at {} (capacity={})",
+                    id, addr, capacity
+                );
             }
             crate::cli::MfarmCmd::CompleteJob { id } => {
                 if farm.complete_job(id) {
@@ -613,7 +626,10 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                         "Session '{}': owner={}, status={:?}, participants={:?}",
                         session.session_id, session.owner, session.status, session.participants
                     );
-                    println!("  Breakpoints: {:?}", session.breakpoints.keys().collect::<Vec<_>>());
+                    println!(
+                        "  Breakpoints: {:?}",
+                        session.breakpoints.keys().collect::<Vec<_>>()
+                    );
                 } else {
                     println!("Session '{}' not found", session_id);
                 }
@@ -664,7 +680,11 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                     session.set_breakpoint(SharedBreakpoint {
                         id: bp_id.to_string(),
                         signal: bp_signal.to_string(),
-                        condition: if bp_cond.is_empty() { None } else { Some(bp_cond.clone()) },
+                        condition: if bp_cond.is_empty() {
+                            None
+                        } else {
+                            Some(bp_cond.clone())
+                        },
                         hit_count: 0,
                     });
                 }) {
@@ -690,7 +710,10 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
                     manager.save(Path::new(&a.db)).map_err(|e| {
                         SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
                     })?;
-                    println!("Removed breakpoint '{}' from session '{}'", bp_id, session_id);
+                    println!(
+                        "Removed breakpoint '{}' from session '{}'",
+                        bp_id, session_id
+                    );
                 } else {
                     println!("Session '{}' not found", session_id);
                 }
@@ -712,9 +735,9 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
             "clear-sessions" => {
                 let manager = CollabDebugManager::load(Path::new(&a.db));
                 manager.clear_sessions();
-                manager.save(Path::new(&a.db)).map_err(|e| {
-                    SimError::with_diag(DiagCode::IoError, format!("save db: {e}"))
-                })?;
+                manager
+                    .save(Path::new(&a.db))
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("save db: {e}")))?;
                 println!("Cleared all sessions");
             }
             _ => {
@@ -737,11 +760,13 @@ pub(crate) fn dispatch_mvhdl(a: &crate::cli::MvhdlArgs) -> ! {
         use std::path::Path;
 
         let src = read_to_string(Path::new(&a.input)).map_err(|e| {
-            SimError::with_diag(DiagCode::IoError, format!("read {input}: {e}", input = &a.input))
+            SimError::with_diag(
+                DiagCode::IoError,
+                format!("read {input}: {e}", input = &a.input),
+            )
         })?;
-        let scanned = scan(&src).map_err(|e| {
-            SimError::with_diag(DiagCode::IoError, format!("vhdl scan: {e:?}"))
-        })?;
+        let scanned = scan(&src)
+            .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("vhdl scan: {e:?}")))?;
 
         if a.json {
             println!("{}", serde_json::to_string_pretty(&scanned).unwrap());
@@ -784,11 +809,13 @@ pub(crate) fn dispatch_msc(a: &crate::cli::MscArgs) -> ! {
         use std::path::Path;
 
         let src = read_to_string(Path::new(&a.input)).map_err(|e| {
-            SimError::with_diag(DiagCode::IoError, format!("read {input}: {e}", input = &a.input))
+            SimError::with_diag(
+                DiagCode::IoError,
+                format!("read {input}: {e}", input = &a.input),
+            )
         })?;
-        let scanned = scan(&src).map_err(|e| {
-            SimError::with_diag(DiagCode::IoError, format!("systemc scan: {e:?}"))
-        })?;
+        let scanned = scan(&src)
+            .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("systemc scan: {e:?}")))?;
 
         if a.json {
             println!("{}", serde_json::to_string_pretty(&scanned).unwrap());
@@ -804,7 +831,10 @@ pub(crate) fn dispatch_msc(a: &crate::cli::MscArgs) -> ! {
             }
             println!("  Ports: {}", scanned.ports.len());
             for p in &scanned.ports {
-                println!("    - {}: {} {} (line {})", p.name, p.direction, p.type_name, p.line);
+                println!(
+                    "    - {}: {} {} (line {})",
+                    p.name, p.direction, p.type_name, p.line
+                );
             }
             println!("  Processes: {}", scanned.processes.len());
             for p in &scanned.processes {

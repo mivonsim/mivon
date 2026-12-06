@@ -60,9 +60,17 @@ pub const ACTIONS: &[PaletteEntry] = &[
     ("Stop Simulation", "F5", PaletteAction::Stop),
     ("Open Project…", "Ctrl+O", PaletteAction::OpenProject),
     ("Save File", "Ctrl+S", PaletteAction::Save),
-    ("Format File Aktif (mfmt)", "Ctrl+Shift+F", PaletteAction::Format),
+    (
+        "Format File Aktif (mfmt)",
+        "Ctrl+Shift+F",
+        PaletteAction::Format,
+    ),
     ("Generate .sv dari .mv", "Ctrl+G", PaletteAction::Generate),
-    ("Tema (gelap/terang/tinggi)", "Ctrl+T", PaletteAction::ToggleTheme),
+    (
+        "Tema (gelap/terang/tinggi)",
+        "Ctrl+T",
+        PaletteAction::ToggleTheme,
+    ),
     ("Sintesis (SYN/timing/area)", "F11", PaletteAction::Synth),
     ("Formal Verification (BMC)", "F12", PaletteAction::Formal),
     ("Plugin (hello/stats)", "", PaletteAction::Plugin),
@@ -129,10 +137,7 @@ pub fn execute(state: &mut GuiState, action: PaletteAction) -> bool {
                     .iter()
                     .map(|p| p.name.as_str())
                     .collect();
-                state.log(format!(
-                    "🔌 Plugin terdaftar: {}",
-                    names.join(", ")
-                ));
+                state.log(format!("🔌 Plugin terdaftar: {}", names.join(", ")));
                 // Jalankan plugin pertama sebagai demo.
                 if let Some(name) = first_name {
                     if let Some(msg) = state.plugin_registry.exec(&name, "hello") {
@@ -231,7 +236,9 @@ pub fn show(f: &mut Frame, area: Rect, state: &GuiState) {
 
     let items = filtered_actions(&state.palette_filter);
     let visible = chunks[1].height.saturating_sub(2) as usize;
-    let start = state.palette_selected.saturating_sub(visible.saturating_sub(1) / 2);
+    let start = state
+        .palette_selected
+        .saturating_sub(visible.saturating_sub(1) / 2);
     let list: Vec<ListItem> = items
         .iter()
         .enumerate()
@@ -262,7 +269,11 @@ pub fn show(f: &mut Frame, area: Rect, state: &GuiState) {
     };
     let widget = List::new(if list.is_empty() { empty } else { list }).block(
         Block::default()
-            .title(format!("{}/{}", items.len().min(state.palette_selected + 1), items.len()))
+            .title(format!(
+                "{}/{}",
+                items.len().min(state.palette_selected + 1),
+                items.len()
+            ))
             .borders(Borders::TOP),
     );
     f.render_widget(widget, chunks[1]);

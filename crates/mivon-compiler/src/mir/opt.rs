@@ -10,7 +10,7 @@
 //! 7. sign_ext_eliminate   — eliminate redundant sign-extension patterns (COMP-08)
 //! 8. xz_propagate         — fold operations with known-zero/X operands (COMP-09)
 
-use super::mir::{MirBinOp, MirInstr, MirModule, MirSignal, MirSensitivity};
+use super::mir::{MirBinOp, MirInstr, MirModule, MirSensitivity, MirSignal};
 use crate::mir::ssa::{BasicBlock, Instruction, SsaFunction, Value};
 use mivon_core::intern::Symbol;
 use std::collections::{HashMap, HashSet};
@@ -26,7 +26,11 @@ pub fn optimize_module(module: &mut MirModule) {
 
 /// Convert MIR instructions to SSA form. Each instruction at position idx
 /// defines Value::Instr(block_idx, idx).
-fn mir_to_ssa(instrs: &[MirInstr], signal_map: &HashMap<Symbol, usize>, signals: &[MirSignal]) -> SsaFunction {
+fn mir_to_ssa(
+    instrs: &[MirInstr],
+    signal_map: &HashMap<Symbol, usize>,
+    signals: &[MirSignal],
+) -> SsaFunction {
     let mut f = SsaFunction::new();
     let _block_idx = f.push_block(BasicBlock { instrs: Vec::new() });
 
@@ -38,7 +42,11 @@ fn mir_to_ssa(instrs: &[MirInstr], signal_map: &HashMap<Symbol, usize>, signals:
 }
 
 /// Convert a single MIR instruction to SSA instruction.
-fn mir_instr_to_ssa(instr: &MirInstr, _signal_map: &HashMap<Symbol, usize>, signals: &[MirSignal]) -> Instruction {
+fn mir_instr_to_ssa(
+    instr: &MirInstr,
+    _signal_map: &HashMap<Symbol, usize>,
+    signals: &[MirSignal],
+) -> Instruction {
     match instr {
         MirInstr::Const { value, .. } => Instruction::Const(*value),
         MirInstr::Load { signal, .. } => {
@@ -60,13 +68,15 @@ fn mir_instr_to_ssa(instr: &MirInstr, _signal_map: &HashMap<Symbol, usize>, sign
             _ => Instruction::Nop,
         },
         MirInstr::Unary { .. } => Instruction::Nop,
-        MirInstr::Branch { cond, then_label, else_label } => {
-            Instruction::Branch {
-                cond: Value::Instr(0, *cond),
-                then: *then_label,
-                r#else: *else_label,
-            }
-        }
+        MirInstr::Branch {
+            cond,
+            then_label,
+            else_label,
+        } => Instruction::Branch {
+            cond: Value::Instr(0, *cond),
+            then: *then_label,
+            r#else: *else_label,
+        },
         MirInstr::Jump { label } => Instruction::Jump(*label),
         MirInstr::Label(_) => Instruction::Nop,
         MirInstr::Display { .. } => Instruction::Nop,
@@ -76,7 +86,11 @@ fn mir_instr_to_ssa(instr: &MirInstr, _signal_map: &HashMap<Symbol, usize>, sign
 }
 
 /// Convert SSA function back to MIR instructions.
-fn ssa_to_mir(f: &SsaFunction, signal_map: &HashMap<Symbol, usize>, signals: &[MirSignal]) -> Vec<MirInstr> {
+fn ssa_to_mir(
+    f: &SsaFunction,
+    signal_map: &HashMap<Symbol, usize>,
+    signals: &[MirSignal],
+) -> Vec<MirInstr> {
     let mut instrs = Vec::new();
     for block in &f.blocks {
         for (idx, instr) in block.instrs.iter().enumerate() {
@@ -103,12 +117,10 @@ fn ssa_instr_to_mir(
             let signal = signal_map[symbol];
             MirInstr::Load { dest: idx, signal }
         }
-        Instruction::Store(Value::Var(signal), Value::Instr(_, src_idx)) => {
-            MirInstr::Store {
-                signal: signal_map[signal],
-                src: *src_idx,
-            }
-        }
+        Instruction::Store(Value::Var(signal), Value::Instr(_, src_idx)) => MirInstr::Store {
+            signal: signal_map[signal],
+            src: *src_idx,
+        },
         Instruction::Store(_, _) => MirInstr::Nop,
         Instruction::Add(a, b) => MirInstr::Binary {
             op: MirBinOp::Add,
@@ -686,18 +698,15 @@ fn rewrite_read_register(instr: &mut MirInstr, from: usize, to: usize) {
                 *rhs = to;
             }
         }
-        MirInstr::Unary { operand, .. }
-            if *operand == from => {
-                *operand = to;
-            }
-        MirInstr::Store { src, .. }
-            if *src == from => {
-                *src = to;
-            }
-        MirInstr::NonBlocking { src, .. }
-            if *src == from => {
-                *src = to;
-            }
+        MirInstr::Unary { operand, .. } if *operand == from => {
+            *operand = to;
+        }
+        MirInstr::Store { src, .. } if *src == from => {
+            *src = to;
+        }
+        MirInstr::NonBlocking { src, .. } if *src == from => {
+            *src = to;
+        }
         MirInstr::Branch { cond, .. } if *cond == from => {
             *cond = to;
         }
@@ -2330,8 +2339,14 @@ mod tests {
         assert_eq!(s_c, 2);
 
         let mut instrs = vec![
-            MirInstr::Load { dest: 10, signal: s_a }, // pakai sinyal 0
-            MirInstr::Store { signal: s_c, src: 10 },  // pakai sinyal 2
+            MirInstr::Load {
+                dest: 10,
+                signal: s_a,
+            }, // pakai sinyal 0
+            MirInstr::Store {
+                signal: s_c,
+                src: 10,
+            }, // pakai sinyal 2
         ];
         module.processes.push(MirProcess {
             name: Symbol::intern("p"),
@@ -2342,7 +2357,12 @@ mod tests {
         assert!(eliminate_unused_signals(&mut module));
 
         // Sinyal "b" (indeks lama 1) harus hilang, sisa 2 sinyal.
-        assert_eq!(module.signals.len(), 2, "sinyal tidak terpakai harus dihapus: {:?}", module.signals);
+        assert_eq!(
+            module.signals.len(),
+            2,
+            "sinyal tidak terpakai harus dihapus: {:?}",
+            module.signals
+        );
         assert_eq!(module.signals[0].name, Symbol::intern("a"));
         assert_eq!(module.signals[1].name, Symbol::intern("c"));
 
@@ -2377,7 +2397,10 @@ mod tests {
         module.processes.push(MirProcess {
             name: Symbol::intern("p"),
             sensitivity: MirSensitivity::AlwaysComb,
-            instrs: vec![MirInstr::Load { dest: 0, signal: s_a }],
+            instrs: vec![MirInstr::Load {
+                dest: 0,
+                signal: s_a,
+            }],
         });
 
         assert!(!eliminate_unused_signals(&mut module));
@@ -2404,7 +2427,11 @@ mod tests {
         });
 
         assert!(eliminate_unused_signals(&mut module));
-        assert_eq!(module.signals.len(), 0, "semua sinyal tidak terpakai harus dihapus");
+        assert_eq!(
+            module.signals.len(),
+            0,
+            "semua sinyal tidak terpakai harus dihapus"
+        );
         assert!(module.signal_map.is_empty());
     }
 
@@ -2488,8 +2515,14 @@ mod tests {
                 edge: MirEdge::Posedge,
             },
             instrs: vec![
-                MirInstr::Load { dest: 10, signal: data }, // pakai sinyal 2
-                MirInstr::Store { signal: data, src: 10 }, // pakai sinyal 2
+                MirInstr::Load {
+                    dest: 10,
+                    signal: data,
+                }, // pakai sinyal 2
+                MirInstr::Store {
+                    signal: data,
+                    src: 10,
+                }, // pakai sinyal 2
             ],
         });
 
@@ -2540,7 +2573,10 @@ mod tests {
             name: Symbol::intern("p"),
             sensitivity: MirSensitivity::AlwaysComb,
             instrs: vec![
-                MirInstr::Load { dest: 0, signal: sig_a },
+                MirInstr::Load {
+                    dest: 0,
+                    signal: sig_a,
+                },
                 MirInstr::Const {
                     dest: 1,
                     value: 5,
@@ -2553,7 +2589,10 @@ mod tests {
                     rhs: 1,
                     width: 8,
                 },
-                MirInstr::Store { signal: sig_a, src: 2 },
+                MirInstr::Store {
+                    signal: sig_a,
+                    src: 2,
+                },
             ],
         });
 
@@ -2562,7 +2601,10 @@ mod tests {
             .iter()
             .filter(|i| matches!(i, MirInstr::Store { .. }))
             .count();
-        assert_eq!(store_count_before, 1, "sebelum optimisasi harus ada 1 Store");
+        assert_eq!(
+            store_count_before, 1,
+            "sebelum optimisasi harus ada 1 Store"
+        );
 
         optimize_module(&mut module);
 
@@ -2572,17 +2614,17 @@ mod tests {
             .filter(|i| matches!(i, MirInstr::Store { .. }))
             .count();
         assert_eq!(
-            store_count_after,
-            1,
+            store_count_after, 1,
             "Store harus survive SSA round-trip: {:?}",
             module.processes[0].instrs
         );
 
         // Verify store masih targets signal_a
         assert!(
-            module.processes[0].instrs.iter().any(|i| {
-                matches!(i, MirInstr::Store { signal, .. } if *signal == sig_a)
-            }),
+            module.processes[0]
+                .instrs
+                .iter()
+                .any(|i| { matches!(i, MirInstr::Store { signal, .. } if *signal == sig_a) }),
             "Store harus masih target signal_a: {:?}",
             module.processes[0].instrs
         );

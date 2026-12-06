@@ -347,6 +347,9 @@ mod tests {
         tracker.set_status("B3", BugStatus::WontFix).unwrap();
         assert_eq!(tracker.open_count(), 0);
         assert_eq!(tracker.fixed_count(), 2);
-        assert_eq!(tracker.summary(), "Bugs: 3 total, 0 open, 2 fixed, 1 wontfix");
+        assert_eq!(
+            tracker.summary(),
+            "Bugs: 3 total, 0 open, 2 fixed, 1 wontfix"
+        );
     }
 }

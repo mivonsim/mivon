@@ -93,8 +93,9 @@ fn cache_stats(args: &InspectArgs) -> Result<(), mivon_core::error::SimError> {
     // menjalankan tool ulang (db.md "19. coverage/", "7. verify/ → lint/").
     if layer.contains(CacheCategory::Lint, "report") {
         if let Some(bytes) = layer.get(CacheCategory::Lint, "report") {
-            if let Ok(p) =
-                bincode::deserialize::<mivon_compiler::node_cache::cache::pipeline::LintPayload>(&bytes)
+            if let Ok(p) = bincode::deserialize::<
+                mivon_compiler::node_cache::cache::pipeline::LintPayload,
+            >(&bytes)
             {
                 let w = p.findings.iter().filter(|f| f.severity == "W").count();
                 let e = p.findings.iter().filter(|f| f.severity == "E").count();
@@ -906,12 +907,8 @@ mod tests {
         assert_eq!(count_generates(&items), 0);
 
         let items = vec![
-            ModuleItem::Generate(mivon_ast::types::GenerateBlock {
-                items: Vec::new(),
-            }),
-            ModuleItem::Generate(mivon_ast::types::GenerateBlock {
-                items: Vec::new(),
-            }),
+            ModuleItem::Generate(mivon_ast::types::GenerateBlock { items: Vec::new() }),
+            ModuleItem::Generate(mivon_ast::types::GenerateBlock { items: Vec::new() }),
             ModuleItem::Decl(mivon_ast::types::Decl {
                 dtype: mivon_ast::types::DataType::Logic,
                 kind: mivon_ast::types::DeclKind::Logic,

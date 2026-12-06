@@ -520,7 +520,7 @@ mod tests {
         farm.register_worker("w1", "10.0.0.1:9000", 4);
         assert!(farm.heartbeat("w1"));
         assert!(!farm.heartbeat("w2")); // unknown worker
-        // Dalam threshold → tidak ada offline
+                                        // Dalam threshold → tidak ada offline
         let offline = farm.check_worker_health();
         assert!(offline.is_empty());
         // Simulasikan worker mati: set last_heartbeat ke masa lalu

@@ -128,14 +128,13 @@ impl Layout {
                 }
                 Ok(())
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => atomic_write(&path, expected.as_bytes())
-                .map(|_| ())
-                .map_err(|e| {
-                    io::Error::new(
-                        e.kind(),
-                        format!("gagal menulis FORMAT node_cache: {}", e),
-                    )
-                }),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                atomic_write(&path, expected.as_bytes())
+                    .map(|_| ())
+                    .map_err(|e| {
+                        io::Error::new(e.kind(), format!("gagal menulis FORMAT node_cache: {}", e))
+                    })
+            }
             Err(e) => Err(e),
         }
     }
@@ -170,7 +169,8 @@ impl Layout {
 
     /// Path lock node.
     pub fn lock_path(&self, key: &str) -> PathBuf {
-        self.locks_dir().join(format!("{}.lock", sanitize_name(key)))
+        self.locks_dir()
+            .join(format!("{}.lock", sanitize_name(key)))
     }
 }
 
@@ -371,7 +371,11 @@ mod tests {
     fn incompatible_format_is_rejected() {
         let root = temp_root("badformat");
         fs::create_dir_all(&root).unwrap();
-        fs::write(root.join(FILE_FORMAT), "mivon-node-cache\nstorage_version=999\n").unwrap();
+        fs::write(
+            root.join(FILE_FORMAT),
+            "mivon-node-cache\nstorage_version=999\n",
+        )
+        .unwrap();
         assert!(Layout::open(&root).is_err());
         let _ = fs::remove_dir_all(&root);
     }

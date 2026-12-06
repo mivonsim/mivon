@@ -2,7 +2,7 @@
 //! 1 file = 1 tanggung jawab.
 
 use crate::ast::*;
-use crate::codegen::is_queue_typedef;
+use crate::codegen::{is_queue_typedef, sanitize_ident};
 
 /// Nilai integer literal (mentah / ber-parenthesized) — dipakai menghitung
 /// lebar width cast dari range `logic[M:N]`.
@@ -68,7 +68,7 @@ pub(crate) fn emit_expr(e: &Expr) -> String {
         }
         Expr::Fill(c) => format!("'{c}"),
         Expr::Str(s) => format!("\"{}\"", s),
-        Expr::Ident(s, ..) => s.clone(),
+        Expr::Ident(s, ..) => sanitize_ident(s),
         Expr::Scoped(p, i, ..) => format!("{p}::{i}"),
         Expr::Cast { ty, expr, .. } => match ty.as_ref() {
             // F33: ranged logic cast `logic[M:N]'(x)` → width cast `W'(x)`
@@ -117,7 +117,7 @@ pub(crate) fn emit_expr(e: &Expr) -> String {
                 .as_ref()
                 .map(|args| args.iter().map(emit_expr).collect::<Vec<_>>().join(", "))
                 .unwrap_or_default();
-            format!("${name}({a})")
+            format!("${}({a})", sanitize_ident(name))
         }
         // Named arg `f(10, factor = 4)` → SV `.factor(4)`.
         Expr::NamedArg { name, expr } => format!(".{name}({})", emit_expr(expr)),

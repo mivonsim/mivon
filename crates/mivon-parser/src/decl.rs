@@ -1610,7 +1610,10 @@ impl Parser {
                         if let (Ok(m), Ok(l)) =
                             (const_eval_simple(&er.msb), const_eval_simple(&er.lsb))
                         {
-                            Range { msb: m as usize, lsb: l as usize }
+                            Range {
+                                msb: m as usize,
+                                lsb: l as usize,
+                            }
                         } else {
                             Range { msb: 0, lsb: 0 }
                         }
@@ -2822,7 +2825,8 @@ mod tmp_decl_tests {
 
         #[test]
         fn test_checker_ports_no_ports() {
-            let src = "module m;\n  checker chk;\n    assert property (1'b1);\n  endchecker\nendmodule\n";
+            let src =
+                "module m;\n  checker chk;\n    assert property (1'b1);\n  endchecker\nendmodule\n";
             let cd = parse_checker(src);
             assert!(cd.ports.is_empty());
             assert_eq!(cd.name.as_str(), "chk");

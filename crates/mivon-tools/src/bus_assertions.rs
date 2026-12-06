@@ -71,7 +71,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "apb".to_string(),
         rule_name: "apb_penable_requires_psel".to_string(),
         sva_code: r"assert property (@(posedge pclk) disable iff (presetn)
-    $rose(penable) |-> psel)" .to_string(),
+    $rose(penable) |-> psel)"
+            .to_string(),
         severity: "error".to_string(),
         description: "PENABLE harus diakibatkan oleh PSEL (APB3 §4.2)".to_string(),
     });
@@ -79,7 +80,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "apb".to_string(),
         rule_name: "apb_pready_required_before_access_done".to_string(),
         sva_code: r"assert property (@(posedge pclk) disable iff (presetn)
-    psel & penable & ~pready |=> ##[1:$] pready)" .to_string(),
+    psel & penable & ~pready |=> ##[1:$] pready)"
+            .to_string(),
         severity: "error".to_string(),
         description: "PREADY harus naik sebelum access selesai (APB3 §4.3)".to_string(),
     });
@@ -87,7 +89,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "apb".to_string(),
         rule_name: "apb_pwrite_stable_during_access".to_string(),
         sva_code: r"assert property (@(posedge pclk) disable iff (presetn)
-    psel & penable |=> $stable(pwrite))" .to_string(),
+    psel & penable |=> $stable(pwrite))"
+            .to_string(),
         severity: "warning".to_string(),
         description: "PWRITE harus stabil selama access (APB3 §4.2)".to_string(),
     });
@@ -95,7 +98,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "apb".to_string(),
         rule_name: "apb_paddr_stable_during_access".to_string(),
         sva_code: r"assert property (@(posedge pclk) disable iff (presetn)
-    psel & penable |=> $stable(paddr))" .to_string(),
+    psel & penable |=> $stable(paddr))"
+            .to_string(),
         severity: "warning".to_string(),
         description: "PADDR harus stabil selama access (APB3 §4.2)".to_string(),
     });
@@ -105,7 +109,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "axi4lite".to_string(),
         rule_name: "axi4lite_awvalid_before_awready".to_string(),
         sva_code: r"assert property (@(posedge aclk) disable iff (aresetn)
-    awvalid |=> ##[1:$] awready)" .to_string(),
+    awvalid |=> ##[1:$] awready)"
+            .to_string(),
         severity: "error".to_string(),
         description: "AWREADY harus naik setelah AWVALID (AXI4-Lite §A4)".to_string(),
     });
@@ -113,7 +118,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "axi4lite".to_string(),
         rule_name: "axi4lite_wvalid_before_wready".to_string(),
         sva_code: r"assert property (@(posedge aclk) disable iff (aresetn)
-    wvalid |=> ##[1:$] wready)" .to_string(),
+    wvalid |=> ##[1:$] wready)"
+            .to_string(),
         severity: "error".to_string(),
         description: "WREADY harus naik setelah WVALID (AXI4-Lite §A4)".to_string(),
     });
@@ -121,7 +127,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "axi4lite".to_string(),
         rule_name: "axi4lite_bvalid_before_bready".to_string(),
         sva_code: r"assert property (@(posedge aclk) disable iff (aresetn)
-    bvalid |=> ##[1:$] bready)" .to_string(),
+    bvalid |=> ##[1:$] bready)"
+            .to_string(),
         severity: "error".to_string(),
         description: "BREADY harus naik setelah BVALID (AXI4-Lite §A4)".to_string(),
     });
@@ -129,7 +136,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "axi4lite".to_string(),
         rule_name: "axi4lite_arvalid_before_arready".to_string(),
         sva_code: r"assert property (@(posedge aclk) disable iff (aresetn)
-    arvalid |=> ##[1:$] arready)" .to_string(),
+    arvalid |=> ##[1:$] arready)"
+            .to_string(),
         severity: "error".to_string(),
         description: "ARREADY harus naik setelah ARVALID (AXI4-Lite §A4)".to_string(),
     });
@@ -137,7 +145,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "axi4lite".to_string(),
         rule_name: "axi4lite_rvalid_before_rready".to_string(),
         sva_code: r"assert property (@(posedge aclk) disable iff (aresetn)
-    rvalid |=> ##[1:$] rready)" .to_string(),
+    rvalid |=> ##[1:$] rready)"
+            .to_string(),
         severity: "error".to_string(),
         description: "RREADY harus naik setelah RVALID (AXI4-Lite §A4)".to_string(),
     });
@@ -145,7 +154,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "axi4lite".to_string(),
         rule_name: "axi4lite_awaddr_stable_until_awready".to_string(),
         sva_code: r"assert property (@(posedge aclk) disable iff (aresetn)
-    awvalid & ~awready |=> $stable(awaddr))" .to_string(),
+    awvalid & ~awready |=> $stable(awaddr))"
+            .to_string(),
         severity: "warning".to_string(),
         description: "AWADDR harus stabil sampai AWREADY naik (AXI4-Lite §A4)".to_string(),
     });
@@ -155,7 +165,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "ahb".to_string(),
         rule_name: "ahb_htrans_seq_requires_prev_nonseq".to_string(),
         sva_code: r"assert property (@(posedge hclk) disable iff (hresetn)
-    htrans == 2'b10 |-> $past(htrans, 1) == 2'b01 || $past(htrans, 1) == 2'b10)" .to_string(),
+    htrans == 2'b10 |-> $past(htrans, 1) == 2'b01 || $past(htrans, 1) == 2'b10)"
+            .to_string(),
         severity: "error".to_string(),
         description: "HTRANS=SEQ harus didahului NONSEQ atau SEQ (AHB3 §3.3)".to_string(),
     });
@@ -163,7 +174,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "ahb".to_string(),
         rule_name: "ahb_hready_required_before_transfer_done".to_string(),
         sva_code: r"assert property (@(posedge hclk) disable iff (hresetn)
-    htrans != 2'b00 & ~hready |=> ##[1:$] hready)" .to_string(),
+    htrans != 2'b00 & ~hready |=> ##[1:$] hready)"
+            .to_string(),
         severity: "error".to_string(),
         description: "HREADY harus naik sebelum transfer selesai (AHB3 §3.3)".to_string(),
     });
@@ -171,7 +183,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "ahb".to_string(),
         rule_name: "ahb_hwrite_stable_during_burst".to_string(),
         sva_code: r"assert property (@(posedge hclk) disable iff (hresetn)
-    htrans != 2'b00 |=> $stable(hwrite))" .to_string(),
+    htrans != 2'b00 |=> $stable(hwrite))"
+            .to_string(),
         severity: "warning".to_string(),
         description: "HWRITE harus stabil selama burst (AHB3 §3.3)".to_string(),
     });
@@ -179,7 +192,8 @@ pub fn default_library() -> BusAssertionLibrary {
         protocol: "ahb".to_string(),
         rule_name: "ahb_haddr_stable_until_hready".to_string(),
         sva_code: r"assert property (@(posedge hclk) disable iff (hresetn)
-    htrans != 2'b00 & ~hready |=> $stable(haddr))" .to_string(),
+    htrans != 2'b00 & ~hready |=> $stable(haddr))"
+            .to_string(),
         severity: "warning".to_string(),
         description: "HADDR harus stabil sampai HREADY naik (AHB3 §3.3)".to_string(),
     });
@@ -203,7 +217,10 @@ pub fn emit_all_sva(lib: &BusAssertionLibrary) -> String {
 /// Emit assertion untuk protokol tertentu sebagai blok SVA.
 pub fn emit_protocol_sva(lib: &BusAssertionLibrary, protocol: &str) -> String {
     let mut out = String::new();
-    out.push_str(&format!("// ── FEAT-23: {} Runtime Assertions ──\n", protocol.to_uppercase()));
+    out.push_str(&format!(
+        "// ── FEAT-23: {} Runtime Assertions ──\n",
+        protocol.to_uppercase()
+    ));
     for a in lib.for_protocol(protocol) {
         out.push_str(&format!(
             "// Rule: {}\n// {}\n{}\n\n",

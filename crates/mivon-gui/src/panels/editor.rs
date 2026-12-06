@@ -62,8 +62,11 @@ fn render_editor_panel(
     }
 
     let Some(idx) = file_idx else {
-        let p = Paragraph::new("Tidak ada file yang dibuka (Ctrl+O untuk buka project)")
-            .style(Style::default().fg(Color::Gray).add_modifier(Modifier::ITALIC));
+        let p = Paragraph::new("Tidak ada file yang dibuka (Ctrl+O untuk buka project)").style(
+            Style::default()
+                .fg(Color::Gray)
+                .add_modifier(Modifier::ITALIC),
+        );
         f.render_widget(p, inner);
         return;
     };
@@ -108,7 +111,13 @@ fn render_editor_panel(
 
     // Render hanya baris yang masuk layar.
     let mut items: Vec<ListItem> = Vec::with_capacity(view_height);
-    for (offset, line) in file.content.lines().skip(scroll_start).take(view_height).enumerate() {
+    for (offset, line) in file
+        .content
+        .lines()
+        .skip(scroll_start)
+        .take(view_height)
+        .enumerate()
+    {
         let line_no = scroll_start + offset + 1;
         let is_target = false; // goto hanya dipakai panel utama
         let diag = diag_by_line
@@ -139,7 +148,9 @@ fn render_editor_panel(
                 .fg(Color::Green)
                 .add_modifier(Modifier::BOLD | Modifier::REVERSED)
         } else if is_cursor {
-            Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
+            Style::default()
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD)
         } else if diag.is_some() && diag.unwrap().level == DiagLevel::Error {
             Style::default().fg(Color::LightRed)
         } else if diag.is_some() && diag.unwrap().level == DiagLevel::Warning {
@@ -155,7 +166,9 @@ fn render_editor_panel(
                 DiagLevel::Error | DiagLevel::Bug | DiagLevel::Fatal => {
                     Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
                 }
-                DiagLevel::Warning => Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+                DiagLevel::Warning => Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
                 _ => Style::default().fg(Color::Blue),
             },
             None => Style::default().fg(Color::Gray),
@@ -189,9 +202,7 @@ fn render_editor_panel(
     // Footer info file.
     let mut footer = format!(
         "File: {}  |  {} baris  |  scroll={}",
-        file.name,
-        total,
-        scroll_start
+        file.name, total, scroll_start
     );
     if state.editor_split && is_focused {
         footer.push_str("  [SPLIT]");
@@ -297,7 +308,7 @@ mod tests {
         let line = "ab中de";
         let out = truncate_line(line, 3);
         assert_eq!(out, "ab中…"); // 3 char lalu elipsis
-        // Harus valid UTF-8: truncate pada char boundary, tidak panic.
+                                  // Harus valid UTF-8: truncate pada char boundary, tidak panic.
         assert!(out.is_char_boundary(out.len()));
     }
 

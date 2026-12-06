@@ -33,7 +33,12 @@ pub struct GraphSnapshot {
 }
 
 impl GraphSnapshot {
-    pub fn new(project: impl Into<String>, generation: u64, flags: u64, toolchain: impl Into<String>) -> Self {
+    pub fn new(
+        project: impl Into<String>,
+        generation: u64,
+        flags: u64,
+        toolchain: impl Into<String>,
+    ) -> Self {
         GraphSnapshot {
             project: project.into(),
             generation,

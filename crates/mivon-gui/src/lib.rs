@@ -1,29 +1,26 @@
-//! GUI terminal (ratatui TUI) — Engineering Control Center untuk RTL.
+//! Mivon Hardware Investigation Workbench — native GUI (gpui).
 //!
-//! Dipanggil via `mivon gui` (subcommand CLI), tidak ada biner terpisah,
-//! tidak butuh `--features gui`, tidak butuh GPU. Semua operasi berat
-//! (compile/sim) dijalankan di worker thread; hasil dipoll per-frame lewat
-//! channel. Renderer: terminal (crossterm + ratatui).
-
-use std::io;
+//! Dipanggil via `mivon gui`. Tidak lagi ratatui TUI.
+//! Semua operasi berat (compile/sim) dijalankan di worker thread;
+//! hasil dikirim melalui channel dan dirender di gpui main thread.
 
 pub mod app;
 pub mod app_cmds;
 pub mod backend;
 pub mod diagnostics;
 pub mod lsp_client;
+pub mod navigation;
 pub mod panels;
-pub mod regression;
-pub mod plugin;
-pub mod ci;
-pub mod syntax;
 pub mod state;
+pub mod syntax;
 pub mod theme;
 pub mod workspace;
 
 pub use app::MivonApp;
 
-/// Jalankan aplikasi GUI terminal (blocking sampai keluar).
+use gpui::AppContext;
+
+/// Jalankan aplikasi GUI native (blocking sampai keluar).
 ///
 /// `targets`: file/direktori yang dibuka saat startup (opsional).
 /// `max_time`: batas waktu simulasi default (ns).
@@ -31,10 +28,10 @@ pub use app::MivonApp;
 pub fn run_with_args(
     targets: Vec<std::path::PathBuf>,
     max_time: Option<u64>,
-    top: Option<&str>,
+    top: Option<String>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    diagnostics::install_panic_hook();
-    diagnostics::log("mivon-gui (ratatui) start");
+    crate::diagnostics::install_panic_hook();
+    crate::diagnostics::log("mivon-gui (gpui) start");
 
     // Rayon global pool dengan stack BESAR (16MB/worker) — cermin CLI.
     rayon::ThreadPoolBuilder::new()
@@ -42,69 +39,38 @@ pub fn run_with_args(
         .thread_name(|i| format!("rayon-parse-{}", i))
         .build_global()
         .ok();
-    diagnostics::log("rayon pool 16MB siap");
+    crate::diagnostics::log("rayon pool 16MB siap");
 
-    // Setup terminal crossterm + ratatui.
-    let mut terminal = setup_terminal()?;
+    gpui::Application::new().run(move |cx: &mut gpui::App| {
+        let bounds = gpui::Bounds::centered(
+            None,
+            gpui::size(px(1200.0), px(800.0)),
+            cx,
+        );
 
-    let mut app = MivonApp::new();
+        cx.open_window(
+            gpui::WindowOptions {
+                window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            move |_window, cx| {
+                let targets = targets.clone();
+                cx.new(|_cx| MivonApp::new_with_args(targets, max_time, top))
+            },
+        )
+        .ok();
 
-    // Buka project bila targets diberikan.
-    if !targets.is_empty() {
-        let dir = targets[0].clone();
-        if dir.is_dir() {
-            app.open_project_dir(&dir);
-        } else {
-            // File tunggal: buka direktori induk.
-            if let Some(parent) = dir.parent() {
-                app.open_project_dir(parent);
-            }
-            // Buka file tersebut sebagai active file.
-            app.state.open_file(dir);
-        }
-        if let Some(mt) = max_time {
-            app.state.max_time = mt;
-        }
-        if let Some(t) = top {
-            app.state.pending_top = Some(t.to_string());
-        }
-    } else {
-        // Restore workspace terakhir (last workspace).
-        app.restore_workspace();
-    }
+        cx.activate(true);
+    });
 
-    let result = app.run(&mut terminal);
-
-    // Restore terminal.
-    restore_terminal(terminal)?;
-    result
+    Ok(())
 }
 
-/// Jalankan GUI dengan argumen default (kosong — restore workspace terakhir).
+/// Jalankan GUI dengan argumen default (kosong — workspace kosong).
 pub fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     run_with_args(Vec::new(), None, None)
 }
 
-fn setup_terminal() -> Result<
-    ratatui::Terminal<ratatui::backend::CrosstermBackend<io::Stdout>>,
-    Box<dyn std::error::Error + Send + Sync>,
-> {
-    use crossterm::terminal::{enable_raw_mode, EnterAlternateScreen};
-    use crossterm::ExecutableCommand;
-    io::stdout().execute(EnterAlternateScreen)?;
-    enable_raw_mode()?;
-    let backend = ratatui::backend::CrosstermBackend::new(io::stdout());
-    let terminal = ratatui::Terminal::new(backend)?;
-    Ok(terminal)
-}
-
-fn restore_terminal(
-    mut terminal: ratatui::Terminal<ratatui::backend::CrosstermBackend<io::Stdout>>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    use crossterm::terminal::{disable_raw_mode, LeaveAlternateScreen};
-    use crossterm::ExecutableCommand;
-    let _ = disable_raw_mode();
-    let _ = io::stdout().execute(LeaveAlternateScreen);
-    let _ = terminal.show_cursor();
-    Ok(())
+fn px(v: f32) -> gpui::Pixels {
+    gpui::Pixels::from(v)
 }

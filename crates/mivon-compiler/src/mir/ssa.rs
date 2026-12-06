@@ -8,7 +8,6 @@
 //! a dominator-tree computation that satisfies the classic property that the
 //! entry block dominates every reachable block.
 
-
 use mivon_core::intern::Symbol;
 use std::collections::{HashMap, HashSet};
 
@@ -92,9 +91,7 @@ impl SsaFunction {
             for instr in &block.instrs {
                 match instr {
                     Instruction::Jump(t) if *t == b => preds.push(i),
-                    Instruction::Branch { then, r#else, .. }
-                        if *then == b || *r#else == b =>
-                    {
+                    Instruction::Branch { then, r#else, .. } if *then == b || *r#else == b => {
                         preds.push(i);
                     }
                     _ => {}
@@ -279,8 +276,7 @@ impl SsaFunction {
                     Instruction::Phi(pairs) => {
                         let mut new_pairs = Vec::with_capacity(pairs.len());
                         for (val, pred_block) in pairs.iter() {
-                            let np =
-                                remap[*pred_block].expect("phi from unreachable block");
+                            let np = remap[*pred_block].expect("phi from unreachable block");
                             new_pairs.push((*val, np));
                         }
                         block.instrs[i] = Instruction::Phi(new_pairs);
@@ -336,9 +332,7 @@ impl SsaFunction {
 /// Values read by an instruction (its operands).
 fn collect_reads(instr: &Instruction, out: &mut HashSet<Value>) {
     match instr {
-        Instruction::Add(a, b)
-        | Instruction::Sub(a, b)
-        | Instruction::Mul(a, b) => {
+        Instruction::Add(a, b) | Instruction::Sub(a, b) | Instruction::Mul(a, b) => {
             out.insert(*a);
             out.insert(*b);
         }
@@ -482,38 +476,49 @@ impl SsaFunction {
     }
 
     /// Replace every read of `from` with `to` at instruction `(bi, ii)`.
-    fn replace_use_at(
-        &mut self,
-        bi: usize,
-        ii: usize,
-        from: Value,
-        to: Value,
-    ) {
+    fn replace_use_at(&mut self, bi: usize, ii: usize, from: Value, to: Value) {
         let instr = &mut self.blocks[bi].instrs[ii];
         match instr {
             Instruction::Add(a, b) => {
-                if *a == from { *a = to; }
-                if *b == from { *b = to; }
+                if *a == from {
+                    *a = to;
+                }
+                if *b == from {
+                    *b = to;
+                }
             }
             Instruction::Sub(a, b) => {
-                if *a == from { *a = to; }
-                if *b == from { *b = to; }
+                if *a == from {
+                    *a = to;
+                }
+                if *b == from {
+                    *b = to;
+                }
             }
             Instruction::Mul(a, b) => {
-                if *a == from { *a = to; }
-                if *b == from { *b = to; }
+                if *a == from {
+                    *a = to;
+                }
+                if *b == from {
+                    *b = to;
+                }
             }
             Instruction::Phi(pairs) => {
                 for (v, _) in pairs.iter_mut() {
-                    if *v == from { *v = to; }
+                    if *v == from {
+                        *v = to;
+                    }
                 }
             }
-            Instruction::Branch { cond, .. }
-                if *cond == from => { *cond = to; }
-            Instruction::Return(v)
-                if *v == from => { *v = to; }
-            Instruction::Store(_, v)
-                if *v == from => { *v = to; }
+            Instruction::Branch { cond, .. } if *cond == from => {
+                *cond = to;
+            }
+            Instruction::Return(v) if *v == from => {
+                *v = to;
+            }
+            Instruction::Store(_, v) if *v == from => {
+                *v = to;
+            }
             _ => {}
         }
     }
@@ -566,9 +571,9 @@ impl SsaFunction {
                     // Check if first_def dominates all uses of current.
                     let use_sites = uses.get(&current);
                     let all_dominated = match use_sites {
-                        Some(sites) => sites.iter().all(|&(ub, ui)| {
-                            self.dominates_instr(&dom, first_b, first_i, ub, ui)
-                        }),
+                        Some(sites) => sites
+                            .iter()
+                            .all(|&(ub, ui)| self.dominates_instr(&dom, first_b, first_i, ub, ui)),
                         None => true, // no uses → trivially safe
                     };
 
@@ -684,7 +689,13 @@ impl SsaFunction {
                     let use_sites = uses.get(&current);
                     let all_dominated = match use_sites {
                         Some(sites) => sites.iter().all(|&(ub, ui)| {
-                            self.dominates_instr(&dom, first_bi(first_def), first_ii(first_def), ub, ui)
+                            self.dominates_instr(
+                                &dom,
+                                first_bi(first_def),
+                                first_ii(first_def),
+                                ub,
+                                ui,
+                            )
                         }),
                         None => true,
                     };
@@ -854,21 +865,9 @@ fn instr_gvn_signature(
     vnum: &HashMap<Value, usize>,
 ) -> Option<(GvnSig, usize, usize)> {
     match instr {
-        Instruction::Add(a, b) => Some((
-            GvnSig::Add(vnum[a], vnum[b]),
-            vnum[a],
-            vnum[b],
-        )),
-        Instruction::Sub(a, b) => Some((
-            GvnSig::Sub(vnum[a], vnum[b]),
-            vnum[a],
-            vnum[b],
-        )),
-        Instruction::Mul(a, b) => Some((
-            GvnSig::Mul(vnum[a], vnum[b]),
-            vnum[a],
-            vnum[b],
-        )),
+        Instruction::Add(a, b) => Some((GvnSig::Add(vnum[a], vnum[b]), vnum[a], vnum[b])),
+        Instruction::Sub(a, b) => Some((GvnSig::Sub(vnum[a], vnum[b]), vnum[a], vnum[b])),
+        Instruction::Mul(a, b) => Some((GvnSig::Mul(vnum[a], vnum[b]), vnum[a], vnum[b])),
         _ => None,
     }
 }
@@ -921,7 +920,7 @@ mod tests {
         let a = Value::Const(1);
         let b = Value::Const(2);
         let b0 = block(vec![
-            Instruction::Add(a, b),   // 0: t
+            Instruction::Add(a, b), // 0: t
             Instruction::Branch {
                 cond: Value::Instr(0, 0),
                 then: 1,
@@ -937,10 +936,7 @@ mod tests {
             Instruction::Jump(3),
         ]);
         let b3 = block(vec![
-            Instruction::Phi(vec![
-                (Value::Instr(1, 0), 1),
-                (Value::Instr(2, 0), 2),
-            ]),
+            Instruction::Phi(vec![(Value::Instr(1, 0), 1), (Value::Instr(2, 0), 2)]),
             Instruction::Return(Value::Instr(3, 0)),
         ]);
         f.push_block(b0); // 0
@@ -1089,10 +1085,7 @@ mod tests {
             Instruction::Jump(3),
         ])); // 2
         f.push_block(block(vec![
-            Instruction::Phi(vec![
-                (Value::Instr(1, 0), 1),
-                (Value::Instr(2, 0), 2),
-            ]), // r=Instr(3,0) dead
+            Instruction::Phi(vec![(Value::Instr(1, 0), 1), (Value::Instr(2, 0), 2)]), // r=Instr(3,0) dead
             Instruction::Add(Value::Const(5), Value::Const(6)), // s=Instr(3,1)
             Instruction::Return(Value::Instr(3, 1)),
         ])); // 3
@@ -1142,13 +1135,11 @@ mod tests {
         // block0(entry)->Branch{then:2, relse:3}, block1 unreachable (no preds),
         // block2 and block3 reachable via block0.
         let mut f = SsaFunction::new();
-        f.push_block(block(vec![
-            Instruction::Branch {
-                cond: Value::Instr(0, 0),
-                then: 2,
-                r#else: 3,
-            },
-        ])); // 0 entry
+        f.push_block(block(vec![Instruction::Branch {
+            cond: Value::Instr(0, 0),
+            then: 2,
+            r#else: 3,
+        }])); // 0 entry
         f.push_block(block(vec![Instruction::Return(Value::Const(5))])); // 1 unreachable
         f.push_block(block(vec![Instruction::Return(Value::Const(1))])); // 2
         f.push_block(block(vec![Instruction::Return(Value::Const(2))])); // 3
@@ -1160,7 +1151,9 @@ mod tests {
         assert!(matches!(
             f.blocks[0].instrs[0],
             Instruction::Branch {
-                then: 1, r#else: 2, ..
+                then: 1,
+                r#else: 2,
+                ..
             }
         ));
         assert!(matches!(f.blocks[1].instrs[0], Instruction::Return(_)));
@@ -1230,9 +1223,12 @@ mod tests {
         let removed = f.common_subexpr_eliminate();
         assert_eq!(removed, 1);
         assert!(matches!(f.blocks[0].instrs[0], Instruction::Add(..))); // t1 kept
-        assert!(matches!(f.blocks[0].instrs[1], Instruction::Nop));      // t2 eliminated
-        // Return should now reference t1 (Instr(0,0)) instead of t2.
-        assert!(matches!(f.blocks[0].instrs[2], Instruction::Return(Value::Instr(0, 0))));
+        assert!(matches!(f.blocks[0].instrs[1], Instruction::Nop)); // t2 eliminated
+                                                                    // Return should now reference t1 (Instr(0,0)) instead of t2.
+        assert!(matches!(
+            f.blocks[0].instrs[2],
+            Instruction::Return(Value::Instr(0, 0))
+        ));
     }
 
     #[test]
@@ -1254,18 +1250,17 @@ mod tests {
             Instruction::Jump(2),
         ])); // 1
         f.push_block(block(vec![
-            Instruction::Phi(vec![
-                (Value::Instr(0, 0), 0),
-                (Value::Instr(1, 0), 1),
-            ]), // Instr(2,0) = phi
+            Instruction::Phi(vec![(Value::Instr(0, 0), 0), (Value::Instr(1, 0), 1)]), // Instr(2,0) = phi
             Instruction::Return(Value::Instr(2, 0)),
         ])); // 2
         let removed = f.common_subexpr_eliminate();
         assert_eq!(removed, 1);
         assert!(matches!(f.blocks[0].instrs[0], Instruction::Add(..))); // t1 kept
-        assert!(matches!(f.blocks[1].instrs[0], Instruction::Nop));      // t2 eliminated
-        // Phi should now use t1 instead of t2 for block1 predecessor.
-        assert!(matches!(&f.blocks[2].instrs[0], Instruction::Phi(pairs) if pairs == &vec![(Value::Instr(0, 0), 0), (Value::Instr(0, 0), 1)]));
+        assert!(matches!(f.blocks[1].instrs[0], Instruction::Nop)); // t2 eliminated
+                                                                    // Phi should now use t1 instead of t2 for block1 predecessor.
+        assert!(
+            matches!(&f.blocks[2].instrs[0], Instruction::Phi(pairs) if pairs == &vec![(Value::Instr(0, 0), 0), (Value::Instr(0, 0), 1)])
+        );
     }
 
     #[test]
@@ -1354,7 +1349,10 @@ mod tests {
         assert_eq!(removed, 1);
         assert!(matches!(f.blocks[0].instrs[0], Instruction::Add(..)));
         assert!(matches!(f.blocks[0].instrs[1], Instruction::Nop));
-        assert!(matches!(f.blocks[0].instrs[2], Instruction::Return(Value::Instr(0, 0))));
+        assert!(matches!(
+            f.blocks[0].instrs[2],
+            Instruction::Return(Value::Instr(0, 0))
+        ));
     }
 
     #[test]
@@ -1373,12 +1371,8 @@ mod tests {
                 r#else: 2,
             },
         ]));
-        f.push_block(block(vec![
-            Instruction::Jump(3),
-        ]));
-        f.push_block(block(vec![
-            Instruction::Jump(3),
-        ]));
+        f.push_block(block(vec![Instruction::Jump(3)]));
+        f.push_block(block(vec![Instruction::Jump(3)]));
         f.push_block(block(vec![
             Instruction::Add(Value::Const(1), Value::Const(2)), // Instr(3,0) = t2 (dup)
             Instruction::Return(Value::Instr(3, 0)),
@@ -1386,7 +1380,10 @@ mod tests {
         let removed = f.global_value_numbering();
         assert_eq!(removed, 1);
         assert!(matches!(f.blocks[3].instrs[0], Instruction::Nop));
-        assert!(matches!(f.blocks[3].instrs[1], Instruction::Return(Value::Instr(0, 0))));
+        assert!(matches!(
+            f.blocks[3].instrs[1],
+            Instruction::Return(Value::Instr(0, 0))
+        ));
     }
 
     #[test]
@@ -1424,20 +1421,16 @@ mod tests {
             Instruction::Add(Value::Const(1), Value::Const(2)), // Instr(0,0)
             Instruction::Jump(1),
         ]));
-        f.push_block(block(vec![
-            Instruction::Branch {
-                cond: Value::Const(1),
-                then: 2,
-                r#else: 3,
-            },
-        ]));
+        f.push_block(block(vec![Instruction::Branch {
+            cond: Value::Const(1),
+            then: 2,
+            r#else: 3,
+        }]));
         f.push_block(block(vec![
             Instruction::Add(Value::Const(1), Value::Const(2)), // Instr(2,0) loop-invariant
             Instruction::Jump(1),
         ]));
-        f.push_block(block(vec![
-            Instruction::Return(Value::Instr(0, 0)),
-        ]));
+        f.push_block(block(vec![Instruction::Return(Value::Instr(0, 0))]));
 
         let hoisted = f.loop_invariant_code_motion();
         assert_eq!(hoisted, 1);
@@ -1445,7 +1438,10 @@ mod tests {
         assert!(matches!(f.blocks[1].instrs[0], Instruction::Add(..))); // hoisted before terminator
         assert!(matches!(f.blocks[1].instrs[1], Instruction::Branch { .. }));
         // Return should still reference t1 (Instr(0,0)), not t2.
-        assert!(matches!(f.blocks[3].instrs[0], Instruction::Return(Value::Instr(0, 0))));
+        assert!(matches!(
+            f.blocks[3].instrs[0],
+            Instruction::Return(Value::Instr(0, 0))
+        ));
     }
 
     #[test]
@@ -1455,9 +1451,7 @@ mod tests {
         // block2 (body):  t3 = t1 + 3; goto block1  (t1 inside loop → NOT invariant)
         // block3 (exit):  return t3
         let mut f = SsaFunction::new();
-        f.push_block(block(vec![
-            Instruction::Jump(1),
-        ]));
+        f.push_block(block(vec![Instruction::Jump(1)]));
         f.push_block(block(vec![
             Instruction::Add(Value::Const(1), Value::Const(2)), // Instr(1,0) = t1 (inside loop)
             Instruction::Branch {
@@ -1470,9 +1464,7 @@ mod tests {
             Instruction::Add(Value::Instr(1, 0), Value::Const(3)), // Instr(2,0) depends on t1
             Instruction::Jump(1),
         ]));
-        f.push_block(block(vec![
-            Instruction::Return(Value::Instr(2, 0)),
-        ]));
+        f.push_block(block(vec![Instruction::Return(Value::Instr(2, 0))]));
 
         let hoisted = f.loop_invariant_code_motion();
         assert_eq!(hoisted, 0);

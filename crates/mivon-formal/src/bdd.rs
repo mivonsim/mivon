@@ -144,7 +144,7 @@ mod tests {
         let mut m = BddManager::new();
         let v = BddVar(0);
         let x = m.mk(BddVar(1), m.false_ref(), m.true_ref()); // some internal node
-        // mk(v, x, x) must collapse to x (low == high -> var redundant)
+                                                              // mk(v, x, x) must collapse to x (low == high -> var redundant)
         let y = m.mk(v, x, x);
         assert_eq!(y, x);
         assert_eq!(m.node_count(), 3); // no new node for the redundant decision

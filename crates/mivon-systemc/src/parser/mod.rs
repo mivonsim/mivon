@@ -194,10 +194,7 @@ pub enum SystemCStmt {
         line: usize,
     },
     /// Return statement
-    Return {
-        value: Option<String>,
-        line: usize,
-    },
+    Return { value: Option<String>, line: usize },
     /// Break statement
     Break { line: usize },
     /// Continue statement
@@ -215,19 +212,16 @@ pub enum SystemCStmt {
         line: usize,
     },
     /// sc_trace call
-    Trace {
-        args: Vec<String>,
-        line: usize,
-    },
+    Trace { args: Vec<String>, line: usize },
     /// sc_start call
-    Start {
-        args: Vec<String>,
-        line: usize,
-    },
+    Start { args: Vec<String>, line: usize },
     /// sc_stop call
     Stop { line: usize },
     /// Compound statement (block)
-    Block { stmts: Vec<SystemCStmt>, line: usize },
+    Block {
+        stmts: Vec<SystemCStmt>,
+        line: usize,
+    },
     /// Switch statement
     Switch {
         expr: String,
@@ -235,7 +229,10 @@ pub enum SystemCStmt {
         line: usize,
     },
     /// Case label
-    CaseLabel { value: String, stmts: Vec<SystemCStmt> },
+    CaseLabel {
+        value: String,
+        stmts: Vec<SystemCStmt>,
+    },
     /// Default label
     DefaultLabel { stmts: Vec<SystemCStmt> },
     /// sc_fifo/sc_channel read/write
@@ -278,9 +275,21 @@ pub enum SystemCReportKind {
 /// Parser errors
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParseError {
-    UnexpectedToken { expected: String, found: Token, line: usize, column: usize },
-    UnexpectedEof { line: usize, column: usize },
-    InvalidSyntax { message: String, line: usize, column: usize },
+    UnexpectedToken {
+        expected: String,
+        found: Token,
+        line: usize,
+        column: usize,
+    },
+    UnexpectedEof {
+        line: usize,
+        column: usize,
+    },
+    InvalidSyntax {
+        message: String,
+        line: usize,
+        column: usize,
+    },
 }
 
 /// SystemC Parser
@@ -370,21 +379,66 @@ impl Parser {
                     self.advance();
                     return Ok(name);
                 }
-                Token::Bool => { self.advance(); return Ok("bool".to_string()); }
-                Token::Int => { self.advance(); return Ok("int".to_string()); }
-                Token::Char => { self.advance(); return Ok("char".to_string()); }
-                Token::Void => { self.advance(); return Ok("void".to_string()); }
-                Token::Double => { self.advance(); return Ok("double".to_string()); }
-                Token::Float => { self.advance(); return Ok("float".to_string()); }
-                Token::SCLogic => { self.advance(); return Ok("sc_logic".to_string()); }
-                Token::SCUInt => { self.advance(); return Ok("sc_uint".to_string()); }
-                Token::SCInt => { self.advance(); return Ok("sc_int".to_string()); }
-                Token::SCBigUInt => { self.advance(); return Ok("sc_biguint".to_string()); }
-                Token::SCBigInt => { self.advance(); return Ok("sc_bigint".to_string()); }
-                Token::SCFixed => { self.advance(); return Ok("sc_fixed".to_string()); }
-                Token::SCUFixed => { self.advance(); return Ok("sc_ufixed".to_string()); }
-                Token::SCBit => { self.advance(); return Ok("sc_bit".to_string()); }
-                Token::SCBv => { self.advance(); return Ok("sc_bv".to_string()); }
+                Token::Bool => {
+                    self.advance();
+                    return Ok("bool".to_string());
+                }
+                Token::Int => {
+                    self.advance();
+                    return Ok("int".to_string());
+                }
+                Token::Char => {
+                    self.advance();
+                    return Ok("char".to_string());
+                }
+                Token::Void => {
+                    self.advance();
+                    return Ok("void".to_string());
+                }
+                Token::Double => {
+                    self.advance();
+                    return Ok("double".to_string());
+                }
+                Token::Float => {
+                    self.advance();
+                    return Ok("float".to_string());
+                }
+                Token::SCLogic => {
+                    self.advance();
+                    return Ok("sc_logic".to_string());
+                }
+                Token::SCUInt => {
+                    self.advance();
+                    return Ok("sc_uint".to_string());
+                }
+                Token::SCInt => {
+                    self.advance();
+                    return Ok("sc_int".to_string());
+                }
+                Token::SCBigUInt => {
+                    self.advance();
+                    return Ok("sc_biguint".to_string());
+                }
+                Token::SCBigInt => {
+                    self.advance();
+                    return Ok("sc_bigint".to_string());
+                }
+                Token::SCFixed => {
+                    self.advance();
+                    return Ok("sc_fixed".to_string());
+                }
+                Token::SCUFixed => {
+                    self.advance();
+                    return Ok("sc_ufixed".to_string());
+                }
+                Token::SCBit => {
+                    self.advance();
+                    return Ok("sc_bit".to_string());
+                }
+                Token::SCBv => {
+                    self.advance();
+                    return Ok("sc_bv".to_string());
+                }
                 _ => {}
             }
         }
@@ -419,21 +473,66 @@ impl Parser {
                     self.advance();
                     return Ok(s);
                 }
-                Token::Bool => { self.advance(); return Ok("bool".to_string()); }
-                Token::Int => { self.advance(); return Ok("int".to_string()); }
-                Token::Char => { self.advance(); return Ok("char".to_string()); }
-                Token::Void => { self.advance(); return Ok("void".to_string()); }
-                Token::Double => { self.advance(); return Ok("double".to_string()); }
-                Token::Float => { self.advance(); return Ok("float".to_string()); }
-                Token::SCLogic => { self.advance(); return Ok("sc_logic".to_string()); }
-                Token::SCUInt => { self.advance(); return Ok("sc_uint".to_string()); }
-                Token::SCInt => { self.advance(); return Ok("sc_int".to_string()); }
-                Token::SCBigUInt => { self.advance(); return Ok("sc_biguint".to_string()); }
-                Token::SCBigInt => { self.advance(); return Ok("sc_bigint".to_string()); }
-                Token::SCFixed => { self.advance(); return Ok("sc_fixed".to_string()); }
-                Token::SCUFixed => { self.advance(); return Ok("sc_ufixed".to_string()); }
-                Token::SCBit => { self.advance(); return Ok("sc_bit".to_string()); }
-                Token::SCBv => { self.advance(); return Ok("sc_bv".to_string()); }
+                Token::Bool => {
+                    self.advance();
+                    return Ok("bool".to_string());
+                }
+                Token::Int => {
+                    self.advance();
+                    return Ok("int".to_string());
+                }
+                Token::Char => {
+                    self.advance();
+                    return Ok("char".to_string());
+                }
+                Token::Void => {
+                    self.advance();
+                    return Ok("void".to_string());
+                }
+                Token::Double => {
+                    self.advance();
+                    return Ok("double".to_string());
+                }
+                Token::Float => {
+                    self.advance();
+                    return Ok("float".to_string());
+                }
+                Token::SCLogic => {
+                    self.advance();
+                    return Ok("sc_logic".to_string());
+                }
+                Token::SCUInt => {
+                    self.advance();
+                    return Ok("sc_uint".to_string());
+                }
+                Token::SCInt => {
+                    self.advance();
+                    return Ok("sc_int".to_string());
+                }
+                Token::SCBigUInt => {
+                    self.advance();
+                    return Ok("sc_biguint".to_string());
+                }
+                Token::SCBigInt => {
+                    self.advance();
+                    return Ok("sc_bigint".to_string());
+                }
+                Token::SCFixed => {
+                    self.advance();
+                    return Ok("sc_fixed".to_string());
+                }
+                Token::SCUFixed => {
+                    self.advance();
+                    return Ok("sc_ufixed".to_string());
+                }
+                Token::SCBit => {
+                    self.advance();
+                    return Ok("sc_bit".to_string());
+                }
+                Token::SCBv => {
+                    self.advance();
+                    return Ok("sc_bv".to_string());
+                }
                 _ => {}
             }
         }
@@ -461,7 +560,11 @@ impl Parser {
                 self.skip_typedef();
             } else if self.check_ident() {
                 // Could be a class/struct definition or function
-                if self.peek_n(1).map(|t| matches!(t.token, Token::Ident(_))).unwrap_or(false) {
+                if self
+                    .peek_n(1)
+                    .map(|t| matches!(t.token, Token::Ident(_)))
+                    .unwrap_or(false)
+                {
                     // Type name followed by identifier - could be variable or function
                     self.parse_top_level_decl()?;
                 } else {
@@ -499,11 +602,11 @@ impl Parser {
     fn parse_top_level_decl(&mut self) -> Result<(), ParseError> {
         // Consume type name
         let type_name = self.consume_ident()?;
-        
+
         // Check if it's a class/struct
         if self.check_ident() {
             let name = self.consume_ident()?;
-            
+
             if self.check(&Token::LBrace) {
                 // Class/struct definition
                 self.parse_class_body(&type_name, &name)?;
@@ -520,9 +623,12 @@ impl Parser {
 
     fn parse_class_body(&mut self, _class_type: &str, _name: &str) -> Result<(), ParseError> {
         self.expect(Token::LBrace)?;
-        
+
         while !self.check(&Token::RBrace) && !self.check(&Token::Eof) {
-            if self.check(&Token::Public) || self.check(&Token::Private) || self.check(&Token::Protected) {
+            if self.check(&Token::Public)
+                || self.check(&Token::Private)
+                || self.check(&Token::Protected)
+            {
                 self.advance(); // access specifier
                 self.expect(Token::Colon).ok();
             } else if self.check(&Token::SCCTor) {
@@ -550,7 +656,7 @@ impl Parser {
                 self.advance();
             }
         }
-        
+
         self.expect(Token::RBrace)?;
         if self.check(&Token::SemiColon) {
             self.advance();
@@ -560,7 +666,7 @@ impl Parser {
 
     fn parse_function_body(&mut self, _return_type: &str, _name: &str) -> Result<(), ParseError> {
         self.expect(Token::LParen)?;
-        
+
         // Parse parameters
         while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
             let _param_type = self.consume_ident().ok();
@@ -572,7 +678,7 @@ impl Parser {
             }
         }
         self.expect(Token::RParen)?;
-        
+
         if self.check(&Token::LBrace) {
             // Function body
             self.parse_block()?;
@@ -585,7 +691,7 @@ impl Parser {
 
     fn parse_method_body(&mut self, _return_type: &str, _name: &str) -> Result<(), ParseError> {
         self.expect(Token::LParen)?;
-        
+
         // Parse parameters
         while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
             let _param_type = self.consume_ident().ok();
@@ -597,11 +703,11 @@ impl Parser {
             }
         }
         self.expect(Token::RParen)?;
-        
+
         if self.check(&Token::Const) {
             self.advance();
         }
-        
+
         if self.check(&Token::LBrace) {
             self.parse_block()?;
         } else if self.check(&Token::SemiColon) {
@@ -621,20 +727,32 @@ impl Parser {
 
         let mut members = Vec::new();
         while !self.check(&Token::RBrace) && !self.check(&Token::Eof) {
-            if self.check(&Token::Public) || self.check(&Token::Private) || self.check(&Token::Protected) {
+            if self.check(&Token::Public)
+                || self.check(&Token::Private)
+                || self.check(&Token::Protected)
+            {
                 self.advance();
                 self.expect(Token::Colon).ok();
-            } else if self.check(&Token::SCIn) || self.check(&Token::SCOut) || 
-                      self.check(&Token::SCInout) || self.check(&Token::SCSignal) {
+            } else if self.check(&Token::SCIn)
+                || self.check(&Token::SCOut)
+                || self.check(&Token::SCInout)
+                || self.check(&Token::SCSignal)
+            {
                 members.push(SystemCMember::Port(self.parse_port()?));
             } else if self.check(&Token::SCSignal) {
                 members.push(SystemCMember::Signal(self.parse_signal()?));
-            } else if self.check(&Token::SCMethod) || self.check(&Token::SCThread) || self.check(&Token::SCThreadH) {
+            } else if self.check(&Token::SCMethod)
+                || self.check(&Token::SCThread)
+                || self.check(&Token::SCThreadH)
+            {
                 members.push(SystemCMember::Process(self.parse_process()?));
             } else if self.check(&Token::SCClock) {
                 members.push(SystemCMember::Clock(self.parse_clock()?));
-            } else if self.check(&Token::SCFifo) || self.check(&Token::SCEvent) ||
-                      self.check(&Token::SCMutex) || self.check(&Token::SCSemaphore) {
+            } else if self.check(&Token::SCFifo)
+                || self.check(&Token::SCEvent)
+                || self.check(&Token::SCMutex)
+                || self.check(&Token::SCSemaphore)
+            {
                 members.push(SystemCMember::Channel(self.parse_channel()?));
             } else if self.check(&Token::SCCTor) {
                 // SC_CTOR inside module
@@ -699,22 +817,30 @@ impl Parser {
             self.advance();
         }
 
-        Ok(SystemCNode::Module { name, members, line })
+        Ok(SystemCNode::Module {
+            name,
+            members,
+            line,
+        })
     }
 
     fn parse_port(&mut self) -> Result<SystemCPort, ParseError> {
         let direction = if self.check(&Token::SCIn) {
-            self.advance(); SystemCPortDirection::In
+            self.advance();
+            SystemCPortDirection::In
         } else if self.check(&Token::SCOut) {
-            self.advance(); SystemCPortDirection::Out
+            self.advance();
+            SystemCPortDirection::Out
         } else if self.check(&Token::SCInout) {
-            self.advance(); SystemCPortDirection::InOut
+            self.advance();
+            SystemCPortDirection::InOut
         } else {
-            self.advance(); SystemCPortDirection::Signal
+            self.advance();
+            SystemCPortDirection::Signal
         };
 
         self.expect(Token::LAngle)?;
-        
+
         // Parse template arguments
         let mut template_args = Vec::new();
         while !self.check(&Token::RAngle) && !self.check(&Token::Eof) {
@@ -740,7 +866,7 @@ impl Parser {
     fn parse_signal(&mut self) -> Result<SystemCSignal, ParseError> {
         self.expect(Token::SCSignal)?;
         self.expect(Token::LAngle)?;
-        
+
         let mut template_args = Vec::new();
         while !self.check(&Token::RAngle) && !self.check(&Token::Eof) {
             template_args.push(self.consume_type_name()?);
@@ -752,7 +878,7 @@ impl Parser {
         self.expect(Token::RAngle)?;
 
         let name = self.consume_ident()?;
-        
+
         let initial_value = if self.check(&Token::Assign) {
             self.advance();
             Some(self.consume_ident()?)
@@ -772,11 +898,14 @@ impl Parser {
 
     fn parse_process(&mut self) -> Result<SystemCProcess, ParseError> {
         let kind = if self.check(&Token::SCMethod) {
-            self.advance(); SystemCProcessKind::Method
+            self.advance();
+            SystemCProcessKind::Method
         } else if self.check(&Token::SCThread) {
-            self.advance(); SystemCProcessKind::Thread
+            self.advance();
+            SystemCProcessKind::Thread
         } else {
-            self.advance(); SystemCProcessKind::CThread
+            self.advance();
+            SystemCProcessKind::CThread
         };
 
         self.expect(Token::LParen)?;
@@ -795,11 +924,14 @@ impl Parser {
 
     fn parse_process_stmt(&mut self) -> Result<SystemCStmt, ParseError> {
         let kind = if self.check(&Token::SCMethod) {
-            self.advance(); SystemCProcessKind::Method
+            self.advance();
+            SystemCProcessKind::Method
         } else if self.check(&Token::SCThread) {
-            self.advance(); SystemCProcessKind::Thread
+            self.advance();
+            SystemCProcessKind::Thread
         } else {
-            self.advance(); SystemCProcessKind::CThread
+            self.advance();
+            SystemCProcessKind::CThread
         };
 
         self.expect(Token::LParen)?;
@@ -808,7 +940,8 @@ impl Parser {
         let _line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::SemiColon)?;
 
-        Ok(SystemCStmt::Expr(format!("process {} {}", 
+        Ok(SystemCStmt::Expr(format!(
+            "process {} {}",
             match kind {
                 SystemCProcessKind::Method => "SC_METHOD",
                 SystemCProcessKind::Thread => "SC_THREAD",
@@ -822,10 +955,10 @@ impl Parser {
         self.expect(Token::SCClock)?;
         let name = self.consume_ident()?;
         let line = self.peek().map(|t| t.line).unwrap_or(0);
-        
+
         let mut template_args = Vec::new();
         let mut constructor_args = Vec::new();
-        
+
         if self.check(&Token::LAngle) {
             self.advance();
             while !self.check(&Token::RAngle) && !self.check(&Token::Eof) {
@@ -836,7 +969,7 @@ impl Parser {
             }
             self.expect(Token::RAngle)?;
         }
-        
+
         if self.check(&Token::LParen) {
             self.advance();
             while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
@@ -847,7 +980,7 @@ impl Parser {
             }
             self.expect(Token::RParen)?;
         }
-        
+
         self.expect(Token::SemiColon)?;
 
         Ok(SystemCClock {
@@ -860,18 +993,22 @@ impl Parser {
 
     fn parse_channel(&mut self) -> Result<SystemCChannel, ParseError> {
         let kind = if self.check(&Token::SCFifo) {
-            self.advance(); SystemCChannelKind::Fifo
+            self.advance();
+            SystemCChannelKind::Fifo
         } else if self.check(&Token::SCEvent) {
-            self.advance(); SystemCChannelKind::Event
+            self.advance();
+            SystemCChannelKind::Event
         } else if self.check(&Token::SCMutex) {
-            self.advance(); SystemCChannelKind::Mutex
+            self.advance();
+            SystemCChannelKind::Mutex
         } else {
-            self.advance(); SystemCChannelKind::Semaphore
+            self.advance();
+            SystemCChannelKind::Semaphore
         };
 
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         let mut template_args = Vec::new();
-        
+
         if self.check(&Token::LAngle) {
             self.advance();
             while !self.check(&Token::RAngle) && !self.check(&Token::Eof) {
@@ -918,16 +1055,19 @@ impl Parser {
         Ok(SystemCStmt::Block { stmts: body, line })
     }
 
-fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
+    fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
         self.expect(Token::SCMain)?;
         let line = self.peek().map(|t| t.line).unwrap_or(0);
-        
+
         self.expect(Token::LParen)?;
         let mut params = Vec::new();
         while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
             // Parse parameter: type [name] (simplified)
             let mut param_str = String::new();
-            while !self.check(&Token::Comma) && !self.check(&Token::RParen) && !self.check(&Token::Eof) {
+            while !self.check(&Token::Comma)
+                && !self.check(&Token::RParen)
+                && !self.check(&Token::Eof)
+            {
                 if let Some(tok) = self.peek() {
                     param_str.push_str(&format!("{:?} ", tok.token));
                 }
@@ -941,7 +1081,7 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             }
         }
         self.expect(Token::RParen)?;
-        
+
         self.expect(Token::LBrace)?;
         let mut body = Vec::new();
         while !self.check(&Token::RBrace) && !self.check(&Token::Eof) {
@@ -952,14 +1092,17 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             }
         }
         self.expect(Token::RBrace)?;
-        
+
         Ok(SystemCNode::ScMain { params, body, line })
     }
 
     fn parse_statement(&mut self) -> Result<Option<SystemCStmt>, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
 
-        if self.check(&Token::SCMethod) || self.check(&Token::SCThread) || self.check(&Token::SCThreadH) {
+        if self.check(&Token::SCMethod)
+            || self.check(&Token::SCThread)
+            || self.check(&Token::SCThreadH)
+        {
             Ok(Some(self.parse_process_stmt()?))
         } else if self.check(&Token::If) {
             Ok(Some(self.parse_if_stmt()?))
@@ -979,8 +1122,11 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             Ok(Some(SystemCStmt::Continue { line }))
         } else if self.check(&Token::SCWait) {
             Ok(Some(self.parse_wait_stmt()?))
-        } else if self.check(&Token::SCReportInfo) || self.check(&Token::SCReportWarning) ||
-                  self.check(&Token::SCReportError) || self.check(&Token::SCReportFatal) {
+        } else if self.check(&Token::SCReportInfo)
+            || self.check(&Token::SCReportWarning)
+            || self.check(&Token::SCReportError)
+            || self.check(&Token::SCReportFatal)
+        {
             Ok(Some(self.parse_report_stmt()?))
         } else if self.check(&Token::SCTrace) {
             Ok(Some(self.parse_trace_stmt()?))
@@ -1005,7 +1151,7 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
         } else if self.check_ident() {
             // Could be variable declaration, method call, or assignment
             let first = self.consume_ident()?;
-            
+
             if self.check(&Token::LParen) {
                 // Method call
                 return Ok(Some(self.parse_method_call(first)?));
@@ -1015,7 +1161,9 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
                 if self.check_ident() {
                     let method = self.consume_ident()?;
                     if self.check(&Token::LParen) {
-                        return Ok(Some(self.parse_method_call(format!("{}::{}", first, method))?));
+                        return Ok(Some(
+                            self.parse_method_call(format!("{}::{}", first, method))?,
+                        ));
                     }
                 }
                 // Fall through to expression
@@ -1073,7 +1221,7 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
                     }
                 }
                 self.expect(Token::RAngle)?;
-                
+
                 if self.check_ident() {
                     let name = self.consume_ident()?;
                     let initial_value = if self.check(&Token::Assign) {
@@ -1094,7 +1242,7 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
                     })));
                 }
             }
-            
+
             // Default: expression statement
             self.expect(Token::SemiColon).ok();
             Ok(Some(SystemCStmt::Expr(first)))
@@ -1108,8 +1256,13 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
         let args = self.parse_call_args()?;
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::SemiColon)?;
-        
-        Ok(SystemCStmt::MethodCall { object, method, args, line })
+
+        Ok(SystemCStmt::MethodCall {
+            object,
+            method,
+            args,
+            line,
+        })
     }
 
     fn parse_call_args(&mut self) -> Result<Vec<String>, ParseError> {
@@ -1154,7 +1307,12 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             }
         }
 
-        Ok(SystemCStmt::If { condition, then_branch, else_branch, line })
+        Ok(SystemCStmt::If {
+            condition,
+            then_branch,
+            else_branch,
+            line,
+        })
     }
 
     fn parse_while_stmt(&mut self) -> Result<SystemCStmt, ParseError> {
@@ -1174,28 +1332,32 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             stmts
         };
 
-        Ok(SystemCStmt::While { condition, body, line })
+        Ok(SystemCStmt::While {
+            condition,
+            body,
+            line,
+        })
     }
 
     fn parse_for_stmt(&mut self) -> Result<SystemCStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::For)?;
         self.expect(Token::LParen)?;
-        
+
         let init = if !self.check(&Token::SemiColon) {
             Some(self.consume_ident()?) // simplified
         } else {
             None
         };
         self.expect(Token::SemiColon)?;
-        
+
         let condition = if !self.check(&Token::SemiColon) {
             Some(self.consume_ident()?)
         } else {
             None
         };
         self.expect(Token::SemiColon)?;
-        
+
         let step = if !self.check(&Token::RParen) {
             Some(self.consume_ident()?)
         } else {
@@ -1213,7 +1375,13 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             stmts
         };
 
-        Ok(SystemCStmt::For { init, condition, step, body, line })
+        Ok(SystemCStmt::For {
+            init,
+            condition,
+            step,
+            body,
+            line,
+        })
     }
 
     fn parse_return_stmt(&mut self) -> Result<SystemCStmt, ParseError> {
@@ -1231,10 +1399,10 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
     fn parse_wait_stmt(&mut self) -> Result<SystemCStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::SCWait)?;
-        
+
         let mut amount = None;
         let mut unit = None;
-        
+
         if self.check(&Token::LParen) {
             self.advance();
             if !self.check(&Token::RParen) {
@@ -1246,27 +1414,31 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             }
             self.expect(Token::RParen)?;
         }
-        
+
         self.expect(Token::SemiColon)?;
-        
+
         Ok(SystemCStmt::Wait { amount, unit, line })
     }
 
     fn parse_report_stmt(&mut self) -> Result<SystemCStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         let kind = if self.check(&Token::SCReportInfo) {
-            self.advance(); SystemCReportKind::Info
+            self.advance();
+            SystemCReportKind::Info
         } else if self.check(&Token::SCReportWarning) {
-            self.advance(); SystemCReportKind::Warning
+            self.advance();
+            SystemCReportKind::Warning
         } else if self.check(&Token::SCReportError) {
-            self.advance(); SystemCReportKind::Error
+            self.advance();
+            SystemCReportKind::Error
         } else {
-            self.advance(); SystemCReportKind::Fatal
+            self.advance();
+            SystemCReportKind::Fatal
         };
-        
+
         let args = self.parse_call_args()?;
         self.expect(Token::SemiColon)?;
-        
+
         Ok(SystemCStmt::Report { kind, args, line })
     }
 
@@ -1289,7 +1461,7 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
     fn parse_sensitivity_stmt(&mut self) -> Result<SystemCStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         self.expect(Token::SCSensitive)?;
-        
+
         let mut signals = Vec::new();
         while self.check(&Token::ShiftLeft) {
             self.advance(); // <<
@@ -1303,9 +1475,13 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
                         self.advance(); // (
                         self.expect(Token::RParen)?; // )
                     }
-                    if edge_name == "pos" { SystemCEdge::Pos }
-                    else if edge_name == "neg" { SystemCEdge::Neg }
-                    else { SystemCEdge::None }
+                    if edge_name == "pos" {
+                        SystemCEdge::Pos
+                    } else if edge_name == "neg" {
+                        SystemCEdge::Neg
+                    } else {
+                        SystemCEdge::None
+                    }
                 } else {
                     SystemCEdge::None
                 }
@@ -1316,15 +1492,19 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
                     self.advance(); // (
                     self.expect(Token::RParen)?; // )
                 }
-                if edge_name == "pos" { SystemCEdge::Pos }
-                else if edge_name == "neg" { SystemCEdge::Neg }
-                else { SystemCEdge::None }
+                if edge_name == "pos" {
+                    SystemCEdge::Pos
+                } else if edge_name == "neg" {
+                    SystemCEdge::Neg
+                } else {
+                    SystemCEdge::None
+                }
             } else {
                 SystemCEdge::None
             };
             signals.push(SystemCSensitivity { signal, edge });
         }
-        
+
         self.expect(Token::SemiColon)?;
         Ok(SystemCStmt::Sensitivity { signals, line })
     }
@@ -1335,7 +1515,7 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
         self.expect(Token::LParen)?;
         let expr = self.consume_ident()?; // simplified
         self.expect(Token::RParen)?;
-        
+
         self.expect(Token::LBrace)?;
         let mut cases = Vec::new();
         while !self.check(&Token::RBrace) && !self.check(&Token::Eof) {
@@ -1351,7 +1531,7 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
             }
         }
         self.expect(Token::RBrace)?;
-        
+
         Ok(SystemCStmt::Switch { expr, cases, line })
     }
 
@@ -1359,16 +1539,20 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
         self.expect(Token::Case)?;
         let value = self.consume_ident()?; // simplified
         self.expect(Token::Colon)?;
-        
+
         let mut stmts = Vec::new();
-        while !self.check(&Token::Case) && !self.check(&Token::Default) && !self.check(&Token::RBrace) && !self.check(&Token::Eof) {
+        while !self.check(&Token::Case)
+            && !self.check(&Token::Default)
+            && !self.check(&Token::RBrace)
+            && !self.check(&Token::Eof)
+        {
             if let Some(stmt) = self.parse_statement()? {
                 stmts.push(stmt);
             } else {
                 self.advance();
             }
         }
-        
+
         Ok(SystemCCase { value, stmts })
     }
 
@@ -1376,30 +1560,38 @@ fn parse_sc_main(&mut self) -> Result<SystemCNode, ParseError> {
         self.expect(Token::Case)?;
         let value = self.consume_ident()?;
         self.expect(Token::Colon)?;
-        
+
         let mut stmts = Vec::new();
-        while !self.check(&Token::Case) && !self.check(&Token::Default) && !self.check(&Token::RBrace) && !self.check(&Token::Eof) {
+        while !self.check(&Token::Case)
+            && !self.check(&Token::Default)
+            && !self.check(&Token::RBrace)
+            && !self.check(&Token::Eof)
+        {
             if let Some(stmt) = self.parse_statement()? {
                 stmts.push(stmt);
             } else {
                 self.advance();
             }
         }
-        
+
         Ok(SystemCStmt::CaseLabel { value, stmts })
     }
 
     fn parse_default_label(&mut self) -> Result<SystemCStmt, ParseError> {
         self.expect(Token::Default)?;
         self.expect(Token::Colon)?;
-        
+
         let stmts = self.parse_default_label_stmts()?;
         Ok(SystemCStmt::DefaultLabel { stmts })
     }
 
     fn parse_default_label_stmts(&mut self) -> Result<Vec<SystemCStmt>, ParseError> {
         let mut stmts = Vec::new();
-        while !self.check(&Token::Case) && !self.check(&Token::Default) && !self.check(&Token::RBrace) && !self.check(&Token::Eof) {
+        while !self.check(&Token::Case)
+            && !self.check(&Token::Default)
+            && !self.check(&Token::RBrace)
+            && !self.check(&Token::Eof)
+        {
             if let Some(stmt) = self.parse_statement()? {
                 stmts.push(stmt);
             } else {
@@ -1463,7 +1655,9 @@ mod tests {
         let nodes = parse_systemc(src).unwrap();
         assert_eq!(nodes.len(), 1);
         if let SystemCNode::Module { members, .. } = &nodes[0] {
-            assert!(members.iter().any(|m| matches!(m, SystemCMember::Process(_))));
+            assert!(members
+                .iter()
+                .any(|m| matches!(m, SystemCMember::Process(_))));
         }
     }
 
@@ -1483,10 +1677,13 @@ mod tests {
         let src = "SC_MODULE(test) { sc_in<bool> clk; sc_out<int> data; sc_inout<sc_logic> bidir; sc_signal<int> sig; };";
         let nodes = parse_systemc(src).unwrap();
         if let SystemCNode::Module { members, .. } = &nodes[0] {
-            let ports: Vec<_> = members.iter().filter_map(|m| match m {
-                SystemCMember::Port(p) => Some(p),
-                _ => None,
-            }).collect();
+            let ports: Vec<_> = members
+                .iter()
+                .filter_map(|m| match m {
+                    SystemCMember::Port(p) => Some(p),
+                    _ => None,
+                })
+                .collect();
             assert_eq!(ports.len(), 4);
         }
     }
@@ -1496,10 +1693,13 @@ mod tests {
         let src = "SC_MODULE(test) { sc_clock clk; sc_clock fast_clk(\"fast\", 10, SC_NS); };";
         let nodes = parse_systemc(src).unwrap();
         if let SystemCNode::Module { members, .. } = &nodes[0] {
-            let clocks: Vec<_> = members.iter().filter_map(|m| match m {
-                SystemCMember::Clock(c) => Some(c),
-                _ => None,
-            }).collect();
+            let clocks: Vec<_> = members
+                .iter()
+                .filter_map(|m| match m {
+                    SystemCMember::Clock(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
             assert_eq!(clocks.len(), 2);
         }
     }
@@ -1509,10 +1709,13 @@ mod tests {
         let src = "SC_MODULE(test) { sc_fifo<int> data_fifo; sc_event done_evt; sc_mutex bus_mutex; sc_semaphore port_sem; };";
         let nodes = parse_systemc(src).unwrap();
         if let SystemCNode::Module { members, .. } = &nodes[0] {
-            let channels: Vec<_> = members.iter().filter_map(|m| match m {
-                SystemCMember::Channel(c) => Some(c),
-                _ => None,
-            }).collect();
+            let channels: Vec<_> = members
+                .iter()
+                .filter_map(|m| match m {
+                    SystemCMember::Channel(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
             assert_eq!(channels.len(), 4);
         }
     }

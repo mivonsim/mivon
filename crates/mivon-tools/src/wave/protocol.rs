@@ -461,15 +461,13 @@ pub(crate) fn check_ahb(data: &VcdData) -> Result<Vec<Violation>, SimError> {
         // Aturan 4: HRESP=ERROR saat transfer selesai (span aktif + HREADY=1).
         // Dilewati bila hresp tak ada di VCD. hr: Option<bool> (None bila
         // hresp absen); Some(true) = ERROR.
-        if span_active && rdy
-            && hr == Some(true) {
-                out.push(Violation {
-                    time: t,
-                    rule: "AHB-HRESP-ERROR",
-                    detail: "Transfer selesai (HREADY=1) namun HRESP=ERROR (respon error)"
-                        .to_string(),
-                });
-            }
+        if span_active && rdy && hr == Some(true) {
+            out.push(Violation {
+                time: t,
+                rule: "AHB-HRESP-ERROR",
+                detail: "Transfer selesai (HREADY=1) namun HRESP=ERROR (respon error)".to_string(),
+            });
+        }
     }
     Ok(out)
 }

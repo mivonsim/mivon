@@ -171,10 +171,7 @@ mod tests {
         mgr.register("gpu1", HwAccelTarget::Gpu);
         let mut list = mgr.list_accelerators();
         list.sort();
-        assert_eq!(
-            list,
-            vec!["fpga1".to_string(), "gpu1".to_string()]
-        );
+        assert_eq!(list, vec!["fpga1".to_string(), "gpu1".to_string()]);
         assert_eq!(mgr.count(), 2);
     }
 

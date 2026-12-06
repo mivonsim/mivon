@@ -236,14 +236,35 @@ mod tests {
     #[test]
     fn node_id_depends_on_every_field() {
         let base = fingerprint("parse", 1, b"a.sv", &[], 0, "v1", "sv", 1);
-        assert_eq!(base, fingerprint("parse", 1, b"a.sv", &[], 0, "v1", "sv", 1));
-        assert_ne!(base, fingerprint("parse", 2, b"a.sv", &[], 0, "v1", "sv", 1));
+        assert_eq!(
+            base,
+            fingerprint("parse", 1, b"a.sv", &[], 0, "v1", "sv", 1)
+        );
+        assert_ne!(
+            base,
+            fingerprint("parse", 2, b"a.sv", &[], 0, "v1", "sv", 1)
+        );
         assert_ne!(base, fingerprint("elab", 1, b"a.sv", &[], 0, "v1", "sv", 1));
-        assert_ne!(base, fingerprint("parse", 1, b"b.sv", &[], 0, "v1", "sv", 1));
-        assert_ne!(base, fingerprint("parse", 1, b"a.sv", &[], 7, "v1", "sv", 1));
-        assert_ne!(base, fingerprint("parse", 1, b"a.sv", &[], 0, "v2", "sv", 1));
-        assert_ne!(base, fingerprint("parse", 1, b"a.sv", &[], 0, "v1", "vhdl", 1));
-        assert_ne!(base, fingerprint("parse", 1, b"a.sv", &[], 0, "v1", "sv", 2));
+        assert_ne!(
+            base,
+            fingerprint("parse", 1, b"b.sv", &[], 0, "v1", "sv", 1)
+        );
+        assert_ne!(
+            base,
+            fingerprint("parse", 1, b"a.sv", &[], 7, "v1", "sv", 1)
+        );
+        assert_ne!(
+            base,
+            fingerprint("parse", 1, b"a.sv", &[], 0, "v2", "sv", 1)
+        );
+        assert_ne!(
+            base,
+            fingerprint("parse", 1, b"a.sv", &[], 0, "v1", "vhdl", 1)
+        );
+        assert_ne!(
+            base,
+            fingerprint("parse", 1, b"a.sv", &[], 0, "v1", "sv", 2)
+        );
         assert_ne!(
             base,
             fingerprint(

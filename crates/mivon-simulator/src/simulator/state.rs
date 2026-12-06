@@ -242,11 +242,13 @@ impl std::fmt::Debug for SignalCell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SignalCell")
             .field("width", &self.width())
-            .field("changed", &self.changed.load(std::sync::atomic::Ordering::Relaxed))
+            .field(
+                "changed",
+                &self.changed.load(std::sync::atomic::Ordering::Relaxed),
+            )
             .finish()
     }
 }
-
 
 pub struct SimulationState {
     pub signals: Vec<LogicVec>,
@@ -325,10 +327,8 @@ impl SimulationState {
         }
 
         // ARSITEKTUR-04 Stage 1: inisialisasi signal_cells paralel dengan signals.
-        let signal_cells_vec: Vec<SignalCell> = signals
-            .iter()
-            .map(|s| SignalCell::new(s.clone()))
-            .collect();
+        let signal_cells_vec: Vec<SignalCell> =
+            signals.iter().map(|s| SignalCell::new(s.clone())).collect();
 
         let changed = vec![true; signals.len()];
         // AtomicBool doesn't implement Clone, so build vec manually
@@ -541,14 +541,14 @@ impl SimulationState {
         let snapshot_epoch = self.rcu_epoch.load(Ordering::Relaxed);
         let mut snapshot = Vec::with_capacity(self.signal_cells.len());
         let mut cell_epochs = Vec::with_capacity(self.signal_cells.len());
-        
+
         // First pass: read all cells
         for cell in &self.signal_cells {
             let (val, epoch) = cell.read_current_with_epoch();
             snapshot.push(val);
             cell_epochs.push(epoch);
         }
-        
+
         // ARSITEKTUR-04 Stage 5: Re-read cells modified after snapshot started.
         // For multi-writer scenarios, if a cell's epoch > snapshot_epoch,
         // it was modified during our reads — re-read to get consistent value.
@@ -559,7 +559,7 @@ impl SimulationState {
                 snapshot[i] = val;
             }
         }
-        
+
         std::sync::Arc::new(snapshot)
     }
 
@@ -965,10 +965,11 @@ mod tests {
         // Semua hasil read harus 0..8 (salah satu dari tulisan thread).
         for r in &results {
             let v: u64 = r.bits.iter().rev().fold(0u64, |acc, b| {
-                (acc << 1) | match b {
-                    mivon_core::LogicVal::One => 1,
-                    _ => 0,
-                }
+                (acc << 1)
+                    | match b {
+                        mivon_core::LogicVal::One => 1,
+                        _ => 0,
+                    }
             });
             assert!(v < 8, "read value {v} di luar range 0..8");
         }

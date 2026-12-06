@@ -20,11 +20,19 @@ pub struct CstNode {
 
 impl CstNode {
     pub fn token(token: Token) -> Self {
-        Self { token, leading_trivia: String::new(), children: Vec::new() }
+        Self {
+            token,
+            leading_trivia: String::new(),
+            children: Vec::new(),
+        }
     }
 
     pub fn with_trivia(token: Token, leading_trivia: String) -> Self {
-        Self { token, leading_trivia, children: Vec::new() }
+        Self {
+            token,
+            leading_trivia,
+            children: Vec::new(),
+        }
     }
 
     pub fn add_child(mut self, child: CstNode) -> Self {
@@ -42,7 +50,9 @@ pub struct CstTree {
 
 impl CstTree {
     pub fn root(token: Token) -> Self {
-        Self { root: CstNode::token(token) }
+        Self {
+            root: CstNode::token(token),
+        }
     }
 
     /// Bangun pohon lossless dari daftar token: setiap token menjadi anak
@@ -109,7 +119,10 @@ mod tests {
 
     #[test]
     fn leading_trivia_is_preserved() {
-        let node = CstNode::with_trivia(Token::Ident(Symbol::intern("clk")), "  // comment\n".to_string());
+        let node = CstNode::with_trivia(
+            Token::Ident(Symbol::intern("clk")),
+            "  // comment\n".to_string(),
+        );
         assert_eq!(node.leading_trivia, "  // comment\n");
         assert!(matches!(node.token, Token::Ident(_)));
     }
@@ -126,10 +139,14 @@ mod tests {
         a = a.add_child(b);
         root = root.add_child(a).add_child(d);
 
-        let toks: Vec<_> = root.tokens().iter().map(|t| match t {
-            Token::Ident(s) => s.as_str().to_string(),
-            other => format!("{:?}", other),
-        }).collect();
+        let toks: Vec<_> = root
+            .tokens()
+            .iter()
+            .map(|t| match t {
+                Token::Ident(s) => s.as_str().to_string(),
+                other => format!("{:?}", other),
+            })
+            .collect();
         assert_eq!(toks, vec!["Module", "a", "b", "c", "d"]);
     }
 
@@ -164,7 +181,9 @@ mod tests {
             Token::Semi,
         ];
         let tree = CstTree::from_tokens(&toks);
-        let found = tree.root.find_by_token(|t| matches!(t, Token::Ident(s) if s == "top"));
+        let found = tree
+            .root
+            .find_by_token(|t| matches!(t, Token::Ident(s) if s == "top"));
         assert!(found.is_some());
         assert!(matches!(found.unwrap().token, Token::Ident(_)));
     }

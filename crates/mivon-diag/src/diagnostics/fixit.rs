@@ -187,14 +187,7 @@ mod tests {
 
     #[test]
     fn test_fixithint_delete() {
-        let hint = FixItHint::delete(
-            "baz.sv",
-            5,
-            1,
-            5,
-            10,
-            "Remove unused signal".to_string(),
-        );
+        let hint = FixItHint::delete("baz.sv", 5, 1, 5, 10, "Remove unused signal".to_string());
         assert_eq!(hint.file, "baz.sv");
         assert_eq!(hint.start_line, 5);
         assert_eq!(hint.start_col, 1);

@@ -35,7 +35,11 @@ impl Dac {
 
     /// Konversi nilai digital ke tegangan analog.
     pub fn convert(&self, digital: &LogicVec) -> AnalogSignal {
-        let max_val: u64 = if self.width == 0 { 1 } else { (1u64 << self.width) - 1 };
+        let max_val: u64 = if self.width == 0 {
+            1
+        } else {
+            (1u64 << self.width) - 1
+        };
         let raw = digital.to_u64();
         let clamped = raw.min(max_val);
         let voltage = if max_val == 0 {
@@ -63,7 +67,11 @@ impl Adc {
 
     /// Konversi tegangan analog ke nilai digital.
     pub fn convert(&self, analog: &AnalogSignal) -> LogicVec {
-        let max_val: u64 = if self.width == 0 { 1 } else { (1u64 << self.width) - 1 };
+        let max_val: u64 = if self.width == 0 {
+            1
+        } else {
+            (1u64 << self.width) - 1
+        };
         let clamped_v = analog.voltage.clamp(0.0, self.vref);
         let raw = if self.vref == 0.0 {
             0
@@ -128,7 +136,10 @@ mod tests {
         let dac = Dac::new(3.3, 8);
         let max_digital = LogicVec::from_u64(255, 8);
         let analog = dac.convert(&max_digital);
-        assert!((analog.voltage - 3.3).abs() < 1e-6, "full scale should be 3.3V");
+        assert!(
+            (analog.voltage - 3.3).abs() < 1e-6,
+            "full scale should be 3.3V"
+        );
     }
 
     #[test]
@@ -169,10 +180,15 @@ mod tests {
         let adc = Adc::new(5.0, 10);
         let dac = Dac::new(5.0, 10);
         let test_voltage = 2.5;
-        let analog = AnalogSignal { voltage: test_voltage };
+        let analog = AnalogSignal {
+            voltage: test_voltage,
+        };
         let digital = adc.convert(&analog);
         let back = dac.convert(&digital);
-        assert!((back.voltage - test_voltage).abs() < 0.01, "roundtrip should be close");
+        assert!(
+            (back.voltage - test_voltage).abs() < 0.01,
+            "roundtrip should be close"
+        );
     }
 
     #[test]
@@ -227,7 +243,9 @@ mod tests {
         for _ in 0..5000 {
             rc.step(analog.voltage, 1e-6);
         }
-        let digital_out = adc.convert(&AnalogSignal { voltage: rc.voltage() });
+        let digital_out = adc.convert(&AnalogSignal {
+            voltage: rc.voltage(),
+        });
         assert!(
             (digital_out.to_u64() as i64 - 128i64).abs() < 10,
             "mixed-signal chain should preserve value roughly, got {}",

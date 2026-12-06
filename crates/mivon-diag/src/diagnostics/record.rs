@@ -326,16 +326,14 @@ mod tests {
 
     #[test]
     fn test_with_note() {
-        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err")
-            .with_note("note message");
+        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err").with_note("note message");
         assert_eq!(d.notes.len(), 1);
         assert_eq!(d.notes[0].message, "note message");
     }
 
     #[test]
     fn test_with_hint() {
-        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err")
-            .with_hint("try this");
+        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err").with_hint("try this");
         assert_eq!(d.hints.len(), 1);
         assert_eq!(d.hints[0], "try this");
     }
@@ -349,8 +347,8 @@ mod tests {
 
     #[test]
     fn test_with_suggestion() {
-        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err")
-            .with_suggestion("suggestion text");
+        let d =
+            Diagnostic::error(DiagCode::UndefinedSignal, "err").with_suggestion("suggestion text");
         assert_eq!(d.suggestion, Some(Cow::Borrowed("suggestion text")));
     }
 
@@ -365,8 +363,8 @@ mod tests {
             seed: Some(42),
             process: Some("always_ff".to_string()),
         };
-        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err")
-            .with_runtime_context(ctx.clone());
+        let d =
+            Diagnostic::error(DiagCode::UndefinedSignal, "err").with_runtime_context(ctx.clone());
         let rc = d.runtime_context.expect("runtime context should be set");
         assert_eq!(rc.time, Some("100ns".to_string()));
         assert_eq!(rc.delta, Some(5));
@@ -391,14 +389,19 @@ mod tests {
 
     #[test]
     fn test_with_example() {
-        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err")
-            .with_example("example code");
+        let d = Diagnostic::error(DiagCode::UndefinedSignal, "err").with_example("example code");
         assert_eq!(d.example, Some(Cow::Borrowed("example code")));
     }
 
     #[test]
     fn test_with_fix_it() {
-        let fix_it = FixItHint::insert("foo.sv", 1, 1, "import std;".to_string(), "add import".to_string());
+        let fix_it = FixItHint::insert(
+            "foo.sv",
+            1,
+            1,
+            "import std;".to_string(),
+            "add import".to_string(),
+        );
         let d = Diagnostic::error(DiagCode::UndefinedSignal, "err").with_fix_it(fix_it.clone());
         assert_eq!(d.fix_its.len(), 1);
         assert_eq!(d.fix_its[0].file, fix_it.file);

@@ -22,10 +22,10 @@ use crate::{
 
 use mivon_api::debugger::Debugger;
 use mivon_api::read_project_file;
+use mivon_api::simulator::vip_checker::VipProtocol;
 use mivon_api::simulator::Breakpoint;
 use mivon_api::simulator::DebugMode;
 use mivon_api::simulator::SimulationEngine;
-use mivon_api::simulator::vip_checker::VipProtocol;
 use mivon_api::simulator::Watchpoint;
 use mivon_api::waveform::VcdWriter;
 use mivon_api::SessionConfig;

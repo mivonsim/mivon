@@ -81,41 +81,41 @@ pub enum Token {
     Double,
     Float,
     // Operators and punctuation
-    SemiColon,      // ;
-    Colon,          // :
-    Comma,          // ,
-    Dot,            // .
-    Arrow,          // ->
-    Scope,          // ::
-    LParen,         // (
-    RParen,         // )
-    LBracket,       // [
-    RBracket,       // ]
-    LBrace,         // {
-    RBrace,         // }
-    LAngle,         // <
-    RAngle,         // >
-    Assign,         // =
-    Lt,             // <
-    Gt,             // >
-    Le,             // <=
-    Ge,             // >=
-    Eq,             // ==
-    Neq,            // !=
-    Plus,           // +
-    Minus,          // -
-    Star,           // *
-    Slash,          // /
-    Mod,            // %
-    BitAnd,         // &
-    BitOr,          // |
-    BitXor,         // ^
-    BitNot,         // ~
-    LogicalAnd,     // &&
-    LogicalOr,      // ||
-    LogicalNot,     // !
-    ShiftLeft,      // <<
-    ShiftRight,     // >>
+    SemiColon,  // ;
+    Colon,      // :
+    Comma,      // ,
+    Dot,        // .
+    Arrow,      // ->
+    Scope,      // ::
+    LParen,     // (
+    RParen,     // )
+    LBracket,   // [
+    RBracket,   // ]
+    LBrace,     // {
+    RBrace,     // }
+    LAngle,     // <
+    RAngle,     // >
+    Assign,     // =
+    Lt,         // <
+    Gt,         // >
+    Le,         // <=
+    Ge,         // >=
+    Eq,         // ==
+    Neq,        // !=
+    Plus,       // +
+    Minus,      // -
+    Star,       // *
+    Slash,      // /
+    Mod,        // %
+    BitAnd,     // &
+    BitOr,      // |
+    BitXor,     // ^
+    BitNot,     // ~
+    LogicalAnd, // &&
+    LogicalOr,  // ||
+    LogicalNot, // !
+    ShiftLeft,  // <<
+    ShiftRight, // >>
     // Literals
     Ident(String),
     StringLit(String),
@@ -123,7 +123,7 @@ pub enum Token {
     IntegerLit(String),
     FloatLit(String),
     // Preprocessor
-    Hash,           // #
+    Hash, // #
     // Special
     Eof,
 }
@@ -356,7 +356,13 @@ impl Lexer {
             if c.is_ascii_digit() {
                 num.push(c);
                 self.advance();
-            } else if c == '.' && !has_dot && self.peek_char(1).map(|c| c.is_ascii_digit()).unwrap_or(false) {
+            } else if c == '.'
+                && !has_dot
+                && self
+                    .peek_char(1)
+                    .map(|c| c.is_ascii_digit())
+                    .unwrap_or(false)
+            {
                 has_dot = true;
                 num.push(c);
                 self.advance();
@@ -441,7 +447,10 @@ impl Lexer {
         let token = match self.current_char() {
             None => Token::Eof,
             Some(c) => match c {
-                ';' => { self.advance(); Token::SemiColon }
+                ';' => {
+                    self.advance();
+                    Token::SemiColon
+                }
                 ':' => {
                     self.advance();
                     if self.current_char() == Some(':') {
@@ -451,7 +460,10 @@ impl Lexer {
                         Token::Colon
                     }
                 }
-                ',' => { self.advance(); Token::Comma }
+                ',' => {
+                    self.advance();
+                    Token::Comma
+                }
                 '.' => {
                     self.advance();
                     if self.current_char() == Some('*') {
@@ -461,12 +473,30 @@ impl Lexer {
                         Token::Dot
                     }
                 }
-                '(' => { self.advance(); Token::LParen }
-                ')' => { self.advance(); Token::RParen }
-                '[' => { self.advance(); Token::LBracket }
-                ']' => { self.advance(); Token::RBracket }
-                '{' => { self.advance(); Token::LBrace }
-                '}' => { self.advance(); Token::RBrace }
+                '(' => {
+                    self.advance();
+                    Token::LParen
+                }
+                ')' => {
+                    self.advance();
+                    Token::RParen
+                }
+                '[' => {
+                    self.advance();
+                    Token::LBracket
+                }
+                ']' => {
+                    self.advance();
+                    Token::RBracket
+                }
+                '{' => {
+                    self.advance();
+                    Token::LBrace
+                }
+                '}' => {
+                    self.advance();
+                    Token::RBrace
+                }
                 '<' => {
                     self.advance();
                     if self.current_char() == Some('<') {
@@ -509,7 +539,10 @@ impl Lexer {
                         Token::LogicalNot
                     }
                 }
-                '+' => { self.advance(); Token::Plus }
+                '+' => {
+                    self.advance();
+                    Token::Plus
+                }
                 '-' => {
                     self.advance();
                     if self.current_char() == Some('>') {
@@ -519,9 +552,18 @@ impl Lexer {
                         Token::Minus
                     }
                 }
-                '*' => { self.advance(); Token::Star }
-                '/' => { self.advance(); Token::Slash }
-                '%' => { self.advance(); Token::Mod }
+                '*' => {
+                    self.advance();
+                    Token::Star
+                }
+                '/' => {
+                    self.advance();
+                    Token::Slash
+                }
+                '%' => {
+                    self.advance();
+                    Token::Mod
+                }
                 '&' => {
                     self.advance();
                     if self.current_char() == Some('&') {
@@ -540,11 +582,23 @@ impl Lexer {
                         Token::BitOr
                     }
                 }
-                '^' => { self.advance(); Token::BitXor }
-                '~' => { self.advance(); Token::BitNot }
-                '#' => { self.advance(); Token::Hash }
-                '\'' => { self.advance(); Token::CharLit(self.read_char()) }
-                '"' => { Token::StringLit(self.read_string()) }
+                '^' => {
+                    self.advance();
+                    Token::BitXor
+                }
+                '~' => {
+                    self.advance();
+                    Token::BitNot
+                }
+                '#' => {
+                    self.advance();
+                    Token::Hash
+                }
+                '\'' => {
+                    self.advance();
+                    Token::CharLit(self.read_char())
+                }
+                '"' => Token::StringLit(self.read_string()),
                 c if c.is_ascii_digit() => {
                     let (num, has_dot) = self.read_number();
                     if has_dot {

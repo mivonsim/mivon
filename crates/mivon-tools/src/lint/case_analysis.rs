@@ -10,20 +10,20 @@ pub(crate) fn find_case_analysis(scope: &str, stmts: &[Stmt], out: &mut Vec<Find
             Stmt::Case { items, default, .. }
             | Stmt::CaseX { items, default, .. }
             | Stmt::CaseZ { items, default, .. }
-                if default.is_none() && !items.is_empty() => {
-                    out.push(Finding {
-                        module: scope.to_string(),
-                        check: "case",
-                        severity: "W",
-                        message: format!(
-                            "case tanpa 'default' ({} item) → potensi latch atau nilai tak terdefinisi",
-                            items.len()
-                        ),
-                    });
-                }
-            Stmt::UniqueCase { items, default, .. }
-                if default.is_none() && !items.is_empty() => {
-                    out.push(Finding {
+                if default.is_none() && !items.is_empty() =>
+            {
+                out.push(Finding {
+                    module: scope.to_string(),
+                    check: "case",
+                    severity: "W",
+                    message: format!(
+                        "case tanpa 'default' ({} item) → potensi latch atau nilai tak terdefinisi",
+                        items.len()
+                    ),
+                });
+            }
+            Stmt::UniqueCase { items, default, .. } if default.is_none() && !items.is_empty() => {
+                out.push(Finding {
                         module: scope.to_string(),
                         check: "case_unique",
                         severity: "W",
@@ -32,10 +32,9 @@ pub(crate) fn find_case_analysis(scope: &str, stmts: &[Stmt], out: &mut Vec<Find
                             items.len()
                         ),
                     });
-                }
-            Stmt::PriorityCase { items, default, .. }
-                if default.is_none() && !items.is_empty() => {
-                    out.push(Finding {
+            }
+            Stmt::PriorityCase { items, default, .. } if default.is_none() && !items.is_empty() => {
+                out.push(Finding {
                         module: scope.to_string(),
                         check: "case_priority",
                         severity: "W",
@@ -44,7 +43,7 @@ pub(crate) fn find_case_analysis(scope: &str, stmts: &[Stmt], out: &mut Vec<Find
                             items.len()
                         ),
                     });
-                }
+            }
             Stmt::Unique0Case { .. } => {}
             Stmt::Block { stmts }
             | Stmt::NamedBlock { stmts, .. }

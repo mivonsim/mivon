@@ -488,7 +488,9 @@ create_clock -name clk -period 10.0 -waveform {0 5} [get_ports clk]
         let doc = SdcDocument::parse(sdc).unwrap();
         let clocks = doc.clocks();
         assert_eq!(clocks.len(), 2);
-        assert!(clocks.iter().all(|c| matches!(c, SdcConstraint::CreateClock { .. })));
+        assert!(clocks
+            .iter()
+            .all(|c| matches!(c, SdcConstraint::CreateClock { .. })));
     }
 
     #[test]

@@ -67,10 +67,11 @@ impl SimulationEngine {
         type_param: &str,
     ) -> Option<LogicVec> {
         // 1) Exact match — kemenangan penuh.
-        if let Some(v) = self
-            .uvm_config_db_data
-            .get(&(inst_name.to_string(), field_name.to_string(), type_param.to_string()))
-        {
+        if let Some(v) = self.uvm_config_db_data.get(&(
+            inst_name.to_string(),
+            field_name.to_string(),
+            type_param.to_string(),
+        )) {
             return Some(v.clone());
         }
         // 2) Wildcard — pilih pattern paling spesifik yang match (abaikan type_param
@@ -102,7 +103,8 @@ impl SimulationEngine {
         field_name: &str,
         type_param: &str,
     ) -> bool {
-        self.config_db_find(inst_name, field_name, type_param).is_some()
+        self.config_db_find(inst_name, field_name, type_param)
+            .is_some()
     }
 
     /// VERIF-07: cari nilai uvm_resource_db — exact match dulu, lalu

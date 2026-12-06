@@ -162,9 +162,7 @@ fn collect_signal_ids_from_stmt(stmt: &IrStmt, used: &mut HashSet<SignalId>) {
             }
         }
         IrStmt::Foreach {
-            array_var,
-            body,
-            ..
+            array_var, body, ..
         } => {
             collect_signal_ids_from_expr(array_var, used);
             for s in body {
@@ -193,10 +191,7 @@ fn collect_signal_ids_from_stmt(stmt: &IrStmt, used: &mut HashSet<SignalId>) {
         }
         IrStmt::SysFinish | IrStmt::Null => {}
         IrStmt::EventControl {
-            sigs,
-            body,
-            iff,
-            ..
+            sigs, body, iff, ..
         } => {
             for (sig_id, _) in sigs {
                 used.insert(*sig_id);
@@ -526,10 +521,7 @@ pub fn remap_signal_ids_in_stmt(stmt: &mut IrStmt, mapping: &HashMap<SignalId, S
                 remap_signal_ids_in_stmt(s, mapping);
             }
         }
-        IrStmt::Foreach {
-            body,
-            ..
-        } => {
+        IrStmt::Foreach { body, .. } => {
             for s in body {
                 remap_signal_ids_in_stmt(s, mapping);
             }
@@ -556,10 +548,7 @@ pub fn remap_signal_ids_in_stmt(stmt: &mut IrStmt, mapping: &HashMap<SignalId, S
         }
         IrStmt::SysFinish | IrStmt::Null => {}
         IrStmt::EventControl {
-            sigs,
-            body,
-            iff,
-            ..
+            sigs, body, iff, ..
         } => {
             for (sig_id, _) in sigs.iter_mut() {
                 if let Some(&new_id) = mapping.get(sig_id) {
@@ -906,9 +895,7 @@ fn eliminate_unused_signals_in_module(module: &mut IrModule) -> bool {
         let remapped: HashMap<Symbol, SignalId> = inst
             .port_map
             .iter()
-            .filter_map(|(name, sig_id)| {
-                old_to_new.get(sig_id).map(|new_id| (*name, *new_id))
-            })
+            .filter_map(|(name, sig_id)| old_to_new.get(sig_id).map(|new_id| (*name, *new_id)))
             .collect();
         inst.port_map = Arc::new(remapped);
     }
@@ -920,14 +907,10 @@ fn eliminate_unused_signals_in_module(module: &mut IrModule) -> bool {
 fn collect_signal_ids_from_process(process: &Process, used: &mut HashSet<SignalId>) {
     match process {
         Process::Combinational {
-            sensitivity,
-            body,
-            ..
+            sensitivity, body, ..
         }
         | Process::CombReactive {
-            sensitivity,
-            body,
-            ..
+            sensitivity, body, ..
         } => {
             for sens in sensitivity {
                 used.insert(sens.sig_id);
@@ -937,10 +920,7 @@ fn collect_signal_ids_from_process(process: &Process, used: &mut HashSet<SignalI
             }
         }
         Process::Sequential {
-            clock,
-            reset,
-            body,
-            ..
+            clock, reset, body, ..
         } => {
             match clock {
                 ClockEdge::PosEdge(sig_id) | ClockEdge::NegEdge(sig_id) => {
@@ -984,8 +964,7 @@ pub fn remap_signal_ids_in_process(process: &mut Process, mapping: &HashMap<Sign
     }
     // Remap sensitivity/clock/reset signal IDs
     match process {
-        Process::Combinational { sensitivity, .. }
-        | Process::CombReactive { sensitivity, .. } => {
+        Process::Combinational { sensitivity, .. } | Process::CombReactive { sensitivity, .. } => {
             for sens in sensitivity.iter_mut() {
                 if let Some(&new_id) = mapping.get(&sens.sig_id) {
                     sens.sig_id = new_id;
@@ -1800,7 +1779,7 @@ impl IrSequence {
                 .max_cycles()
                 .and_then(|am| b.max_cycles().map(|bm| am.max(bm))),
             IrSequence::Repeat(seq, n) => seq.max_cycles().map(|m| m * n),
-            IrSequence::GotoRepeat(_) => None, // unbounded
+            IrSequence::GotoRepeat(_) => None,     // unbounded
             IrSequence::GotoRepeatPlus(_) => None, // unbounded
             IrSequence::Implication(ante, cons) => ante
                 .max_cycles()

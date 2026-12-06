@@ -14,12 +14,14 @@ pub(crate) fn save_lint_cache(args: &LintArgs, findings: &[Finding]) {
     let payload = LintPayload {
         findings: findings
             .iter()
-            .map(|f| mivon_compiler::node_cache::cache::pipeline::LintFinding {
-                module: f.module.clone(),
-                check: f.check.to_string(),
-                severity: f.severity.to_string(),
-                message: f.message.clone(),
-            })
+            .map(
+                |f| mivon_compiler::node_cache::cache::pipeline::LintFinding {
+                    module: f.module.clone(),
+                    check: f.check.to_string(),
+                    severity: f.severity.to_string(),
+                    message: f.message.clone(),
+                },
+            )
             .collect(),
     };
     if let Ok(bytes) = bincode::serialize(&payload) {

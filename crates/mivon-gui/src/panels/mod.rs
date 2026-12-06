@@ -1,24 +1,25 @@
-//! Panel-panel TUI: toolbar, sidebar, editor, bottom tabs, dan setiap tab isi.
+//! Panels — semua panel analisis untuk Hardware Investigation Workbench.
 
-pub mod assertions;
-pub mod benchmark;
-pub mod bottom_tabs;
-pub mod console;
-pub mod command_palette;
 pub mod coverage;
-pub mod debugger;
-pub mod dependency;
-pub mod editor;
-pub mod pipeline;
-pub mod problems;
-pub mod regression;
-pub mod search;
-pub mod synthesis;
-pub mod formal;
-pub mod ci;
-pub mod sidebar;
-pub mod signals;
-pub mod terminal;
-pub mod toolbar;
+pub mod debug_investigation;
+pub mod design_explorer;
+pub mod differential;
+pub mod overview;
+pub mod reports;
+pub mod simulation;
+pub mod statusbar;
 pub mod trace;
+pub mod verification;
 pub mod waveform;
+
+pub use coverage::CoveragePanel;
+pub use debug_investigation::DebugInvestigationPanel;
+pub use design_explorer::DesignExplorerPanel;
+pub use differential::DifferentialPanel;
+pub use overview::OverviewPanel;
+pub use reports::ReportsPanel;
+pub use simulation::SimulationPanel;
+pub use statusbar::StatusbarPanel;
+pub use trace::TracePanel;
+pub use verification::VerificationPanel;
+pub use waveform::WaveformPanel;

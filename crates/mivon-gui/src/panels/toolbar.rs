@@ -47,8 +47,8 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     f.render_widget(brand, chunks[0]);
 
     // Max time.
-    let max_time =
-        Paragraph::new(format!("T={}", state.max_time)).style(Style::default().fg(theme.highlight()));
+    let max_time = Paragraph::new(format!("T={}", state.max_time))
+        .style(Style::default().fg(theme.highlight()));
     f.render_widget(max_time, chunks[1]);
 
     // Run / Stop / Pause indicator.

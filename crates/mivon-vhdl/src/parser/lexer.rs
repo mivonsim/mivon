@@ -71,33 +71,33 @@ pub enum Token {
     All,
     Others_,
     // Operators and punctuation
-    SemiColon,      // ;
-    Colon,          // :
-    Comma,          // ,
-    Dot,            // .
-    Arrow,          // =>
-    Assign,         // <=
-    VarAssign,      // :=
-    LParen,         // (
-    RParen,         // )
-    LBracket,       // [
-    RBracket,       // ]
-    LBrace,         // {
-    RBrace,         // {
+    SemiColon, // ;
+    Colon,     // :
+    Comma,     // ,
+    Dot,       // .
+    Arrow,     // =>
+    Assign,    // <=
+    VarAssign, // :=
+    LParen,    // (
+    RParen,    // )
+    LBracket,  // [
+    RBracket,  // ]
+    LBrace,    // {
+    RBrace,    // {
     // Comparison
-    Eq,             // =
-    Neq,            // /=
-    Lt,             // <
-    Le,             // <=
-    Gt,             // >
-    Ge,             // >=
+    Eq,  // =
+    Neq, // /=
+    Lt,  // <
+    Le,  // <=
+    Gt,  // >
+    Ge,  // >=
     // Arithmetic
-    Plus,           // +
-    Minus,          // -
-    Star,           // *
-    Slash,          // /
-    DoubleStar,     // **
-    Ampersand,      // &
+    Plus,       // +
+    Minus,      // -
+    Star,       // *
+    Slash,      // /
+    DoubleStar, // **
+    Ampersand,  // &
     // Logical
     And,
     Or,
@@ -113,9 +113,9 @@ pub enum Token {
     IntegerLit(String),
     RealLit(String),
     // Special
-    At,             // @
-    Hash,           // #
-    Tick,           // '
+    At,   // @
+    Hash, // #
+    Tick, // '
     // Comments/Whitespace handled by lexer
     Eof,
 }
@@ -323,7 +323,13 @@ impl Lexer {
             if c.is_ascii_digit() {
                 num.push(c);
                 self.advance();
-            } else if c == '.' && !has_dot && self.peek_char(1).map(|c| c.is_ascii_digit()).unwrap_or(false) {
+            } else if c == '.'
+                && !has_dot
+                && self
+                    .peek_char(1)
+                    .map(|c| c.is_ascii_digit())
+                    .unwrap_or(false)
+            {
                 has_dot = true;
                 num.push(c);
                 self.advance();
@@ -387,7 +393,10 @@ impl Lexer {
         let token = match self.current_char() {
             None => Token::Eof,
             Some(c) => match c {
-                ';' => { self.advance(); Token::SemiColon }
+                ';' => {
+                    self.advance();
+                    Token::SemiColon
+                }
                 ':' => {
                     self.advance();
                     if self.current_char() == Some('=') {
@@ -397,7 +406,10 @@ impl Lexer {
                         Token::Colon
                     }
                 }
-                ',' => { self.advance(); Token::Comma }
+                ',' => {
+                    self.advance();
+                    Token::Comma
+                }
                 '.' => {
                     self.advance();
                     if self.current_char() == Some('.') {
@@ -407,10 +419,22 @@ impl Lexer {
                         Token::Dot
                     }
                 }
-                '(' => { self.advance(); Token::LParen }
-                ')' => { self.advance(); Token::RParen }
-                '[' => { self.advance(); Token::LBracket }
-                ']' => { self.advance(); Token::RBracket }
+                '(' => {
+                    self.advance();
+                    Token::LParen
+                }
+                ')' => {
+                    self.advance();
+                    Token::RParen
+                }
+                '[' => {
+                    self.advance();
+                    Token::LBracket
+                }
+                ']' => {
+                    self.advance();
+                    Token::RBracket
+                }
                 '<' => {
                     self.advance();
                     if self.current_char() == Some('=') {
@@ -450,7 +474,10 @@ impl Lexer {
                         Token::Slash
                     }
                 }
-                '+' => { self.advance(); Token::Plus }
+                '+' => {
+                    self.advance();
+                    Token::Plus
+                }
                 '-' => {
                     self.advance();
                     if self.current_char() == Some('>') {
@@ -469,11 +496,20 @@ impl Lexer {
                         Token::Star
                     }
                 }
-                '&' => { self.advance(); Token::Ampersand }
-                '@' => { self.advance(); Token::At }
-                '#' => { self.advance(); Token::Hash }
-                '\'' => { Token::CharLit(self.read_char()) }
-                '"' => { Token::StringLit(self.read_string()) }
+                '&' => {
+                    self.advance();
+                    Token::Ampersand
+                }
+                '@' => {
+                    self.advance();
+                    Token::At
+                }
+                '#' => {
+                    self.advance();
+                    Token::Hash
+                }
+                '\'' => Token::CharLit(self.read_char()),
+                '"' => Token::StringLit(self.read_string()),
                 c if c.is_ascii_digit() => {
                     let (num, has_dot) = self.read_number();
                     if has_dot {

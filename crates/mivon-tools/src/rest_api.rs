@@ -477,15 +477,15 @@ mod tests {
 
     #[test]
     fn percent_decode_trailing_percent_and_plus() {
-        assert_eq!(percent_decode("100%"), "100%");          // '%' akhir tidak valid
-        assert_eq!(percent_decode("a+b"), "a b");             // '+' spasi
+        assert_eq!(percent_decode("100%"), "100%"); // '%' akhir tidak valid
+        assert_eq!(percent_decode("a+b"), "a b"); // '+' spasi
         assert_eq!(percent_decode("%2Fpath%40x"), "/path@x"); // campuran
-        assert_eq!(percent_decode(""), "");                   // kosong
+        assert_eq!(percent_decode(""), ""); // kosong
     }
 
     #[test]
     fn percent_decode_invalid_hex_kept_literal() {
-        assert_eq!(percent_decode("%ZZ"), "%ZZ");             // hex tidak valid ditahan
-        assert_eq!(percent_decode("%2"), "%2");               // '%2' tidak lengkap, ditahan literal
+        assert_eq!(percent_decode("%ZZ"), "%ZZ"); // hex tidak valid ditahan
+        assert_eq!(percent_decode("%2"), "%2"); // '%2' tidak lengkap, ditahan literal
     }
 }

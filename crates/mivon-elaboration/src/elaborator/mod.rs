@@ -2068,10 +2068,7 @@ impl Elaborator {
     /// dibutuhkan. Tidak elaborate dependensi (child module) — caller
     /// bertanggung jawab memastikan dependensi sudah elaborate bila diperlukan.
     /// Mengembalikan error bila module dengan nama tsb tidak ditemukan.
-    pub fn elaborate_module_by_name(
-        &mut self,
-        name: &str,
-    ) -> Result<IrModule, SimError> {
+    pub fn elaborate_module_by_name(&mut self, name: &str) -> Result<IrModule, SimError> {
         let target = Symbol::intern(name);
         let module = self
             .design
@@ -2080,10 +2077,11 @@ impl Elaborator {
             .find(|m| m.name == target)
             .cloned()
             .ok_or_else(|| {
-                SimError::elaborate(format!("module '{name}' not found for on-demand elaboration"))
+                SimError::elaborate(format!(
+                    "module '{name}' not found for on-demand elaboration"
+                ))
             })?;
-        let known_modules: Vec<Symbol> =
-            self.design.modules.iter().map(|m| m.name).collect();
+        let known_modules: Vec<Symbol> = self.design.modules.iter().map(|m| m.name).collect();
         let ir = self.elaborate_module(&module, &known_modules)?;
         Ok(ir)
     }
@@ -2137,8 +2135,7 @@ impl Elaborator {
                     "module '{name}' not found for non-blocking elaboration"
                 ))
             })?;
-        let known_modules: Vec<Symbol> =
-            self.design.modules.iter().map(|m| m.name).collect();
+        let known_modules: Vec<Symbol> = self.design.modules.iter().map(|m| m.name).collect();
         let design_clone = self.design.clone();
 
         let handle = std::thread::spawn(move || {
@@ -2171,12 +2168,9 @@ impl Elaborator {
             .find(|m| m.name == target)
             .cloned()
             .ok_or_else(|| {
-                SimError::elaborate(format!(
-                    "module '{name}' not found for async elaboration"
-                ))
+                SimError::elaborate(format!("module '{name}' not found for async elaboration"))
             })?;
-        let known_modules: Vec<Symbol> =
-            self.design.modules.iter().map(|m| m.name).collect();
+        let known_modules: Vec<Symbol> = self.design.modules.iter().map(|m| m.name).collect();
         let design_clone = self.design.clone();
 
         let handle = tokio::task::spawn_blocking(move || {
@@ -2394,33 +2388,33 @@ impl Elaborator {
                             {
                                 match pkg_item {
                                     PackageItem::Param(p)
-                                        if !effective_params.contains_key(&p.name) => {
-                                            if let Some(expr) = &p.default {
-                                                if let Ok(val) =
-                                                    const_eval_with_params(expr, &effective_params)
-                                                {
-                                                    effective_params.insert(p.name, val);
-                                                } else {
-                                                    // Default tidak bisa const-eval ke i64 (mis.
-                                                    // 128-bit token yang overflow i64, seperti
-                                                    // `RndCnstRawUnlockTokenHashed` di
-                                                    // lc_ctrl_token_pkg) — daftarkan 0 agar
-                                                    // plain name resolve dan desain tetap
-                                                    // elaborate. Nilai rujukan (konstanta token)
-                                                    // jarang dibandingkan dalam simulasi cone.
-                                                    effective_params.insert(p.name, 0);
-                                                }
-                                                if std::env::var("DBG_ELAB").is_ok()
-                                                    && p.name.as_str()
-                                                        == "CHERIOT_ALERT_TEST_OFFSET"
-                                                {
-                                                    eprintln!(
+                                        if !effective_params.contains_key(&p.name) =>
+                                    {
+                                        if let Some(expr) = &p.default {
+                                            if let Ok(val) =
+                                                const_eval_with_params(expr, &effective_params)
+                                            {
+                                                effective_params.insert(p.name, val);
+                                            } else {
+                                                // Default tidak bisa const-eval ke i64 (mis.
+                                                // 128-bit token yang overflow i64, seperti
+                                                // `RndCnstRawUnlockTokenHashed` di
+                                                // lc_ctrl_token_pkg) — daftarkan 0 agar
+                                                // plain name resolve dan desain tetap
+                                                // elaborate. Nilai rujukan (konstanta token)
+                                                // jarang dibandingkan dalam simulasi cone.
+                                                effective_params.insert(p.name, 0);
+                                            }
+                                            if std::env::var("DBG_ELAB").is_ok()
+                                                && p.name.as_str() == "CHERIOT_ALERT_TEST_OFFSET"
+                                            {
+                                                eprintln!(
                                                         "[DBG-ELAB] import param CHERIOT_ALERT_TEST_OFFSET inserted in module {}",
                                                         module.name.as_str()
                                                     );
-                                                }
                                             }
                                         }
+                                    }
                                     PackageItem::Typedef(td) => {
                                         if !self.typedef_map.contains_key(&td.name) {
                                             let width = self.resolve_typedef_width_dims(
@@ -3451,10 +3445,9 @@ impl Elaborator {
         for item in &expanded_items {
             if std::env::var("MIVON_DBG_LP").is_ok() {
                 match item {
-                    ModuleItem::Param(p)
-                        if p.name.as_str().contains("FP_WIDTH") => {
-                            eprintln!("[DBG-LP-EXP] expanded_items has Param: {}", p.name.as_str());
-                        }
+                    ModuleItem::Param(p) if p.name.as_str().contains("FP_WIDTH") => {
+                        eprintln!("[DBG-LP-EXP] expanded_items has Param: {}", p.name.as_str());
+                    }
                     ModuleItem::Generate(_) => {
                         eprintln!("[DBG-LP-EXP] expanded_items has Generate");
                     }
@@ -5111,10 +5104,7 @@ impl Elaborator {
                         for (i, conn) in inst.port_conns.iter().enumerate() {
                             let (pname, expr) = match conn {
                                 PortConnection::Positional(e) => {
-                                    (
-                                        cd.ports.get(i).map(|p| p.name),
-                                        Some(e),
-                                    )
+                                    (cd.ports.get(i).map(|p| p.name), Some(e))
                                 }
                                 PortConnection::Named { port, expr } => (Some(*port), Some(expr)),
                                 PortConnection::Unconnected { .. } => (None, None),
@@ -6309,10 +6299,7 @@ mod elab_incremental_cache_tests {
         elab.module_cache.insert(sig, dummy_ir_module("top"));
         assert_eq!(elab.module_cache.len(), 1);
         assert!(elab.module_cache.contains_key(&sig));
-        assert_eq!(
-            elab.module_cache.get(&sig).unwrap().name.as_str(),
-            "top"
-        );
+        assert_eq!(elab.module_cache.get(&sig).unwrap().name.as_str(), "top");
     }
 
     #[test]
@@ -6403,7 +6390,10 @@ mod elab_on_demand_tests {
         let mut elab = Elaborator::new(design);
         let err = elab.elaborate_module_by_name("nope").unwrap_err();
         let msg = err.to_string();
-        assert!(msg.contains("nope"), "pesan error harus menyebut nama module: {msg}");
+        assert!(
+            msg.contains("nope"),
+            "pesan error harus menyebut nama module: {msg}"
+        );
     }
 
     #[test]
@@ -6416,7 +6406,10 @@ mod elab_on_demand_tests {
         // module "top" tanpa decls → tidak ada sinyal
         let err = elab.elaborate_signal_by_name("top", "sig_a").unwrap_err();
         let msg = err.to_string();
-        assert!(msg.contains("sig_a"), "harus error sinyal tidak ditemukan: {msg}");
+        assert!(
+            msg.contains("sig_a"),
+            "harus error sinyal tidak ditemukan: {msg}"
+        );
     }
 
     #[test]
@@ -6428,12 +6421,15 @@ mod elab_on_demand_tests {
         let mut elab = Elaborator::new(design);
         let err = elab.elaborate_signal_by_name("nope", "sig_a").unwrap_err();
         let msg = err.to_string();
-        assert!(msg.contains("nope"), "harus error module tidak ditemukan: {msg}");
+        assert!(
+            msg.contains("nope"),
+            "harus error module tidak ditemukan: {msg}"
+        );
     }
 
     #[test]
     fn elaborate_signal_by_name_success() {
-        use mivon_ast::types::{Decl, DeclKind, DeclVar, DataType, Range};
+        use mivon_ast::types::{DataType, Decl, DeclKind, DeclVar, Range};
         use mivon_ir::SignalKind;
         let design = Design {
             modules: vec![Module {
@@ -6503,7 +6499,10 @@ mod elab_on_demand_tests {
             .elaborate_module_by_name_nonblocking("nope")
             .unwrap_err();
         let msg = err.to_string();
-        assert!(msg.contains("nope"), "pesan error harus menyebut nama module: {msg}");
+        assert!(
+            msg.contains("nope"),
+            "pesan error harus menyebut nama module: {msg}"
+        );
     }
 }
 
@@ -6559,6 +6558,9 @@ mod elab_async_tests {
             .await
             .unwrap_err();
         let msg = err.to_string();
-        assert!(msg.contains("nope"), "pesan error harus menyebut nama module: {msg}");
+        assert!(
+            msg.contains("nope"),
+            "pesan error harus menyebut nama module: {msg}"
+        );
     }
 }

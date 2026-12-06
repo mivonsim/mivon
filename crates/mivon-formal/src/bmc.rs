@@ -791,11 +791,10 @@ fn walk_assignments(
                 lhs: IrLValue::Signal(id, _),
                 rhs,
                 ..
+            } if !seen.contains(id) => {
+                seen.insert(*id);
+                result.push((*id, Box::new(rhs.clone())));
             }
-                if !seen.contains(id) => {
-                    seen.insert(*id);
-                    result.push((*id, Box::new(rhs.clone())));
-                }
             IrStmt::Block { stmts: inner } => {
                 walk_assignments(inner, result, seen);
             }

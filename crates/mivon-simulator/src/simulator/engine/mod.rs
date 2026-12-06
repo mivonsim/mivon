@@ -15,8 +15,8 @@ use crate::scheduler::clock_domain::ClockDomainAnalysis;
 use crate::scheduler::SimulationDag;
 use crate::simulator::arena::SimulationArena;
 use crate::simulator::engine::scheduler::delta_scheduler::DeltaScheduler;
-use crate::simulator::JITStmtCompiler;
 use crate::simulator::parallel::ParallelConfig;
+use crate::simulator::JITStmtCompiler;
 use mivon_core::diagnostics::DiagSink;
 use mivon_ir::*;
 

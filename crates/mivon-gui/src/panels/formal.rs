@@ -42,21 +42,35 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
     let mut items: Vec<ListItem> = Vec::new();
 
     // Ringkasan status.
-    let status_color = if rep.ok { Color::Green } else { Color::LightRed };
-    items.push(ListItem::new(format!(
-        "Formal (BMC): {}  |  {}/{} assertion lulus  |  {} total",
-        if rep.ok { "LULUS" } else { "ADA GAGAL" },
-        rep.passed,
-        rep.total,
-        rep.total,
-    ))
-    .style(Style::default().fg(status_color).add_modifier(Modifier::BOLD)));
+    let status_color = if rep.ok {
+        Color::Green
+    } else {
+        Color::LightRed
+    };
+    items.push(
+        ListItem::new(format!(
+            "Formal (BMC): {}  |  {}/{} assertion lulus  |  {} total",
+            if rep.ok { "LULUS" } else { "ADA GAGAL" },
+            rep.passed,
+            rep.total,
+            rep.total,
+        ))
+        .style(
+            Style::default()
+                .fg(status_color)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
     items.push(ListItem::new("").style(Style::default()));
 
     // Detail per assertion.
-    items.push(ListItem::new("Assertion Results:").style(
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-    ));
+    items.push(
+        ListItem::new("Assertion Results:").style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+    );
     let max = inner.height.saturating_sub(8) as usize;
     for (name, status) in rep.results.iter().take(max) {
         let (tag, color) = if status.starts_with("PASS") || status.starts_with("INDUCTIVE") {
@@ -68,29 +82,44 @@ pub fn show(f: &mut Frame, area: ratatui::layout::Rect, state: &mut GuiState) {
         } else {
             ("!", Color::Red)
         };
-        items.push(ListItem::new(format!("  {} {} — {}", tag, name, status)).style(
-            Style::default().fg(color),
-        ));
+        items.push(
+            ListItem::new(format!("  {} {} — {}", tag, name, status))
+                .style(Style::default().fg(color)),
+        );
     }
     if rep.results.len() > max {
-        items.push(ListItem::new(format!("  … dan {} lagi", rep.results.len() - max)).style(
-            Style::default().fg(Color::DarkGray),
-        ));
+        items.push(
+            ListItem::new(format!("  … dan {} lagi", rep.results.len() - max))
+                .style(Style::default().fg(Color::DarkGray)),
+        );
     }
     items.push(ListItem::new("").style(Style::default()));
 
     // Konektivitas.
     if !rep.connectivity.is_empty() {
-        items.push(ListItem::new("Connectivity Check:").style(
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-        ));
+        items.push(
+            ListItem::new("Connectivity Check:").style(
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        );
         let maxc = inner.height.saturating_sub(items.len() as u16) as usize;
         for (src, dst, status) in rep.connectivity.iter().take(maxc) {
-            let tag = if status.contains("CONNECTED") { "✓" } else { "✗" };
-            let color = if status.contains("CONNECTED") { Color::Green } else { Color::LightRed };
-            items.push(ListItem::new(format!("  {} {} → {} ({})", tag, src, dst, status)).style(
-                Style::default().fg(color),
-            ));
+            let tag = if status.contains("CONNECTED") {
+                "✓"
+            } else {
+                "✗"
+            };
+            let color = if status.contains("CONNECTED") {
+                Color::Green
+            } else {
+                Color::LightRed
+            };
+            items.push(
+                ListItem::new(format!("  {} {} → {} ({})", tag, src, dst, status))
+                    .style(Style::default().fg(color)),
+            );
         }
     }
 

@@ -217,10 +217,7 @@ impl<'a> ManifestStore<'a> {
 
     /// Publikasikan manifest secara atomik.
     pub fn write(&self, manifest: &NodeManifest) -> io::Result<usize> {
-        atomic_write(
-            &self.layout.node_path(&manifest.node),
-            &manifest.encode(),
-        )
+        atomic_write(&self.layout.node_path(&manifest.node), &manifest.encode())
     }
 
     /// Path fisik manifest (untuk GC).
@@ -286,7 +283,16 @@ mod tests {
     use std::path::PathBuf;
 
     fn sample() -> NodeManifest {
-        let node = fingerprint("parse", 1, b"a.sv", &[ContentId::of(b"src")], 7, "v1", "sv", 1);
+        let node = fingerprint(
+            "parse",
+            1,
+            b"a.sv",
+            &[ContentId::of(b"src")],
+            7,
+            "v1",
+            "sv",
+            1,
+        );
         NodeManifest::new(node, "parse", 1, b"a.sv")
             .with_config(7)
             .with_toolchain("v1")
@@ -342,7 +348,11 @@ mod tests {
         assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
 
         let out = m.outputs[0].clone();
-        atomic_write(&layout.object_path(&out.content), &vec![0u8; out.size as usize]).unwrap();
+        atomic_write(
+            &layout.object_path(&out.content),
+            &vec![0u8; out.size as usize],
+        )
+        .unwrap();
         publish(&layout, &m).unwrap();
         let store = ManifestStore::new(&layout);
         assert_eq!(store.read(&m.node).unwrap().node, m.node);

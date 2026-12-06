@@ -114,10 +114,7 @@ impl SimulationEngine {
         if let Some(ref mut fsdb) = self.fsdb {
             fsdb.dump_state(self.state.time, &self.design, &self.state.signals)
                 .map_err(|e| {
-                    SimError::with_diag(
-                        DiagCode::WaveformError,
-                        format!("FSDB dump error: {}", e),
-                    )
+                    SimError::with_diag(DiagCode::WaveformError, format!("FSDB dump error: {}", e))
                 })?;
         }
         Ok(())
@@ -134,10 +131,7 @@ impl SimulationEngine {
         if let Some(ref mut shm) = self.shm {
             shm.dump_state(self.state.time, &self.design, &self.state.signals)
                 .map_err(|e| {
-                    SimError::with_diag(
-                        DiagCode::WaveformError,
-                        format!("SHM dump error: {}", e),
-                    )
+                    SimError::with_diag(DiagCode::WaveformError, format!("SHM dump error: {}", e))
                 })?;
         }
         Ok(())

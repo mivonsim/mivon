@@ -200,13 +200,19 @@ pub fn now_ns() -> u64 {
 pub fn flags_hash(defines: &[(String, String)], incdirs: &[PathBuf]) -> u64 {
     let mut h = 0u64;
     for (k, v) in defines {
-        h = h.wrapping_mul(31).wrapping_add(crate::dependency::checksum64(k.as_bytes()));
-        h = h.wrapping_mul(31).wrapping_add(crate::dependency::checksum64(v.as_bytes()));
+        h = h
+            .wrapping_mul(31)
+            .wrapping_add(crate::dependency::checksum64(k.as_bytes()));
+        h = h
+            .wrapping_mul(31)
+            .wrapping_add(crate::dependency::checksum64(v.as_bytes()));
     }
     for d in incdirs {
-        h = h.wrapping_mul(31).wrapping_add(crate::dependency::checksum64(
-            d.to_string_lossy().as_bytes(),
-        ));
+        h = h
+            .wrapping_mul(31)
+            .wrapping_add(crate::dependency::checksum64(
+                d.to_string_lossy().as_bytes(),
+            ));
     }
     h
 }
@@ -336,10 +342,7 @@ impl FileGraph {
         let mut reverse: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
         for (file, deps) in &self.forward {
             for dep in deps {
-                reverse
-                    .entry(dep.clone())
-                    .or_default()
-                    .push(file.clone());
+                reverse.entry(dep.clone()).or_default().push(file.clone());
             }
         }
         let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
@@ -528,7 +531,10 @@ mod tests {
         let mut g = FileGraph::new();
         g.set_file_deps(PathBuf::from("a.sv"), vec![PathBuf::from("b.sv")]);
         g.set_def("b".into(), PathBuf::from("b.sv"));
-        assert_eq!(g.deps_of(&std::path::Path::new("a.sv")), vec![PathBuf::from("b.sv")]);
+        assert_eq!(
+            g.deps_of(&std::path::Path::new("a.sv")),
+            vec![PathBuf::from("b.sv")]
+        );
         assert_eq!(g.def_of("b"), Some(&PathBuf::from("b.sv")));
         assert_eq!(g.len(), 1);
     }

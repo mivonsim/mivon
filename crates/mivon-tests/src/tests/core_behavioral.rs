@@ -3825,13 +3825,17 @@ endmodule
 
     // a = 8'hFF (unsigned into signed) → harus warning
     assert!(
-        signed_warn_msgs.iter().any(|m| m.contains("assignment to 'a'")),
+        signed_warn_msgs
+            .iter()
+            .any(|m| m.contains("assignment to 'a'")),
         "a = 8'hFF into signed should warn, got: {:?}",
         signed_warn_msgs
     );
     // b = -1 (UnaryOp(Minus,Const), outside determinable set) → tidak boleh warning
     assert!(
-        !signed_warn_msgs.iter().any(|m| m.contains("assignment to 'b'")),
+        !signed_warn_msgs
+            .iter()
+            .any(|m| m.contains("assignment to 'b'")),
         "b = -1 into signed should not warn, got: {:?}",
         signed_warn_msgs
     );
@@ -6913,8 +6917,8 @@ fn test_fsdb_engine_wiring() {
     // WAV-01: FsdbWriter harus ter-wire ke engine run loop (set_fsdb +
     // dump_fsdb_state per time step), sehingga file FSDB berisi magic +
     // definisi variabel + time header setelah simulasi.
-    use std::fs;
     use mivon_simulator::waveform::FsdbWriter;
+    use std::fs;
 
     let source = r#"
 module tb;
@@ -6929,15 +6933,17 @@ endmodule
     let path = "/tmp/opencode/test_fsdb_engine.fsdb";
     let _ = fs::remove_file(path);
     {
-        let mut engine =
-            crate::simulator::SimulationEngine::new(design, 60);
+        let mut engine = crate::simulator::SimulationEngine::new(design, 60);
         let fsdb = FsdbWriter::create(path, 1).unwrap();
         engine.set_fsdb(fsdb);
         let _ = engine.run();
     } // engine → FsdbWriter → BufWriter flush ke file saat di-drop
 
     let data = fs::read(path).unwrap();
-    assert!(&data[0..4] == b"FSDB", "FSDB magic harus tertulis oleh engine");
+    assert!(
+        &data[0..4] == b"FSDB",
+        "FSDB magic harus tertulis oleh engine"
+    );
     let content = String::from_utf8_lossy(&data);
     assert!(content.contains("FSDB 2.0"), "harus ada versi FSDB");
     assert!(content.contains("$var"), "harus ada definisi variabel");
@@ -6950,8 +6956,8 @@ fn test_shm_engine_wiring() {
     // WAV-03: ShmWriter harus ter-wire ke engine run loop (set_shm +
     // dump_shm_state per time step), sehingga file SHM berisi magic +
     // definisi variabel + time header setelah simulasi.
-    use std::fs;
     use mivon_simulator::waveform::ShmWriter;
+    use std::fs;
 
     let source = r#"
 module tb;
@@ -6966,15 +6972,17 @@ endmodule
     let path = "/tmp/opencode/test_shm_engine.shm";
     let _ = fs::remove_file(path);
     {
-        let mut engine =
-            crate::simulator::SimulationEngine::new(design, 60);
+        let mut engine = crate::simulator::SimulationEngine::new(design, 60);
         let shm = ShmWriter::create(path, 1).unwrap();
         engine.set_shm(shm);
         let _ = engine.run();
     } // engine → ShmWriter → BufWriter flush ke file saat di-drop
 
     let data = fs::read(path).unwrap();
-    assert!(&data[0..4] == b"SHM1", "SHM magic harus tertulis oleh engine");
+    assert!(
+        &data[0..4] == b"SHM1",
+        "SHM magic harus tertulis oleh engine"
+    );
     let content = String::from_utf8_lossy(&data);
     assert!(content.contains("SHM 2.0"), "harus ada versi SHM");
     assert!(content.contains("$var"), "harus ada definisi variabel");

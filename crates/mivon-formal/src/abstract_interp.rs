@@ -573,11 +573,16 @@ mod tests {
     #[test]
     fn test_analyze_design_named_signals() {
         use mivon_core::intern::Symbol;
-        use mivon_ir::{BinaryIrOp, IrExpr, IrLValue, IrStmt, LogicVal, Process, SignalInfo, SignalKind};
+        use mivon_ir::{
+            BinaryIrOp, IrExpr, IrLValue, IrStmt, LogicVal, Process, SignalInfo, SignalKind,
+        };
 
         let clk_init = LogicVec::from_u64(0, 1);
         let x_init = LogicVec::from_u64(0, 8);
-        let unused_init = LogicVec { bits: vec![LogicVal::X; 8], width: 8 };
+        let unused_init = LogicVec {
+            bits: vec![LogicVal::X; 8],
+            width: 8,
+        };
 
         let design = IrDesign {
             top: IrModule {

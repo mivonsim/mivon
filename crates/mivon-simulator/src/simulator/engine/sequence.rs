@@ -143,11 +143,7 @@ impl SimulationEngine {
         for k in 0..=elapsed {
             if self.eval_sequence_depth(seq, k, depth)? {
                 let remaining = IrSequence::Repeat(Box::new(seq.clone()), n - 1);
-                if self.eval_sequence_depth(
-                    &remaining,
-                    elapsed - k,
-                    depth.saturating_sub(k),
-                )? {
+                if self.eval_sequence_depth(&remaining, elapsed - k, depth.saturating_sub(k))? {
                     return Ok(true);
                 }
             }

@@ -13,9 +13,9 @@
 use mivon_core::error::SimError;
 
 #[cfg(feature = "crypto")]
-use aes_gcm::{Aes128Gcm, Key, KeyInit, Nonce};
-#[cfg(feature = "crypto")]
 use aead::Aead;
+#[cfg(feature = "crypto")]
+use aes_gcm::{Aes128Gcm, Key, KeyInit, Nonce};
 #[cfg(feature = "crypto")]
 use rand::rngs::OsRng;
 #[cfg(feature = "crypto")]
@@ -79,8 +79,7 @@ impl Ieee1735 {
             OsRng
                 .try_fill_bytes(&mut nonce_bytes)
                 .map_err(|e| SimError::runtime(format!("RNG gagal: {e}")))?;
-            let nonce = Nonce::try_from(&nonce_bytes[..])
-                .expect("invalid nonce length");
+            let nonce = Nonce::try_from(&nonce_bytes[..]).expect("invalid nonce length");
 
             let ciphertext = cipher
                 .encrypt(&nonce, plaintext)
@@ -124,8 +123,8 @@ impl Ieee1735 {
             if ciphertext.encrypted_blob.len() < 12 {
                 return Err(SimError::runtime("ciphertext terlalu pendek"));
             }
-            let nonce = Nonce::try_from(&ciphertext.encrypted_blob[..12])
-                .expect("invalid nonce length");
+            let nonce =
+                Nonce::try_from(&ciphertext.encrypted_blob[..12]).expect("invalid nonce length");
             let ct = &ciphertext.encrypted_blob[12..];
 
             let plaintext = cipher
@@ -255,10 +254,12 @@ mod tests {
     #[cfg(not(feature = "crypto"))]
     fn decrypt_returns_not_implemented() {
         let e = Ieee1735::new();
-        let err = e.decrypt(&EncryptedIp {
-            encrypted_blob: vec![0, 1, 2],
-            key_id: "key-1".into(),
-        }).unwrap_err();
+        let err = e
+            .decrypt(&EncryptedIp {
+                encrypted_blob: vec![0, 1, 2],
+                key_id: "key-1".into(),
+            })
+            .unwrap_err();
         assert!(matches!(err, SimError::Runtime(_)));
     }
 

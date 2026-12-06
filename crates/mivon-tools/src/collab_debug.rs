@@ -14,10 +14,10 @@ use std::sync::{Arc, Mutex};
 /// Status satu sesi debugging kolaboratif.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DebugSessionStatus {
-    Waiting,    // menunggu peserta bergabung
-    Running,    // simulasi berjalan, semua peserta melihat state yang sama
-    Paused,     // semua peserta di breakpoint/watchpoint yang sama
-    Stopped,    // sesi selesai
+    Waiting, // menunggu peserta bergabung
+    Running, // simulasi berjalan, semua peserta melihat state yang sama
+    Paused,  // semua peserta di breakpoint/watchpoint yang sama
+    Stopped, // sesi selesai
 }
 
 /// Titik henti yang dishare antar peserta sesi.
@@ -95,7 +95,9 @@ impl CollabDebugManager {
 
     pub fn load(path: &std::path::Path) -> Self {
         if let Ok(data) = std::fs::read_to_string(path) {
-            if let Ok(sessions) = serde_json::from_str::<std::collections::HashMap<String, DebugSession>>(&data) {
+            if let Ok(sessions) =
+                serde_json::from_str::<std::collections::HashMap<String, DebugSession>>(&data)
+            {
                 return CollabDebugManager {
                     sessions: std::sync::Arc::new(std::sync::Mutex::new(sessions)),
                 };
@@ -136,12 +138,7 @@ impl CollabDebugManager {
 
     /// Daftar ID semua sesi yang ada.
     pub fn list_sessions(&self) -> Vec<String> {
-        self.sessions
-            .lock()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect()
+        self.sessions.lock().unwrap().keys().cloned().collect()
     }
 
     /// Ambil klon sesi menurut ID.
@@ -238,10 +235,7 @@ mod tests {
         mgr.create_session("s2", "bob");
         let mut list = mgr.list_sessions();
         list.sort();
-        assert_eq!(
-            list,
-            vec!["s1".to_string(), "s2".to_string()]
-        );
+        assert_eq!(list, vec!["s1".to_string(), "s2".to_string()]);
         assert_eq!(mgr.session_count(), 2);
     }
 

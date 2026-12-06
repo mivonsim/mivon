@@ -172,10 +172,7 @@ mod tests {
         mgr.register_target("emu1", EmuTarget::EmulatorQemu);
         let mut list = mgr.list_targets();
         list.sort();
-        assert_eq!(
-            list,
-            vec!["emu1".to_string(), "fpga1".to_string()]
-        );
+        assert_eq!(list, vec!["emu1".to_string(), "fpga1".to_string()]);
         assert_eq!(mgr.target_count(), 2);
     }
 

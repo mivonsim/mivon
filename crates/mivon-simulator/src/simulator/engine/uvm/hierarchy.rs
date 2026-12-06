@@ -132,17 +132,19 @@ impl SimulationEngine {
                     return true
                 }
                 IrStmt::Block { stmts } | IrStmt::NamedBlock { stmts, .. }
-                    if Self::ir_has_run_test(stmts) => {
-                        return true;
-                    }
+                    if Self::ir_has_run_test(stmts) =>
+                {
+                    return true;
+                }
                 IrStmt::If {
                     true_branch,
                     false_branch,
                     ..
+                } if (Self::ir_has_run_test(true_branch)
+                    || Self::ir_has_run_test(false_branch)) =>
+                {
+                    return true;
                 }
-                    if (Self::ir_has_run_test(true_branch) || Self::ir_has_run_test(false_branch)) => {
-                        return true;
-                    }
                 IrStmt::Case { items, default, .. } => {
                     if Self::ir_has_run_test(default) {
                         return true;
@@ -191,9 +193,10 @@ impl SimulationEngine {
                 | IrStmt::Repeat { body, .. }
                 | IrStmt::Foreach { body, .. }
                 | IrStmt::Delay { body, .. }
-                    if Self::ir_has_run_test(body) => {
-                        return true;
-                    }
+                    if Self::ir_has_run_test(body) =>
+                {
+                    return true;
+                }
                 IrStmt::Fork { processes, .. } => {
                     for p in processes {
                         if Self::ir_has_run_test(p) {
@@ -215,10 +218,9 @@ impl SimulationEngine {
                     pass_stmt,
                     fail_stmt,
                     ..
+                } if (Self::ir_has_run_test(pass_stmt) || Self::ir_has_run_test(fail_stmt)) => {
+                    return true;
                 }
-                    if (Self::ir_has_run_test(pass_stmt) || Self::ir_has_run_test(fail_stmt)) => {
-                        return true;
-                    }
                 IrStmt::Cover { pass_stmt, .. } if Self::ir_has_run_test(pass_stmt) => {
                     return true;
                 }

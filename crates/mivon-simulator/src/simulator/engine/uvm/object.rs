@@ -424,9 +424,7 @@ mod tests {
         let mut engine = SimulationEngine::new(design, 100);
 
         // Add a callback object to state
-        let cb_obj_id = engine
-            .state
-            .alloc_object(Symbol::intern("my_callback"));
+        let cb_obj_id = engine.state.alloc_object(Symbol::intern("my_callback"));
         engine.uvm_object_data.insert(
             cb_obj_id,
             UvmObjectData {
@@ -462,9 +460,7 @@ mod tests {
         let mut engine = SimulationEngine::new(design, 100);
 
         // Add a callback object to state
-        let cb_obj_id = engine
-            .state
-            .alloc_object(Symbol::intern("my_callback"));
+        let cb_obj_id = engine.state.alloc_object(Symbol::intern("my_callback"));
         engine.uvm_object_data.insert(
             cb_obj_id,
             UvmObjectData {

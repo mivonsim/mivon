@@ -179,10 +179,7 @@ impl Parser {
             let delay = self.parse_sequence_delay()?;
             let expr = self.parse_expr(0)?;
             let expr = self.parse_sequence_repetition(super::types::Sequence::Expr(expr))?;
-            super::types::Sequence::Concat(
-                Box::new(delay),
-                Box::new(expr),
-            )
+            super::types::Sequence::Concat(Box::new(delay), Box::new(expr))
         } else if self.paren_starts_sequence() {
             self.advance(); // '('
             let inner = self.parse_sequence_expr()?;
@@ -216,10 +213,7 @@ impl Parser {
             let delay = self.parse_sequence_delay()?;
             let first = self.parse_expr(0)?;
             let first = self.parse_sequence_repetition(super::types::Sequence::Expr(first))?;
-            super::types::Sequence::Concat(
-                Box::new(delay),
-                Box::new(first),
-            )
+            super::types::Sequence::Concat(Box::new(delay), Box::new(first))
         } else if self.paren_starts_sequence() {
             self.advance(); // '('
             let inner = self.parse_sequence_expr()?;
@@ -375,7 +369,9 @@ impl Parser {
             ),
             Sequence::Repeat(a, n) => Sequence::Repeat(Box::new(Self::subst_sequence(a, map)), *n),
             Sequence::GotoRepeat(a) => Sequence::GotoRepeat(Box::new(Self::subst_sequence(a, map))),
-            Sequence::GotoRepeatPlus(a) => Sequence::GotoRepeatPlus(Box::new(Self::subst_sequence(a, map))),
+            Sequence::GotoRepeatPlus(a) => {
+                Sequence::GotoRepeatPlus(Box::new(Self::subst_sequence(a, map)))
+            }
             Sequence::Implication(a, b) => Sequence::Implication(
                 Box::new(Self::subst_sequence(a, map)),
                 Box::new(Self::subst_sequence(b, map)),
@@ -886,7 +882,9 @@ endmodule
         assert_eq!(design.modules.len(), 1);
         // Tidak boleh ada E1007 (repetition kini didukung).
         assert!(
-            diags.iter().all(|d| d.code != DiagCode::UnsupportedAssertion),
+            diags
+                .iter()
+                .all(|d| d.code != DiagCode::UnsupportedAssertion),
             "repetition [*2] tidak boleh di-warn E1007: {:?}",
             diags
         );
@@ -941,11 +939,14 @@ endmodule
     /// Repetition `[*N]` tanpa implication: `a[*3]` harus jadi Repeat(Expr(a), 3).
     #[test]
     fn parses_sequence_repetition_without_implication() {
-        let src = "module m(input logic clk, a);\n  assert property (@(posedge clk) a[*3]);\nendmodule\n";
+        let src =
+            "module m(input logic clk, a);\n  assert property (@(posedge clk) a[*3]);\nendmodule\n";
         let (design, diags) = parse_with_diags(src);
         assert_eq!(design.modules.len(), 1);
         assert!(
-            diags.iter().all(|d| d.code != DiagCode::UnsupportedAssertion),
+            diags
+                .iter()
+                .all(|d| d.code != DiagCode::UnsupportedAssertion),
             "repetition [*3] tidak boleh di-warn E1007: {:?}",
             diags
         );
@@ -974,7 +975,9 @@ endmodule
         assert_eq!(design.modules.len(), 1);
         // Tidak boleh ada E1007 (goto repetition kini didukung).
         assert!(
-            diags.iter().all(|d| d.code != DiagCode::UnsupportedAssertion),
+            diags
+                .iter()
+                .all(|d| d.code != DiagCode::UnsupportedAssertion),
             "goto repetition [*] tidak boleh di-warn E1007: {:?}",
             diags
         );
@@ -1018,7 +1021,9 @@ endmodule
         assert_eq!(design.modules.len(), 1);
         // Tidak boleh ada E1007 (goto repetition kini didukung).
         assert!(
-            diags.iter().all(|d| d.code != DiagCode::UnsupportedAssertion),
+            diags
+                .iter()
+                .all(|d| d.code != DiagCode::UnsupportedAssertion),
             "goto repetition [+] tidak boleh di-warn E1007: {:?}",
             diags
         );
@@ -1212,7 +1217,9 @@ endmodule
         assert_eq!(design.modules.len(), 1);
         // Tidak boleh ada E1007 (goto repetition kini didukung).
         assert!(
-            diags.iter().all(|d| d.code != DiagCode::UnsupportedAssertion),
+            diags
+                .iter()
+                .all(|d| d.code != DiagCode::UnsupportedAssertion),
             "goto repetition [*] tidak boleh di-warn E1007: {:?}",
             diags
         );
@@ -1242,7 +1249,9 @@ endmodule
         assert_eq!(design.modules.len(), 1);
         // Tidak boleh ada E1007 (goto repetition kini didukung).
         assert!(
-            diags.iter().all(|d| d.code != DiagCode::UnsupportedAssertion),
+            diags
+                .iter()
+                .all(|d| d.code != DiagCode::UnsupportedAssertion),
             "goto repetition [*] tidak boleh di-warn E1007: {:?}",
             diags
         );
@@ -1287,7 +1296,9 @@ endmodule
         assert_eq!(design.modules.len(), 1);
         // Tidak boleh ada E1007 (goto repetition kini didukung).
         assert!(
-            diags.iter().all(|d| d.code != DiagCode::UnsupportedAssertion),
+            diags
+                .iter()
+                .all(|d| d.code != DiagCode::UnsupportedAssertion),
             "goto repetition [*] di restrict property tidak boleh di-warn E1007: {:?}",
             diags
         );

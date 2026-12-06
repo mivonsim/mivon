@@ -3,14 +3,14 @@
 //! 1 file = 1 tanggung jawab.
 
 use super::expr::{emit_expr, emit_type};
-use super::{emit_signal_decl, emit_signal_decl_multi, for_inc, line};
+use super::{emit_signal_decl, emit_signal_decl_multi, for_inc, line, sanitize_ident};
 use crate::ast::*;
 
 /// Emit `module` atau `program` (testbench) — struktur badan sama, hanya
 /// keyword pembuka/penutup yang beda. `iface_names` = nama interface.
 pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names: &[&str]) {
     // header module
-    let mut head = format!("{kw} {} ", m.name);
+    let mut head = format!("{kw} {} ", sanitize_ident(&m.name));
     if !m.params.is_empty() {
         head.push_str("#(\n");
         let params: Vec<String> = m

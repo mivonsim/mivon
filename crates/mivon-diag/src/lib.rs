@@ -3,10 +3,10 @@
 //! Dipakai oleh mivon-core (re-export untuk kompatibilitas) dan crate lain.
 //! Tidak bergantung pada mivon-core untuk menghindari siklus dependensi.
 
+pub mod ai_debug;
 pub mod diagnostics;
 pub mod envdiag;
 pub mod intern;
-pub mod ai_debug;
 
 pub use diagnostics::{
     all_codes, cumulative_to_file_line, diag_global, format_diagnostic, format_suggestion,

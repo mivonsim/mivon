@@ -5,7 +5,6 @@
 fn main() {
     #[cfg(feature = "grpc")]
     {
-        tonic_build::compile_protos("proto/mivon.proto")
-            .expect("gagal mengkompilasi protobuf");
+        tonic_build::compile_protos("proto/mivon.proto").expect("gagal mengkompilasi protobuf");
     }
 }

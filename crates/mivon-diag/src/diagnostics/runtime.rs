@@ -178,6 +178,10 @@ mod tests {
     fn test_runtime_context_format_empty() {
         let ctx = RuntimeContext::default();
         let formatted = ctx.format();
-        assert!(formatted.is_empty(), "empty context should return empty string, got: {:?}", formatted);
+        assert!(
+            formatted.is_empty(),
+            "empty context should return empty string, got: {:?}",
+            formatted
+        );
     }
 }

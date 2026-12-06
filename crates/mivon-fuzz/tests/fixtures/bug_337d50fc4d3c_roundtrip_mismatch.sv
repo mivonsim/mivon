@@ -1,0 +1,24 @@
+// ─────────────────────────────────────────────────────────────
+// Contoh fitur terbaru .mv:
+//   - typedef LOKAL module (type/enum di badan module)
+//   - default-arg function `factor : int = 4`
+//   - named-arg call `scale(10, factor = 3)`
+//   - foreach (rom[i]) utk isi ROM
+// Simulasi: mivon features_new.sv --top tb_fn -T 50
+// ─────────────────────────────────────────────────────────────
+
+module tb_fn {
+    sig val : logic[7:0]
+    sig m   : logic[0:0]
+    inst fn_dut u (.val(val), .m(m))
+
+    initial {
+        #2
+        if (val == 8'h1E && m == 1) {        // 30 = 0x1E
+            $display("TB_FN_OK val=%0d m=%0d", val, m)
+        } else {
+            $display("TB_FN_BROKEN val=%0d m=%0d", val, m)
+        }
+        $finish
+    }
+}

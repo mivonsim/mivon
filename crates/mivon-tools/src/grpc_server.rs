@@ -12,9 +12,7 @@ pub mod mivon {
 }
 
 use crate::grpc_server::mivon::mivon_service_server::{MivonService, MivonServiceServer};
-use crate::grpc_server::mivon::{
-    HealthRequest, HealthResponse, StatusRequest, StatusResponse,
-};
+use crate::grpc_server::mivon::{HealthRequest, HealthResponse, StatusRequest, StatusResponse};
 
 #[derive(Debug, Default)]
 pub struct MivonGrpcService {

@@ -344,7 +344,9 @@ impl JITCompiler {
         }
 
         let eval_fn: std::sync::Arc<dyn Fn(&[u64], &[u64]) -> u64 + Send + Sync> =
-            std::sync::Arc::new(move |args, _| intrinsics::sign_extend(args[0], src_width, dst_width));
+            std::sync::Arc::new(move |args, _| {
+                intrinsics::sign_extend(args[0], src_width, dst_width)
+            });
 
         let expr = CompiledExpr {
             name: format!("sext_{}_{}_{}", src_width, dst_width, operand.name),
@@ -430,9 +432,7 @@ pub struct CompiledStmt {
     pub name: String,
     /// Fungsi eksekusi: baca input signal values, tulis output signal values,
     /// kembalikan true bila ada perubahan.
-    pub exec_fn: std::sync::Arc<
-        dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync,
-    >,
+    pub exec_fn: std::sync::Arc<dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync>,
     /// Signal ID yang dibaca (input)
     pub read_ids: Vec<usize>,
     /// Signal ID yang ditulis (output)
@@ -481,7 +481,10 @@ impl JITStmtCache {
                 cache.remove(&hash);
                 let mut misses = self.misses.lock().unwrap();
                 *misses += 1;
-                eprintln!("JITStmt: placeholder detected for hash {}, will recompile", hash);
+                eprintln!(
+                    "JITStmt: placeholder detected for hash {}, will recompile",
+                    hash
+                );
                 return None;
             }
             let mut stmt = stmt.clone();
@@ -580,8 +583,18 @@ impl JITStmtCompiler {
         let cache = self.cache.compiled.lock().unwrap();
         let mut output = String::new();
         for (hash, entry) in cache.iter() {
-            let read_ids: String = entry.read_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
-            let write_ids: String = entry.write_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
+            let read_ids: String = entry
+                .read_ids
+                .iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let write_ids: String = entry
+                .write_ids
+                .iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
             output.push_str(&format!(
                 "{}|{}|{}|{}\n",
                 hash, entry.name, read_ids, write_ids
@@ -635,22 +648,16 @@ impl JITStmtCompiler {
                 Err(_) => continue,
             };
             let name = parts[1].to_string();
-            let read_ids: Vec<usize> = parts[2]
-                .split(',')
-                .filter_map(|s| s.parse().ok())
-                .collect();
-            let write_ids: Vec<usize> = parts[3]
-                .split(',')
-                .filter_map(|s| s.parse().ok())
-                .collect();
+            let read_ids: Vec<usize> = parts[2].split(',').filter_map(|s| s.parse().ok()).collect();
+            let write_ids: Vec<usize> =
+                parts[3].split(',').filter_map(|s| s.parse().ok()).collect();
 
             // Create placeholder CompiledStmt with null exec_fn.
             // On first use, cache lookup will miss (due to null fn) and recompile.
             // We can't easily reconstruct the exact exec_fn without the original
             // CompiledExpr, so we rely on recompilation.
-            let placeholder_fn: std::sync::Arc<
-                dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync,
-            > = std::sync::Arc::new(|_, _| false); // always "no change" - will trigger recompile
+            let placeholder_fn: std::sync::Arc<dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync> =
+                std::sync::Arc::new(|_, _| false); // always "no change" - will trigger recompile
 
             let stmt = CompiledStmt {
                 name: format!("{}_loaded", name),
@@ -694,17 +701,16 @@ impl JITStmtCompiler {
         let eval_fn = read_expr.eval_fn.clone();
         let write_id_c = write_id;
 
-        let exec_fn: std::sync::Arc<
-            dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync,
-        > = std::sync::Arc::new(move |inputs, outputs| {
-            let result = (eval_fn)(inputs, &[]);
-            if outputs.len() > write_id_c {
-                outputs[write_id_c] = result;
-                true
-            } else {
-                false
-            }
-        });
+        let exec_fn: std::sync::Arc<dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync> =
+            std::sync::Arc::new(move |inputs, outputs| {
+                let result = (eval_fn)(inputs, &[]);
+                if outputs.len() > write_id_c {
+                    outputs[write_id_c] = result;
+                    true
+                } else {
+                    false
+                }
+            });
 
         let stmt = CompiledStmt {
             name: format!("blocking_assign_{}", write_id),
@@ -762,41 +768,34 @@ impl JITStmtCompiler {
         let then_stmts_owned = then_stmts;
         let else_stmts_owned = else_stmts;
 
-        let exec_fn: std::sync::Arc<
-            dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync,
-        > = std::sync::Arc::new(move |inputs, outputs| {
-            let cond_result = (cond_fn)(inputs, &[]);
-            if cond_result != 0 {
-                // Execute then branch
-                let mut any_changed = false;
-                for stmt in &then_stmts_owned {
-                    // Extract inputs for this statement
-                    let stmt_inputs: Vec<u64> = stmt
-                        .read_ids
-                        .iter()
-                        .map(|&id| inputs[id])
-                        .collect();
-                    let changed = (stmt.exec_fn)(&stmt_inputs, outputs);
-                    any_changed |= changed;
+        let exec_fn: std::sync::Arc<dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync> =
+            std::sync::Arc::new(move |inputs, outputs| {
+                let cond_result = (cond_fn)(inputs, &[]);
+                if cond_result != 0 {
+                    // Execute then branch
+                    let mut any_changed = false;
+                    for stmt in &then_stmts_owned {
+                        // Extract inputs for this statement
+                        let stmt_inputs: Vec<u64> =
+                            stmt.read_ids.iter().map(|&id| inputs[id]).collect();
+                        let changed = (stmt.exec_fn)(&stmt_inputs, outputs);
+                        any_changed |= changed;
+                    }
+                    any_changed
+                } else if let Some(else_stmts) = &else_stmts_owned {
+                    // Execute else branch
+                    let mut any_changed = false;
+                    for stmt in else_stmts {
+                        let stmt_inputs: Vec<u64> =
+                            stmt.read_ids.iter().map(|&id| inputs[id]).collect();
+                        let changed = (stmt.exec_fn)(&stmt_inputs, outputs);
+                        any_changed |= changed;
+                    }
+                    any_changed
+                } else {
+                    false
                 }
-                any_changed
-            } else if let Some(else_stmts) = &else_stmts_owned {
-                // Execute else branch
-                let mut any_changed = false;
-                for stmt in else_stmts {
-                    let stmt_inputs: Vec<u64> = stmt
-                        .read_ids
-                        .iter()
-                        .map(|&id| inputs[id])
-                        .collect();
-                    let changed = (stmt.exec_fn)(&stmt_inputs, outputs);
-                    any_changed |= changed;
-                }
-                any_changed
-            } else {
-                false
-            }
-        });
+            });
 
         let stmt = CompiledStmt {
             name: "if_stmt".to_string(),
@@ -881,54 +880,47 @@ impl JITStmtCompiler {
         let items_owned = items;
         let default_stmts_owned = default_stmts;
 
-        let exec_fn: std::sync::Arc<
-            dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync,
-        > = std::sync::Arc::new(move |inputs, outputs| {
-            let case_val = (case_fn)(inputs, &[]);
+        let exec_fn: std::sync::Arc<dyn Fn(&[u64], &mut [u64]) -> bool + Send + Sync> =
+            std::sync::Arc::new(move |inputs, outputs| {
+                let case_val = (case_fn)(inputs, &[]);
 
-            // Try each case item
-            for (item_exprs, stmts) in &items_owned {
-                let mut matched = false;
-                for item_expr in item_exprs {
-                    let item_val = (item_expr.eval_fn)(inputs, &[]);
-                    if item_val == case_val {
-                        matched = true;
-                        break;
+                // Try each case item
+                for (item_exprs, stmts) in &items_owned {
+                    let mut matched = false;
+                    for item_expr in item_exprs {
+                        let item_val = (item_expr.eval_fn)(inputs, &[]);
+                        if item_val == case_val {
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if matched {
+                        // Execute matched branch
+                        let mut any_changed = false;
+                        for stmt in stmts {
+                            let stmt_inputs: Vec<u64> =
+                                stmt.read_ids.iter().map(|&id| inputs[id]).collect();
+                            let changed = (stmt.exec_fn)(&stmt_inputs, outputs);
+                            any_changed |= changed;
+                        }
+                        return any_changed;
                     }
                 }
-                if matched {
-                    // Execute matched branch
+
+                // No match - execute default if present
+                if let Some(default_stmts) = &default_stmts_owned {
                     let mut any_changed = false;
-                    for stmt in stmts {
-                        let stmt_inputs: Vec<u64> = stmt
-                            .read_ids
-                            .iter()
-                            .map(|&id| inputs[id])
-                            .collect();
+                    for stmt in default_stmts {
+                        let stmt_inputs: Vec<u64> =
+                            stmt.read_ids.iter().map(|&id| inputs[id]).collect();
                         let changed = (stmt.exec_fn)(&stmt_inputs, outputs);
                         any_changed |= changed;
                     }
                     return any_changed;
                 }
-            }
 
-            // No match - execute default if present
-            if let Some(default_stmts) = &default_stmts_owned {
-                let mut any_changed = false;
-                for stmt in default_stmts {
-                    let stmt_inputs: Vec<u64> = stmt
-                        .read_ids
-                        .iter()
-                        .map(|&id| inputs[id])
-                        .collect();
-                    let changed = (stmt.exec_fn)(&stmt_inputs, outputs);
-                    any_changed |= changed;
-                }
-                return any_changed;
-            }
-
-            false
-        });
+                false
+            });
 
         let stmt = CompiledStmt {
             name: "case_stmt".to_string(),
@@ -1181,7 +1173,11 @@ mod tests {
         let else_stmt = stmt_compiler.compile_blocking_assign(vec![], 0, &else_const);
 
         // Compile if statement
-        let if_stmt = stmt_compiler.compile_if_stmt(&cond_expr, vec![then_stmt.clone()], Some(vec![else_stmt]));
+        let if_stmt = stmt_compiler.compile_if_stmt(
+            &cond_expr,
+            vec![then_stmt.clone()],
+            Some(vec![else_stmt]),
+        );
 
         // Test with condition true (input[0] = 0)
         let inputs = vec![0u64, 0u64]; // lhs=0, rhs=0

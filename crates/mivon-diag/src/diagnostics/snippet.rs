@@ -88,8 +88,8 @@ mod tests {
 
     #[test]
     fn test_with_label_sets_pointer_label() {
-        let s = SourceSnippet::new("foo.sv", 10, 5, "always @(posedge clk) begin")
-            .with_label("here");
+        let s =
+            SourceSnippet::new("foo.sv", 10, 5, "always @(posedge clk) begin").with_label("here");
         assert_eq!(s.pointer_label.as_deref(), Some("here"));
     }
 
@@ -97,7 +97,10 @@ mod tests {
     fn test_format_plain_no_color() {
         let s = SourceSnippet::new("foo.sv", 3, 1, "module m;");
         let out = s.format(false);
-        assert!(!out.contains("\x1b["), "no ANSI codes when color off: {out:?}");
+        assert!(
+            !out.contains("\x1b["),
+            "no ANSI codes when color off: {out:?}"
+        );
         assert!(out.contains("foo.sv:3:1"));
         assert!(out.contains("module m;"));
         assert!(out.contains("^"), "caret should be present: {out:?}");
@@ -107,8 +110,14 @@ mod tests {
     fn test_format_with_color_uses_ansi() {
         let s = SourceSnippet::new("foo.sv", 3, 1, "module m;");
         let out = s.format(true);
-        assert!(out.contains("\x1b[36m"), "cyan header should be present: {out:?}");
-        assert!(out.contains("\x1b[31m"), "red caret should be present: {out:?}");
+        assert!(
+            out.contains("\x1b[36m"),
+            "cyan header should be present: {out:?}"
+        );
+        assert!(
+            out.contains("\x1b[31m"),
+            "red caret should be present: {out:?}"
+        );
         assert!(out.contains("\x1b[0m"), "reset should be present: {out:?}");
     }
 
@@ -142,13 +151,19 @@ mod tests {
     fn test_pointer_label_appended() {
         let s = SourceSnippet::new("foo.sv", 1, 1, "module m;").with_label("error here");
         let out = s.format(false);
-        assert!(out.contains(" ─── error here"), "label should be present: {out:?}");
+        assert!(
+            out.contains(" ─── error here"),
+            "label should be present: {out:?}"
+        );
     }
 
     #[test]
     fn test_format_includes_line_and_col() {
         let s = SourceSnippet::new("foo.sv", 42, 7, "x = a + b;");
         let out = s.format(false);
-        assert!(out.contains("foo.sv:42:7"), "line:col should be present: {out:?}");
+        assert!(
+            out.contains("foo.sv:42:7"),
+            "line:col should be present: {out:?}"
+        );
     }
 }
