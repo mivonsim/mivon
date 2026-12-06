@@ -12,11 +12,11 @@ use super::state::{BottomTab, GuiState, MainTab};
 use super::panels::{
     BenchmarkPanel, CausalGraphPanel, CiPanel, ClockResetPanel, CommandPalette,
     CoveragePanel, DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel,
-    EventTracePanel, FailureInvestigationPanel, FormalPanel, FsmPanel,
+    EventTracePanel, EnterpriseCollabPanel, FailureInvestigationPanel, FormalPanel, FsmPanel,
     InvestigationNotebook, OverviewPanel, PipelinePanel, ProfilerPanel,
     ReportsPanel, RegressionManagementPanel, SimulationPanel, SignalExplorerPanel,
     StatusbarPanel, SynthesisPanel, TracePanel, TransactionAnalysisPanel,
-    VerificationPanel, WaveformPanel,
+    ToolEnvironmentPanel, VerificationPanel, WaveformPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
@@ -88,6 +88,8 @@ impl WorkspaceShell {
             .child(nav_item("Clock & Reset", MainTab::ClockReset, active))
             .child(nav_item("FSM Explorer", MainTab::FsmAnalysis, active))
             .child(nav_item("Regression", MainTab::RegressionAnalysis, active))
+            .child(nav_item("Tool & Env", MainTab::ToolEnvironment, active))
+            .child(nav_item("Enterprise Collab", MainTab::EnterpriseCollab, active))
     }
 
     fn render_content(
@@ -146,6 +148,12 @@ impl WorkspaceShell {
                 }
                 MainTab::RegressionAnalysis => {
                     div().child(RegressionManagementPanel::render(state))
+                }
+                MainTab::ToolEnvironment => {
+                    div().child(ToolEnvironmentPanel::render(state))
+                }
+                MainTab::EnterpriseCollab => {
+                    div().child(EnterpriseCollabPanel::render(state))
                 }
             })
     }

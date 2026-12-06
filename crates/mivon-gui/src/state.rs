@@ -209,6 +209,8 @@ pub enum MainTab {
     ClockReset,
     FsmAnalysis,
     RegressionAnalysis,
+    ToolEnvironment,
+    EnterpriseCollab,
 }
 
 /// Workspace presets untuk berbagai jenis pekerjaan engineer.
@@ -697,6 +699,196 @@ pub struct RegressionResult {
     pub failure_clusters: Vec<String>,
 }
 
+/// Satu tool dalam environment.
+#[derive(Debug, Clone, Default)]
+pub struct ToolInfo {
+    pub name: String,
+    pub version: String,
+    pub capabilities: Vec<String>,
+    pub enabled: bool,
+}
+
+/// Satu environment info.
+#[derive(Debug, Clone, Default)]
+pub struct EnvironmentInfo {
+    pub name: String,
+    pub version: String,
+    pub build_id: String,
+}
+
+/// Satu integrasi external tool.
+#[derive(Debug, Clone, Default)]
+pub struct IntegrationInfo {
+    pub name: String,
+    pub supported_formats: Vec<String>,
+    pub enabled: bool,
+}
+
+/// Satu system info.
+#[derive(Debug, Clone, Default)]
+pub struct SystemInfo {
+    pub cpu_cores: usize,
+    pub memory_gb: f64,
+    pub threads: usize,
+    pub storage_gb: f64,
+    pub os: String,
+}
+
+/// Satu konfigurasi.
+#[derive(Debug, Clone, Default)]
+pub struct ConfigInfo {
+    pub profile: String,
+    pub policy: String,
+    pub preference: String,
+    pub workspace: String,
+}
+
+/// Hasil Tool & Environment Manager lengkap.
+#[derive(Debug, Clone, Default)]
+pub struct ToolEnvironmentInfo {
+    pub simulator: ToolInfo,
+    pub analysis: Vec<ToolInfo>,
+    pub integrations: Vec<IntegrationInfo>,
+    pub system: SystemInfo,
+    pub configuration: ConfigInfo,
+    pub environment: Vec<EnvironmentInfo>,
+}
+
+/// Shared investigation features.
+#[derive(Debug, Clone)]
+pub struct SharedInvestigation {
+    pub investigation_id: String,
+    pub title: String,
+    pub shared_with: Vec<String>,
+    pub can_edit: bool,
+    pub last_accessed: u64,
+}
+
+/// Run reference.
+#[derive(Debug, Clone)]
+pub struct RunReference {
+    pub run_id: String,
+    pub run_name: String,
+    pub is_identical: bool,
+    pub reference_count: u64,
+}
+
+/// Evidence link.
+#[derive(Debug, Clone)]
+pub struct EvidenceLink {
+    pub evidence_id: String,
+    pub evidence_type: String,
+    pub linked_to: String,
+    pub link_type: String,
+}
+
+/// Review comment.
+#[derive(Debug, Clone)]
+pub struct ReviewComment {
+    pub comment_id: String,
+    pub finding_id: String,
+    pub author: String,
+    pub comment: String,
+    pub timestamp: u64,
+}
+
+/// Finding assignment.
+#[derive(Debug, Clone)]
+pub struct FindingAssignment {
+    pub finding_id: String,
+    pub assigned_to: String,
+    pub assigned_by: String,
+    pub due_date: u64,
+    pub status: String,
+}
+
+/// Status workflow entry.
+#[derive(Debug, Clone)]
+pub struct StatusWorkflow {
+    pub finding_id: String,
+    pub current_status: String,
+    pub history: Vec<String>,
+}
+
+/// Workspace profile.
+#[derive(Debug, Clone)]
+pub struct WorkspaceProfile {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub owner: String,
+    pub is_shared: bool,
+    pub last_modified: u64,
+}
+
+/// Baseline management entry.
+#[derive(Debug, Clone)]
+pub struct BaselineEntry {
+    pub baseline_id: String,
+    pub baseline_name: String,
+    pub is_official: bool,
+    pub run_count: u64,
+}
+
+/// History entry.
+#[derive(Debug, Clone)]
+pub struct HistoryEntry {
+    pub entry_id: String,
+    pub action: String,
+    pub actor: String,
+    pub timestamp: u64,
+    pub details: String,
+}
+
+/// Audit trail entry.
+#[derive(Debug, Clone)]
+pub struct AuditTrailEntry {
+    pub entry_id: String,
+    pub action: String,
+    pub actor: String,
+    pub resource: String,
+    pub timestamp: u64,
+    pub details: String,
+}
+
+/// Export package.
+#[derive(Debug, Clone)]
+pub struct ExportPackage {
+    pub package_id: String,
+    pub package_name: String,
+    pub format: String,
+    pub size_mb: f64,
+    pub checksum: String,
+    pub created_at: u64,
+}
+
+/// Reproducibility record.
+#[derive(Debug, Clone)]
+pub struct ReproducibilityRecord {
+    pub record_id: String,
+    pub run_id: String,
+    pub is_reproducible: bool,
+    pub config_hash: String,
+    pub seed: u64,
+    pub verified_at: u64,
+}
+
+/// Enterprise collaboration info.
+#[derive(Debug, Clone, Default)]
+pub struct EnterpriseCollabInfo {
+    pub shared_investigation: Vec<SharedInvestigation>,
+    pub run_references: Vec<RunReference>,
+    pub evidence_linking: Vec<EvidenceLink>,
+    pub review_comments: Vec<ReviewComment>,
+    pub finding_assignment: Vec<FindingAssignment>,
+    pub status_workflow: Vec<StatusWorkflow>,
+    pub workspace_profiles: Vec<WorkspaceProfile>,
+    pub baseline_management: Vec<BaselineEntry>,
+    pub history: Vec<HistoryEntry>,
+    pub audit_trail: Vec<AuditTrailEntry>,
+    pub export_package: Vec<ExportPackage>,
+    pub reproducibility: Vec<ReproducibilityRecord>,
+}
+
 /// Satu state dalam FSM.
 #[derive(Debug, Clone)]
 pub struct FsmState {
@@ -1046,6 +1238,8 @@ pub struct GuiState {
     pub transaction_result: TransactionResult,
     pub clock_reset_info: ClockResetInfo,
     pub fsm_info: FsmInfo,
+    pub tool_environment: ToolEnvironmentInfo,
+    pub enterprise_collab: EnterpriseCollabInfo,
     pub investigation_records: InvestigationRecords,
     pub report_records: ReportRecords,
     pub regression_result: RegressionResult,
@@ -1165,6 +1359,8 @@ impl GuiState {
             transaction_result: TransactionResult::default(),
             clock_reset_info: ClockResetInfo::default(),
             fsm_info: FsmInfo::default(),
+            tool_environment: ToolEnvironmentInfo::default(),
+            enterprise_collab: EnterpriseCollabInfo::default(),
             investigation_records: InvestigationRecords::default(),
             report_records: ReportRecords::default(),
             regression_result: RegressionResult::default(),
