@@ -206,6 +206,7 @@ pub enum MainTab {
     FailureInvestigation,
     ProfilerAnalysis,
     TransactionAnalysis,
+    ClockReset,
 }
 
 /// Tab panel bawah.
@@ -426,6 +427,55 @@ pub struct ProfilerResult {
     pub total_rss_mb: f64,
     pub total_cpu_percent: f64,
     pub anomaly_flags: Vec<String>,
+}
+
+/// Analisis clock untuk satu clock domain.
+#[derive(Debug, Clone)]
+pub struct ClockInfo {
+    pub name: String,
+    pub path: String,
+    pub frequency_mhz: f64,
+    pub period_ns: f64,
+    pub duty_cycle_percent: f64,
+    pub activity_level: f32,
+    pub is_stable: bool,
+    pub missing_edges: u64,
+    pub gating_active: bool,
+}
+
+/// Analisis reset untuk satu reset domain.
+#[derive(Debug, Clone)]
+pub struct ResetInfo {
+    pub name: String,
+    pub path: String,
+    pub polarity: String, // "active_high", "active_low"
+    pub source: String,
+    pub is_asserted: bool,
+    pub release_time_ns: Option<u64>,
+    pub affected_signals: Vec<String>,
+    pub reset_domain: String,
+}
+
+/// Clock domain crossing info.
+#[derive(Debug, Clone)]
+pub struct CdcInfo {
+    pub source_domain: String,
+    pub dest_domain: String,
+    pub crossing_path: String,
+    pub has_synchronizer: bool,
+    pub risk_level: String, // "low", "medium", "high"
+}
+
+/// Hasil analisis Clock, Reset & Timing lengkap.
+#[derive(Debug, Clone, Default)]
+pub struct ClockResetInfo {
+    pub clocks: Vec<ClockInfo>,
+    pub resets: Vec<ResetInfo>,
+    pub cdc_paths: Vec<CdcInfo>,
+    pub total_clocks: usize,
+    pub total_resets: usize,
+    pub unstable_clocks: usize,
+    pub asserted_resets: usize,
 }
 
 /// Jenis protokol bus untuk Transaction Analyzer.
@@ -718,6 +768,7 @@ pub struct GuiState {
     pub comparison_result: ComparisonResult,
     pub profiler_result: ProfilerResult,
     pub transaction_result: TransactionResult,
+    pub clock_reset_info: ClockResetInfo,
     pub failures: Vec<FailureInfo>,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
@@ -822,6 +873,7 @@ impl GuiState {
             comparison_result: ComparisonResult::default(),
             profiler_result: ProfilerResult::default(),
             transaction_result: TransactionResult::default(),
+            clock_reset_info: ClockResetInfo::default(),
             failures: Vec::new(),
             debug_events: Vec::new(),
             events: Vec::new(),

@@ -10,11 +10,11 @@ use gpui::{Context, Window, div, px, rgb, IntoElement};
 use super::app::MivonApp;
 use super::state::{GuiState, MainTab};
 use super::panels::{
-    CoveragePanel, CausalGraphPanel, CommandPalette, DebugInvestigationPanel,
-    DesignExplorerPanel, DifferentialPanel, EventTracePanel, FailureInvestigationPanel,
-    InvestigationNotebook, OverviewPanel, ProfilerPanel, ReportsPanel, SimulationPanel,
-    SignalExplorerPanel, StatusbarPanel, TracePanel, TransactionAnalysisPanel,
-    VerificationPanel, WaveformPanel,
+    CoveragePanel, CausalGraphPanel, ClockResetPanel, CommandPalette,
+    DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel, EventTracePanel,
+    FailureInvestigationPanel, InvestigationNotebook, OverviewPanel, ProfilerPanel,
+    ReportsPanel, SimulationPanel, SignalExplorerPanel, StatusbarPanel, TracePanel,
+    TransactionAnalysisPanel, VerificationPanel, WaveformPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
@@ -76,6 +76,7 @@ impl WorkspaceShell {
             .child(nav_item("Failure Inv.", MainTab::FailureInvestigation, active))
             .child(nav_item("Profiler", MainTab::ProfilerAnalysis, active))
             .child(nav_item("Transaction", MainTab::TransactionAnalysis, active))
+            .child(nav_item("Clock & Reset", MainTab::ClockReset, active))
     }
 
     fn render_content(
@@ -125,6 +126,9 @@ impl WorkspaceShell {
                 }
                 MainTab::TransactionAnalysis => {
                     div().child(TransactionAnalysisPanel::render(state))
+                }
+                MainTab::ClockReset => {
+                    div().child(ClockResetPanel::render(state))
                 }
             })
     }

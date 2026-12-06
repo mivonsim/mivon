@@ -1,6 +1,7 @@
 //! Panels — semua panel analisis untuk Hardware Investigation Workbench.
 
 pub mod causal_graph;
+pub mod clock_reset;
 pub mod command_palette;
 pub mod coverage;
 pub mod debug_investigation;
@@ -21,6 +22,7 @@ pub mod verification;
 pub mod waveform;
 
 pub use causal_graph::CausalGraphPanel;
+pub use clock_reset::ClockResetPanel;
 pub use command_palette::CommandPalette;
 pub use coverage::CoveragePanel;
 pub use debug_investigation::DebugInvestigationPanel;
