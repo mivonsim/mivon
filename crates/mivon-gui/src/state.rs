@@ -1220,6 +1220,8 @@ pub struct GuiState {
     pub wave_cursor_b: u64,
     pub trigger_mode: TriggerMode,
     pub trigger_signal: Option<String>,
+    pub trigger_match_time: Option<u64>,
+    pub trigger_match_signal: Option<String>,
     pub wave_hidden: HashMap<String, bool>,
 
     // ── Signal Explorer ──
@@ -1345,6 +1347,8 @@ impl GuiState {
             wave_cursor_b: 0,
             trigger_mode: TriggerMode::None,
             trigger_signal: None,
+            trigger_match_time: None,
+            trigger_match_signal: None,
             wave_hidden: HashMap::new(),
             signal_infos: Vec::new(),
             signal_filter: String::new(),
@@ -1494,6 +1498,113 @@ impl GuiState {
         let mut out = Vec::new();
         walk(&self.files, &mut out);
         out
+    }
+
+    /// Trigger navigation: cari transisi pertama yang cocok dengan mode trigger
+    /// pada signal yang ditentukan, mulai dari waktu saat ini.
+    pub fn find_trigger(&mut self) {
+        let signal_name = match &self.trigger_signal {
+            Some(s) => s.clone(),
+            None => return,
+        };
+
+        // Cari signal di waveform
+        let signal = match self.waveform.iter().find(|s| s.name == signal_name) {
+            Some(s) => s,
+            None => return,
+        };
+
+        let start_time = self.wave_cursor_a;
+        let mode = self.trigger_mode;
+
+        for (t, v) in &signal.trace {
+            if *t < start_time {
+                continue;
+            }
+
+            let matched = match mode {
+                TriggerMode::None => false,
+                TriggerMode::RisingEdge => v == "1" || v.starts_with('1'),
+                TriggerMode::FallingEdge => v == "0" || v.starts_with('0'),
+                TriggerMode::AnyChange => true,
+            };
+
+            if matched {
+                self.trigger_match_time = Some(*t);
+                self.trigger_match_signal = Some(signal_name.clone());
+                self.wave_cursor_a = *t;
+                self.wave_cursor_b = *t;
+                return;
+            }
+        }
+    }
+
+    /// Search transitions: cari semua rising/falling edge pada signal tertentu
+    /// dalam rentang waktu yang diberikan.
+    pub fn search_transitions(&self, signal_name: &str, start_time: u64, end_time: u64) -> Vec<(u64, String, String)> {
+        let mut results = Vec::new();
+
+        let signal = match self.waveform.iter().find(|s| s.name == signal_name) {
+            Some(s) => s,
+            None => return results,
+        };
+
+        let mut prev_value: Option<&str> = None;
+        for (t, v) in &signal.trace {
+            if *t < start_time || *t > end_time {
+                continue;
+            }
+
+            if let Some(prev) = prev_value {
+                if prev != v.as_str() {
+                    let transition_type = if v == "1" || v.starts_with('1') {
+                        "Rising".to_string()
+                    } else if v == "0" || v.starts_with('0') {
+                        "Falling".to_string()
+                    } else {
+                        "Change".to_string()
+                    };
+                    results.push((*t, v.clone(), transition_type));
+                }
+            }
+            prev_value = Some(v.as_str());
+        }
+
+        results
+    }
+
+    /// Go to trigger match time jika ditemukan.
+    pub fn jump_to_trigger(&mut self) {
+        if let Some(t) = self.trigger_match_time {
+            self.wave_cursor_a = t;
+            self.wave_cursor_b = t;
+        }
+    }
+
+    /// Set cursor A ke waktu tertentu.
+    pub fn set_cursor_a(&mut self, t: u64) {
+        self.wave_cursor_a = t;
+        if self.wave_cursor_b < t {
+            self.wave_cursor_b = t;
+        }
+    }
+
+    /// Set cursor B ke waktu tertentu.
+    pub fn set_cursor_b(&mut self, t: u64) {
+        self.wave_cursor_b = t;
+        if self.wave_cursor_a > t {
+            self.wave_cursor_a = t;
+        }
+    }
+
+    /// Zoom in (perbesar tampilan).
+    pub fn zoom_in(&mut self) {
+        self.wave_zoom = (self.wave_zoom * 1.5).min(100.0);
+    }
+
+    /// Zoom out (perkecil tampilan).
+    pub fn zoom_out(&mut self) {
+        self.wave_zoom = (self.wave_zoom / 1.5).max(1.0);
     }
 }
 
