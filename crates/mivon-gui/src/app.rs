@@ -3,11 +3,13 @@
 //! Memproses GuiEvent dari worker thread dan me-render panel yang sesuai.
 
 use gpui::prelude::*;
-use gpui::{Context, Render, Window, div, px, rgb, size};
+use gpui::{Context, Render, Window, div, px, rgb, size, actions, KeyBinding};
 
 use super::state::GuiState;
 use super::workspace::WorkspaceShell;
 use super::panels::{StatusbarPanel, OverviewPanel, CommandPalette};
+
+actions!(MivonApp, [CompileAction, RunAction, PauseAction, StopAction, RestartAction]);
 
 /// Root application entity.
 pub struct MivonApp {
@@ -19,6 +21,10 @@ pub struct MivonApp {
 impl MivonApp {
     pub fn new() -> Self {
         Self::new_with_args(Vec::new(), None, None)
+    }
+
+    pub fn tx(&self) -> std::sync::mpsc::Sender<super::state::GuiEvent> {
+        self.state.tx.clone()
     }
 
     pub fn new_with_args(

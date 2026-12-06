@@ -4,9 +4,8 @@
 //! Semua operasi berat (compile/sim) dijalankan di worker thread;
 //! hasil dikirim melalui channel dan dirender di gpui main thread.
 //!
-//! Tombol simulasi adalah visual placeholder. Aksi sebenarnya
-//! dipicu melalui key binding (F7/F5/F8/F9/F10) yang akan di-handle
-//! oleh gpui Action system dalam iterasi berikutnya.
+//! Key binding F7/F5/F8/F9/F10 dikirim sebagai GuiEvent melalui channel
+//! global (static Mutex), lalu diproses oleh MivonApp::poll_events() → app_cmds.
 
 pub mod app;
 pub mod app_cmds;
@@ -22,7 +21,11 @@ pub mod workspace;
 
 pub use app::MivonApp;
 
-use gpui::AppContext;
+use gpui::{AppContext, KeyBinding};
+use std::sync::Mutex;
+
+static GUI_EVENT_TX: Mutex<Option<std::sync::mpsc::Sender<crate::state::GuiEvent>>> =
+    Mutex::new(None);
 
 /// Jalankan aplikasi GUI native (blocking sampai keluar).
 ///
@@ -59,10 +62,50 @@ pub fn run_with_args(
             },
             move |_window, cx| {
                 let targets = targets.clone();
-                cx.new(|_cx| MivonApp::new_with_args(targets, max_time, top))
+                let app = MivonApp::new_with_args(targets.clone(), max_time, top.clone());
+                let tx = app.tx();
+                *GUI_EVENT_TX.lock().unwrap() = Some(tx);
+                cx.new(move |_cx| app)
             },
         )
         .ok();
+
+        // Key binding untuk kontrol simulasi — mengirim GuiEvent melalui channel global.
+        cx.bind_keys([
+            KeyBinding::new("f7", app::CompileAction, None),
+            KeyBinding::new("f5", app::RunAction, None),
+            KeyBinding::new("f8", app::PauseAction, None),
+            KeyBinding::new("f9", app::StopAction, None),
+            KeyBinding::new("f10", app::RestartAction, None),
+        ]);
+
+        // Action handler — kirim GuiEvent via global tx, diproses di poll_events().
+        use crate::state::GuiEvent;
+        cx.on_action::<app::CompileAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::CompileRequested);
+            }
+        });
+        cx.on_action::<app::RunAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::RunRequested);
+            }
+        });
+        cx.on_action::<app::PauseAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::PauseRequested);
+            }
+        });
+        cx.on_action::<app::StopAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::StopRequested);
+            }
+        });
+        cx.on_action::<app::RestartAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::RestartRequested);
+            }
+        });
 
         cx.activate(true);
     });

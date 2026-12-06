@@ -188,6 +188,8 @@ pub enum MainTab {
     TraceData,
     Reports,
     InvestigationNotebook,
+    SignalExplorer,
+    EventTrace,
 }
 
 /// Tab panel bawah.
@@ -405,12 +407,17 @@ pub struct GuiState {
     pub wave_cursor: u64,
     pub wave_hidden: HashMap<String, bool>,
 
+    // ── Signal Explorer ──
+    pub signal_infos: Vec<SignalInfo>,
+    pub signal_filter: String,
+
     // ── Panels ──
     pub diagnostics: Vec<DiagEntry>,
     pub assertions: Vec<AssertionRow>,
     pub coverage: CoverageInfo,
     pub coverage_line_hits: HashMap<usize, u64>,
     pub debug_events: Vec<String>,
+    pub events: Vec<TraceEvent>,
     pub breakpoints: Vec<String>,
     pub watchpoints: Vec<String>,
     pub debug_mode: bool,
@@ -496,11 +503,14 @@ impl GuiState {
             wave_zoom: 4.0,
             wave_cursor: 0,
             wave_hidden: HashMap::new(),
+            signal_infos: Vec::new(),
+            signal_filter: String::new(),
             diagnostics: Vec::new(),
             assertions: Vec::new(),
             coverage: CoverageInfo::default(),
             coverage_line_hits: HashMap::new(),
             debug_events: Vec::new(),
+            events: Vec::new(),
             breakpoints: Vec::new(),
             watchpoints: Vec::new(),
             debug_mode: false,

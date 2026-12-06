@@ -11,8 +11,8 @@ use super::app::MivonApp;
 use super::state::{GuiState, MainTab};
 use super::panels::{
     CoveragePanel, DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel,
-    InvestigationNotebook, OverviewPanel, ReportsPanel, SimulationPanel, StatusbarPanel,
-    TracePanel, VerificationPanel, WaveformPanel,
+    EventTracePanel, InvestigationNotebook, OverviewPanel, ReportsPanel, SimulationPanel,
+    SignalExplorerPanel, StatusbarPanel, TracePanel, VerificationPanel, WaveformPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
@@ -68,6 +68,8 @@ impl WorkspaceShell {
             .child(nav_item("Trace", MainTab::TraceData, active))
             .child(nav_item("Reports", MainTab::Reports, active))
             .child(nav_item("Notebook", MainTab::InvestigationNotebook, active))
+            .child(nav_item("Signal Explorer", MainTab::SignalExplorer, active))
+            .child(nav_item("Event Trace", MainTab::EventTrace, active))
     }
 
     fn render_content(
@@ -99,6 +101,12 @@ impl WorkspaceShell {
                 MainTab::Reports => div().child(ReportsPanel::render(state)),
                 MainTab::InvestigationNotebook => {
                     div().child(InvestigationNotebook::render(state))
+                }
+                MainTab::SignalExplorer => {
+                    div().child(SignalExplorerPanel::render(state))
+                }
+                MainTab::EventTrace => {
+                    div().child(EventTracePanel::render(state))
                 }
             })
     }
