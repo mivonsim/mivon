@@ -1,4 +1,5 @@
 //! Design Explorer — pohon hierarki desain (module, instance, signal).
+//! Dengan search/filter untuk mencari modul dan instance.
 
 use gpui::prelude::*;
 use gpui::{AnyElement, div, px, rgb, IntoElement};
@@ -9,6 +10,17 @@ pub struct DesignExplorerPanel;
 
 impl DesignExplorerPanel {
     pub fn render(state: &GuiState) -> impl IntoElement {
+        let filter = &state.design_filter;
+        let nodes = Self::build_design_nodes(state);
+        let filtered: Vec<&DesignNode> = if filter.is_empty() {
+            nodes.iter().collect()
+        } else {
+            nodes
+                .iter()
+                .filter(|n| n.name.to_lowercase().contains(&filter.to_lowercase()))
+                .collect()
+        };
+
         div()
             .flex()
             .flex_col()
@@ -38,15 +50,29 @@ impl DesignExplorerPanel {
             )
             .child(
                 div()
+                    .px(px(8.0))
+                    .py(px(4.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap(px(4.0))
+                            .child("🔍 ")
+                            .child(div().flex_1().child(filter.clone()))
+                            .text_color(rgb(0x94a3b8)),
+                    ),
+            )
+            .child(
+                div()
                     .flex_1()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .child(Self::render_tree(state)),
+                    .child(Self::render_tree(&filtered, state)),
             )
     }
 
-    fn render_tree(state: &GuiState) -> impl IntoElement {
-        let nodes = Self::build_design_nodes(state);
+    fn render_tree(nodes: &[&DesignNode], state: &GuiState) -> impl IntoElement {
+        let _ = state;
         div()
             .flex()
             .flex_col()
@@ -57,7 +83,7 @@ impl DesignExplorerPanel {
                     .text_color(rgb(0x888888))
                     .child("Hierarchy (klik modul untuk detail)"),
             )
-            .child(Self::render_nodes(&nodes, 0))
+            .child(Self::render_nodes(nodes, 0))
     }
 
     fn build_design_nodes(state: &GuiState) -> Vec<DesignNode> {
@@ -105,7 +131,7 @@ impl DesignExplorerPanel {
         children
     }
 
-    fn render_nodes(nodes: &[DesignNode], depth: usize) -> impl IntoElement {
+    fn render_nodes(nodes: &[&DesignNode], depth: usize) -> impl IntoElement {
         let indent = depth * 20;
         div()
             .flex()

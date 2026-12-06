@@ -159,6 +159,21 @@ impl MivonApp {
                 self.state.diagnostics.extend(diags);
             }
             GuiEvent::LspReply { .. } => {}
+            GuiEvent::CompileRequested => {
+                super::app_cmds::trigger_compile(&mut self.state);
+            }
+            GuiEvent::RunRequested => {
+                super::app_cmds::trigger_run(&mut self.state);
+            }
+            GuiEvent::PauseRequested => {
+                super::app_cmds::trigger_pause(&mut self.state);
+            }
+            GuiEvent::StopRequested => {
+                super::app_cmds::trigger_stop(&mut self.state);
+            }
+            GuiEvent::RestartRequested => {
+                super::app_cmds::trigger_restart(&mut self.state);
+            }
         }
     }
 

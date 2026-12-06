@@ -1,8 +1,7 @@
 //! Simulation Control Center — eksekusi simulasi dengan kontrol terpadu.
 //!
-//! Tombol-tombol di sini adalah visual placeholder. Aksi sebenarnya
-//! dipicu melalui key binding (F7/F5/F8/F9/F10) yang di-handle oleh
-//! `impl gpui::Action` di app.rs.
+//! Tombol-tombol adalah visual placeholder. Aksi sebenarnya
+//! dipicu melalui key binding (F7/F5/F8/F9/F10).
 
 use gpui::prelude::*;
 use gpui::{Context, Window, div, px, rgb, IntoElement};

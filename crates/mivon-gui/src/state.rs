@@ -227,6 +227,7 @@ pub enum SplitDirection {
 
 /// Event yang dikirim dari worker thread ke UI thread.
 #[allow(clippy::large_enum_variant)]
+#[derive(Clone)]
 pub enum GuiEvent {
     CompileDone(Result<(CompileInfo, IrDesign), Vec<DiagEntry>>),
     SimDone(Result<SimInfo, String>),
@@ -239,6 +240,13 @@ pub enum GuiEvent {
     LspStopped(String),
     LspDiagnostics(String, Vec<DiagEntry>),
     LspReply { id: u64, value: Option<serde_json::Value> },
+
+    /// Aksi yang dipicu oleh pengguna dari UI (tombol / key binding).
+    CompileRequested,
+    RunRequested,
+    PauseRequested,
+    StopRequested,
+    RestartRequested,
 }
 
 /// Hasil compile + elaborate.
@@ -412,6 +420,7 @@ pub struct GuiState {
     pub main_tab: MainTab,
     pub bottom_tab: BottomTab,
     pub show_sidebar: bool,
+    pub design_filter: String,
 
     // ── Editor (dipertahankan untuk kompatibilitas, tidak difokuskan) ──
     pub editor_mode: EditorMode,
@@ -499,6 +508,7 @@ impl GuiState {
             main_tab: MainTab::Overview,
             bottom_tab: BottomTab::Console,
             show_sidebar: true,
+            design_filter: String::new(),
             editor_mode: EditorMode::Normal,
             editor_cursor_line: 0,
             editor_cursor_col: 0,
