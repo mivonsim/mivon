@@ -208,6 +208,7 @@ pub enum MainTab {
     TransactionAnalysis,
     ClockReset,
     FsmAnalysis,
+    RegressionAnalysis,
 }
 
 /// Tab panel bawah.
@@ -477,6 +478,212 @@ pub struct ClockResetInfo {
     pub total_resets: usize,
     pub unstable_clocks: usize,
     pub asserted_resets: usize,
+}
+
+/// Jenis severity investigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvestigationSeverity {
+    Critical,
+    Major,
+    Minor,
+    Info,
+}
+
+/// Status investigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvestigationStatus {
+    Open,
+    Investigating,
+    Resolved,
+    Unresolved,
+}
+
+/// Kategori investigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvestigationCategory {
+    Functional,
+    Performance,
+    Protocol,
+    Timing,
+    Memory,
+    Scheduler,
+    ProtocolViolation,
+    StateAnomaly,
+    UnknownPropagation,
+}
+
+/// Satu evidence dalam investigation.
+#[derive(Debug, Clone)]
+pub struct InvestigationEvidence {
+    pub id: String,
+    pub evidence_type: String, // "Transaction", "Waveform", "EventTrace", "PerformanceProfile", "Report"
+    pub description: String,
+    pub link: String,
+    pub content_hash: Option<String>,
+    pub timestamp: u64,
+}
+
+/// Satu experiment dalam investigation.
+#[derive(Debug, Clone)]
+pub struct InvestigationExperiment {
+    pub name: String,
+    pub seed: Option<u64>,
+    pub configuration: String,
+    pub result: String,
+    pub conclusion: Option<String>,
+}
+
+/// Satu investigation record.
+#[derive(Debug, Clone)]
+pub struct InvestigationRecord {
+    pub id: String,
+    pub title: String,
+    pub severity: InvestigationSeverity,
+    pub category: InvestigationCategory,
+    pub status: InvestigationStatus,
+    pub subsystem: String,
+    pub simulation_run: String,
+    pub owner: Option<String>,
+    pub description: String,
+    pub observation: String,
+    pub hypothesis: Option<String>,
+    pub conclusion: Option<String>,
+    pub resolution: Option<String>,
+    pub evidence: Vec<InvestigationEvidence>,
+    pub experiments: Vec<InvestigationExperiment>,
+    pub change_reference: Option<String>,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+/// Daftar investigation records.
+#[derive(Debug, Clone, Default)]
+pub struct InvestigationRecords {
+    pub records: Vec<InvestigationRecord>,
+}
+
+/// Kategori hasil pencarian global.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchResultCategory {
+    Signal,
+    Instance,
+    Transaction,
+    Assertion,
+    Event,
+    Finding,
+    Run,
+}
+
+/// Satu hasil pencarian global.
+#[derive(Debug, Clone)]
+pub struct SearchResult {
+    pub id: String,
+    pub category: SearchResultCategory,
+    pub name: String,
+    pub location: Option<String>,
+    pub action: String,
+}
+
+/// Jenis laporan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportType {
+    Simulation,
+    Verification,
+    FailureInvestigation,
+    Performance,
+    Regression,
+    DesignHealth,
+}
+
+/// Format laporan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportFormat {
+    HTML,
+    PDF,
+    JSON,
+    CSV,
+}
+
+/// Satu laporan engineering.
+#[derive(Debug, Clone)]
+pub struct ReportRecord {
+    pub id: String,
+    pub report_type: ReportType,
+    pub format: ReportFormat,
+    pub title: String,
+    pub project_identity: String,
+    pub design_revision: String,
+    pub build_identity: String,
+    pub run_identity: String,
+    pub timestamp: u64,
+    pub tool_version: String,
+    pub configuration: String,
+    pub seed: Option<u64>,
+    pub source_manifest_hash: Option<String>,
+    pub result_summary: String,
+    pub evidence_references: Vec<String>,
+    pub limitations: String,
+    pub reproducibility_metadata: String,
+    pub report_integrity_hash: String,
+    pub export_path: Option<String>,
+    pub generated_at: u64,
+}
+
+/// Daftar laporan.
+#[derive(Debug, Clone, Default)]
+pub struct ReportRecords {
+    pub reports: Vec<ReportRecord>,
+}
+
+/// Jenis regression suite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegressionSuiteType {
+    Smoke,
+    Functional,
+    Stress,
+    Randomized,
+    Performance,
+}
+
+/// Status regression job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegressionJobStatus {
+    Queued,
+    Running,
+    Passed,
+    Failed,
+    Incomplete,
+    Crashed,
+    Flaky,
+}
+
+/// Satu regression job.
+#[derive(Debug, Clone)]
+pub struct RegressionJob {
+    pub id: String,
+    pub suite: RegressionSuiteType,
+    pub test_name: String,
+    pub seed: u64,
+    pub configuration: String,
+    pub status: RegressionJobStatus,
+    pub runtime_ms: u64,
+    pub rss_mb: f64,
+    pub coverage: f64,
+    pub failures: Vec<String>,
+}
+
+/// Hasil regression management.
+#[derive(Debug, Clone, Default)]
+pub struct RegressionResult {
+    pub jobs: Vec<RegressionJob>,
+    pub total_runs: u64,
+    pub passed: u64,
+    pub failed: u64,
+    pub incomplete: u64,
+    pub crashed: u64,
+    pub flaky: u64,
+    pub unique_failures: u64,
+    pub failure_clusters: Vec<String>,
 }
 
 /// Satu state dalam FSM.
@@ -815,6 +1022,9 @@ pub struct GuiState {
     pub transaction_result: TransactionResult,
     pub clock_reset_info: ClockResetInfo,
     pub fsm_info: FsmInfo,
+    pub investigation_records: InvestigationRecords,
+    pub report_records: ReportRecords,
+    pub regression_result: RegressionResult,
     pub failures: Vec<FailureInfo>,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
@@ -869,6 +1079,11 @@ pub struct GuiState {
     pub selected_instance: Option<String>,
     pub selected_signal: Option<String>,
 
+    // ── Global Search ──
+    pub global_search_query: String,
+    pub global_search_results: Vec<SearchResult>,
+    pub global_search_open: bool,
+
     // ── Channel ──
     pub tx: Sender<GuiEvent>,
     pub rx: Receiver<GuiEvent>,
@@ -921,6 +1136,9 @@ impl GuiState {
             transaction_result: TransactionResult::default(),
             clock_reset_info: ClockResetInfo::default(),
             fsm_info: FsmInfo::default(),
+            investigation_records: InvestigationRecords::default(),
+            report_records: ReportRecords::default(),
+            regression_result: RegressionResult::default(),
             failures: Vec::new(),
             debug_events: Vec::new(),
             events: Vec::new(),
@@ -956,6 +1174,9 @@ impl GuiState {
             active_time: 0,
             selected_instance: None,
             selected_signal: None,
+            global_search_query: String::new(),
+            global_search_results: Vec::new(),
+            global_search_open: false,
             tx,
             rx,
         }

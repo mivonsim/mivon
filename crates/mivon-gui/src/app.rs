@@ -226,6 +226,15 @@ impl MivonApp {
                     ))
                     .text_color(rgb(0x94a3b8)),
             )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(4.0))
+                    .child("🔍 Search everything...")
+                    .child(div().flex_1().child(self.state.global_search_query.clone()))
+                    .child(format!("{} results", self.state.global_search_results.len()))
+            )
     }
 
     fn render_overview(&self) -> impl IntoElement {

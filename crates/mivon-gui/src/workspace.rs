@@ -13,8 +13,8 @@ use super::panels::{
     CoveragePanel, CausalGraphPanel, ClockResetPanel, CommandPalette,
     DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel, EventTracePanel,
     FailureInvestigationPanel, FsmPanel, InvestigationNotebook, OverviewPanel, ProfilerPanel,
-    ReportsPanel, SimulationPanel, SignalExplorerPanel, StatusbarPanel, TracePanel,
-    TransactionAnalysisPanel, VerificationPanel, WaveformPanel,
+    ReportsPanel, RegressionManagementPanel, SimulationPanel, SignalExplorerPanel,
+    StatusbarPanel, TracePanel, TransactionAnalysisPanel, VerificationPanel, WaveformPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
@@ -78,6 +78,7 @@ impl WorkspaceShell {
             .child(nav_item("Transaction", MainTab::TransactionAnalysis, active))
             .child(nav_item("Clock & Reset", MainTab::ClockReset, active))
             .child(nav_item("FSM Explorer", MainTab::FsmAnalysis, active))
+            .child(nav_item("Regression", MainTab::RegressionAnalysis, active))
     }
 
     fn render_content(
@@ -133,6 +134,9 @@ impl WorkspaceShell {
                 }
                 MainTab::FsmAnalysis => {
                     div().child(FsmPanel::render(state))
+                }
+                MainTab::RegressionAnalysis => {
+                    div().child(RegressionManagementPanel::render(state))
                 }
             })
     }
