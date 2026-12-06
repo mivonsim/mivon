@@ -191,6 +191,7 @@ pub enum MainTab {
     SignalExplorer,
     EventTrace,
     CausalGraph,
+    FailureInvestigation,
 }
 
 /// Tab panel bawah.
@@ -323,6 +324,60 @@ pub struct CausalGraph {
 pub enum CausalityType {
     Observed,
     Inferred,
+}
+
+/// Klasifikasi kegagalan untuk investigasi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureCategory {
+    AssertionFailure,
+    FunctionalFailure,
+    UnknownPropagation,
+    HighImpedance,
+    Deadlock,
+    Livelock,
+    TimingAnomaly,
+    ProtocolViolation,
+    StateAnomaly,
+    MemoryAnomaly,
+    SchedulerAnomaly,
+    SimulationCrash,
+    PerformanceRegression,
+    StructuralAnomaly,
+}
+
+/// Severity tingkat kegagalan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureSeverity {
+    Critical,
+    Major,
+    Minor,
+    Info,
+}
+
+/// Informasi lengkap satu kegagalan untuk investigasi.
+#[derive(Debug, Clone)]
+pub struct FailureInfo {
+    pub id: String,
+    pub category: FailureCategory,
+    pub severity: FailureSeverity,
+    pub timestamp: String,
+    pub sim_time: u64,
+    pub module: String,
+    pub instance: String,
+    pub related_signals: Vec<String>,
+    pub previous_transitions: Vec<String>,
+    pub next_transitions: Vec<String>,
+    pub triggering_event: String,
+    pub assertion: Option<String>,
+    pub related_transactions: Vec<String>,
+    pub state_before: String,
+    pub state_after: String,
+    pub dependency_chain: Vec<String>,
+    pub run_metadata: String,
+    pub seed: Option<u64>,
+    pub build_version: String,
+    pub diagnostics: Vec<String>,
+    pub status: String, // "Open", "Investigating", "Resolved", "Unresolved"
 }
 
 /// Satu parameter terindeks.
@@ -460,6 +515,7 @@ pub struct GuiState {
     pub coverage: CoverageInfo,
     pub coverage_line_hits: HashMap<usize, u64>,
     pub causal_graph: CausalGraph,
+    pub failures: Vec<FailureInfo>,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
     pub breakpoints: Vec<String>,
@@ -554,6 +610,7 @@ impl GuiState {
             coverage: CoverageInfo::default(),
             coverage_line_hits: HashMap::new(),
             causal_graph: CausalGraph::default(),
+            failures: Vec::new(),
             debug_events: Vec::new(),
             events: Vec::new(),
             breakpoints: Vec::new(),
