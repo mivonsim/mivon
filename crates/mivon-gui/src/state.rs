@@ -148,6 +148,18 @@ pub struct CovergroupRow {
     pub hits: u64,
 }
 
+/// Satu bin coverage untuk detail.
+#[derive(Debug, Clone)]
+pub struct CoverageBin {
+    pub name: String,
+    pub cover_type: String, // "Line", "Toggle", "FSM", "Functional", "Assertion", "Cross"
+    pub covered: u64,
+    pub total: u64,
+    pub hit_count: u64,
+    pub last_hit: Option<u64>,
+    pub is_covered: bool,
+}
+
 /// Satu assertion dievaluasi simulasi.
 #[derive(Debug, Clone)]
 pub struct AssertionRow {
@@ -326,6 +338,52 @@ pub enum CausalityType {
     Inferred,
 }
 
+/// Klasifikasi regresi untuk Differential Analysis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegressionType {
+    Regression,
+    NewFailure,
+    Improvement,
+    BehavioralChange,
+    Unchanged,
+}
+
+/// Satu perbedaan sinyal antara dua run.
+#[derive(Debug, Clone)]
+pub struct SignalDiff {
+    pub name: String,
+    pub path: String,
+    pub width: usize,
+    pub value_a: String,
+    pub value_b: String,
+    pub changed: bool,
+    pub regression_type: RegressionType,
+}
+
+/// Satu delta timing antara dua run.
+#[derive(Debug, Clone)]
+pub struct TimingDelta {
+    pub event_name: String,
+    pub time_a: u64,
+    pub time_b: u64,
+    pub delta_ns: f64,
+}
+
+/// Hasil perbandingan Run A vs Run B.
+#[derive(Debug, Clone, Default)]
+pub struct ComparisonResult {
+    pub run_a_name: String,
+    pub run_b_name: String,
+    pub signal_diffs: Vec<SignalDiff>,
+    pub timing_deltas: Vec<TimingDelta>,
+    pub assertion_diffs: Vec<(String, u64, u64)>, // (name, pass_a, pass_b)
+    pub coverage_delta: f64,
+    pub regression_count: usize,
+    pub improvement_count: usize,
+    pub behavioral_change_count: usize,
+    pub unchanged_count: usize,
+}
+
 /// Klasifikasi kegagalan untuk investigasi.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureCategory {
@@ -386,6 +444,52 @@ pub struct ParamRow {
     pub name: String,
     pub module: String,
     pub file: PathBuf,
+}
+
+/// Satu hasil tes dalam Verification Center.
+#[derive(Debug, Clone)]
+pub struct TestRun {
+    pub id: String,
+    pub name: String,
+    pub seed: u64,
+    pub configuration: String,
+    pub result: TestResult,
+}
+
+/// Hasil tes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestResult {
+    Pass,
+    Fail,
+    Incomplete,
+    Crashed,
+}
+
+/// Satu hasil checker.
+#[derive(Debug, Clone)]
+pub struct CheckerResult {
+    pub name: String,
+    pub checker_type: String, // "Protocol", "Functional", "Timing", "Structural"
+    pub passed: u64,
+    pub failed: u64,
+}
+
+/// Baris verifikasi matrix per subsystem.
+#[derive(Debug, Clone)]
+pub struct VerificationMatrixRow {
+    pub subsystem: String,
+    pub tests: u64,
+    pub pass: u64,
+    pub fail: u64,
+    pub coverage: f64,
+    pub status: VerificationStatus,
+}
+
+/// Status verifikasi subsystem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerificationStatus {
+    Pass,
+    Fail,
 }
 
 /// Satu macro `define terindeks.
@@ -514,7 +618,9 @@ pub struct GuiState {
     pub assertions: Vec<AssertionRow>,
     pub coverage: CoverageInfo,
     pub coverage_line_hits: HashMap<usize, u64>,
+    pub coverage_bins: Vec<CoverageBin>,
     pub causal_graph: CausalGraph,
+    pub comparison_result: ComparisonResult,
     pub failures: Vec<FailureInfo>,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
@@ -541,6 +647,11 @@ pub struct GuiState {
     // ── Regression / CI ──
     pub synth_report: Option<SynthReport>,
     pub formal_report: Option<FormalReport>,
+
+    // ── Verification ──
+    pub test_runs: Vec<TestRun>,
+    pub checker_results: Vec<CheckerResult>,
+    pub verification_matrix: Vec<VerificationMatrixRow>,
 
     // ── LSP Client ──
     pub lsp_connected: bool,
@@ -609,7 +720,9 @@ impl GuiState {
             assertions: Vec::new(),
             coverage: CoverageInfo::default(),
             coverage_line_hits: HashMap::new(),
+            coverage_bins: Vec::new(),
             causal_graph: CausalGraph::default(),
+            comparison_result: ComparisonResult::default(),
             failures: Vec::new(),
             debug_events: Vec::new(),
             events: Vec::new(),
@@ -628,6 +741,9 @@ impl GuiState {
             theme: ThemeVariant::Dark,
             synth_report: None,
             formal_report: None,
+            test_runs: Vec::new(),
+            checker_results: Vec::new(),
+            verification_matrix: Vec::new(),
             lsp_connected: false,
             lsp_server_info: None,
             palette_open: false,
