@@ -16,6 +16,7 @@ pub mod simulation;
 pub mod signal_explorer;
 pub mod statusbar;
 pub mod trace;
+pub mod transaction_analysis;
 pub mod verification;
 pub mod waveform;
 
@@ -35,5 +36,6 @@ pub use simulation::SimulationPanel;
 pub use signal_explorer::SignalExplorerPanel;
 pub use statusbar::StatusbarPanel;
 pub use trace::TracePanel;
+pub use transaction_analysis::TransactionAnalysisPanel;
 pub use verification::VerificationPanel;
 pub use waveform::WaveformPanel;

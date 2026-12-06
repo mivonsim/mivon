@@ -205,6 +205,7 @@ pub enum MainTab {
     CausalGraph,
     FailureInvestigation,
     ProfilerAnalysis,
+    TransactionAnalysis,
 }
 
 /// Tab panel bawah.
@@ -425,6 +426,57 @@ pub struct ProfilerResult {
     pub total_rss_mb: f64,
     pub total_cpu_percent: f64,
     pub anomaly_flags: Vec<String>,
+}
+
+/// Jenis protokol bus untuk Transaction Analyzer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtocolType {
+    AXI,
+    AXILite,
+    APB,
+    AHB,
+    Wishbone,
+    Avalon,
+    SPI,
+    I2C,
+    UART,
+    Custom,
+}
+
+/// Satu transaksi protokol.
+#[derive(Debug, Clone)]
+pub struct Transaction {
+    pub id: String,
+    pub protocol: ProtocolType,
+    pub start_time: u64,
+    pub end_time: u64,
+    pub duration_ns: f64,
+    pub operation: String, // "Read", "Write", etc.
+    pub address: String,
+    pub status: String, // "Pass", "Error", etc.
+    pub latency_ns: f64,
+    pub wait_states: u64,
+    pub outstanding: u64,
+    pub related_signals: Vec<String>,
+    pub error_condition: Option<String>,
+}
+
+/// Hasil transaksi untuk Transaction Analyzer.
+#[derive(Debug, Clone, Default)]
+pub struct TransactionResult {
+    pub transactions: Vec<Transaction>,
+    pub total_count: usize,
+    pub pass_count: usize,
+    pub error_count: usize,
+    pub protocol_counts: Vec<(ProtocolType, usize)>,
+}
+
+/// Klasifikasi protokol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProtocolStatus {
+    Pass,
+    Error,
+    Warning,
 }
 
 /// Klasifikasi kegagalan untuk investigasi.
@@ -665,6 +717,7 @@ pub struct GuiState {
     pub causal_graph: CausalGraph,
     pub comparison_result: ComparisonResult,
     pub profiler_result: ProfilerResult,
+    pub transaction_result: TransactionResult,
     pub failures: Vec<FailureInfo>,
     pub debug_events: Vec<String>,
     pub events: Vec<TraceEvent>,
@@ -768,6 +821,7 @@ impl GuiState {
             causal_graph: CausalGraph::default(),
             comparison_result: ComparisonResult::default(),
             profiler_result: ProfilerResult::default(),
+            transaction_result: TransactionResult::default(),
             failures: Vec::new(),
             debug_events: Vec::new(),
             events: Vec::new(),
