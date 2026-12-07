@@ -26,7 +26,7 @@ impl SynthesisPanel {
                     .bg(rgb(0x262626))
                     .child("Synthesis")
                     .child(div().flex_1().child(""))
-                    .child("SYN Check · Utilization · Timing · Area")
+                    .child("SYN Check · Utilization · Timing · Area"),
             )
             .child(
                 div()
@@ -46,7 +46,7 @@ impl SynthesisPanel {
                     .child("SYN-6: Memory check")
                     .child("SYN-7: IO check")
                     .child("SYN-8: Power check")
-                    .child("SYN-9: Formal equivalence check")
+                    .child("SYN-9: Formal equivalence check"),
             )
     }
 }

@@ -29,7 +29,7 @@ impl WaveformPanel {
                     .child(format!("Waveform Analysis ({} signal)", signals.len()))
                     .child(div().flex_1().child(""))
                     .child(format!("Zoom: {}x", state.wave_zoom))
-                    .child("Controls: Zoom In/Out · Cursor A/B · Trigger Nav · Search Transitions")
+                    .child("Controls: Zoom In/Out · Cursor A/B · Trigger Nav · Search Transitions"),
             )
             .child(
                 div()
@@ -42,14 +42,14 @@ impl WaveformPanel {
                         state.trace_t_max,
                         state.wave_zoom,
                         state.trace_t_max as f32 / state.wave_zoom
-                    ))
+                    )),
             )
             .child(
                 div()
                     .flex_1()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .child(Self::render_signal_rows(state, &signals, zoom))
+                    .child(Self::render_signal_rows(state, &signals, zoom)),
             )
             .child(
                 div()
@@ -69,7 +69,7 @@ impl WaveformPanel {
                         " | Trigger: {:?} on {}",
                         state.trigger_mode,
                         state.trigger_signal.as_deref().unwrap_or("-")
-                    ))
+                    )),
             )
     }
 
@@ -97,17 +97,14 @@ impl WaveformPanel {
                     .text_color(rgb(0x666666))
                     .child("Signal")
                     .child(div().flex_1().child("Trace"))
-                    .child("Value")
+                    .child("Value"),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .children(
-                        signals.iter().map(|s| {
-                            Self::render_signal_row(s, zoom, state)
-                        })
-                    )
+                div().flex().flex_col().children(
+                    signals
+                        .iter()
+                        .map(|s| Self::render_signal_row(s, zoom, state)),
+                ),
             )
     }
 
@@ -135,22 +132,13 @@ impl WaveformPanel {
             .py(px(2.0))
             .bg(rgb(0x171717))
             .text_color(rgb(0xe0e0e0))
-            .child(
-                div()
-                    .child(signal.name.clone())
-                    .text_color(rgb(0x0ea5e9))
-            )
+            .child(div().child(signal.name.clone()).text_color(rgb(0x0ea5e9)))
             .child(
                 div()
                     .flex_1()
-                    .child(Self::render_trace_zoomed(&visible_trace, zoom, state))
+                    .child(Self::render_trace_zoomed(&visible_trace, zoom, state)),
             )
-            .child(
-                div()
-                    .px(px(4.0))
-                    .child(bus_value)
-                    .text_color(rgb(0x4ade80))
-            )
+            .child(div().px(px(4.0)).child(bus_value).text_color(rgb(0x4ade80)))
     }
 
     fn render_trace_zoomed(
@@ -162,16 +150,11 @@ impl WaveformPanel {
             return div().child("no data in view");
         }
 
-        div()
-            .flex()
-            .flex_row()
-            .children(
-                trace.iter().map(|(_t, v)| {
-                    div()
-                        .bg(Self::value_color(v))
-                        .child("")
-                })
-            )
+        div().flex().flex_row().children(
+            trace
+                .iter()
+                .map(|(_t, v)| div().bg(Self::value_color(v)).child("")),
+        )
     }
 
     /// Decode bus value based on width.
@@ -184,25 +167,32 @@ impl WaveformPanel {
         let clean: String = value.chars().filter(|c| *c == '0' || *c == '1').collect();
         if !clean.is_empty() {
             if let Ok(val) = u64::from_str_radix(&clean, 2) {
-                return format!(
-                    "Bin: {} | Dec: {} | Hex: 0x{:X}",
-                    clean,
-                    val,
-                    val
-                );
+                return format!("Bin: {} | Dec: {} | Hex: 0x{:X}", clean, val, val);
             }
         }
 
         // Try to parse as decimal
         if let Ok(val) = value.parse::<u64>() {
-            return format!("Dec: {} | Hex: 0x{:X} | Bin: {:0width$b}", val, val, val, width = width);
+            return format!(
+                "Dec: {} | Hex: 0x{:X} | Bin: {:0width$b}",
+                val,
+                val,
+                val,
+                width = width
+            );
         }
 
         // Try to parse as hex
         let hex_clean: String = value.chars().filter(|c| c.is_ascii_hexdigit()).collect();
         if !hex_clean.is_empty() {
             if let Ok(val) = u64::from_str_radix(&hex_clean, 16) {
-                return format!("Hex: 0x{:X} | Dec: {} | Bin: {:0width$b}", val, val, val, width = width);
+                return format!(
+                    "Hex: 0x{:X} | Dec: {} | Bin: {:0width$b}",
+                    val,
+                    val,
+                    val,
+                    width = width
+                );
             }
         }
 

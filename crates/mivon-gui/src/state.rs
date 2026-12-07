@@ -325,9 +325,13 @@ pub enum GuiEvent {
     LspStarted(String),
     LspStopped(String),
     LspDiagnostics(String, Vec<DiagEntry>),
-    LspReply { id: u64, value: Option<serde_json::Value> },
+    LspReply {
+        id: u64,
+        value: Option<serde_json::Value>,
+    },
 
     /// Aksi yang dipicu oleh pengguna dari UI (tombol / key binding).
+    OpenProjectRequested,
     CompileRequested,
     RunRequested,
     PauseRequested,
@@ -1599,7 +1603,12 @@ impl GuiState {
 
     /// Search transitions: cari semua rising/falling edge pada signal tertentu
     /// dalam rentang waktu yang diberikan.
-    pub fn search_transitions(&self, signal_name: &str, start_time: u64, end_time: u64) -> Vec<(u64, String, String)> {
+    pub fn search_transitions(
+        &self,
+        signal_name: &str,
+        start_time: u64,
+        end_time: u64,
+    ) -> Vec<(u64, String, String)> {
         let mut results = Vec::new();
 
         let signal = match self.waveform.iter().find(|s| s.name == signal_name) {
@@ -1911,7 +1920,10 @@ impl WorkspaceState {
 pub fn save_workspace(state: &mut GuiState) {
     let ws = WorkspaceState {
         project_name: state.project_name.clone(),
-        project_root: state.project_root.as_ref().map(|p| p.to_string_lossy().to_string()),
+        project_root: state
+            .project_root
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string()),
         max_time: state.max_time,
         theme: state.theme.label().to_string(),
     };
@@ -1924,4 +1936,3 @@ pub fn save_workspace(state: &mut GuiState) {
 pub fn load_workspace() -> Option<WorkspaceState> {
     WorkspaceState::load()
 }
-

@@ -12,8 +12,6 @@ impl TracePanel {
         div()
             .flex()
             .flex_col()
-            
-            
             .child("Trace & Data")
             .child(format!("Events: {}", state.debug_events.len()))
     }

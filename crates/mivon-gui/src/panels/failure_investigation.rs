@@ -23,9 +23,18 @@ impl FailureInvestigationPanel {
                 .child("Tidak ada failure yang tercatat");
         }
 
-        let critical_count = failures.iter().filter(|f| matches!(f.severity, FailureSeverity::Critical)).count();
-        let major_count = failures.iter().filter(|f| matches!(f.severity, FailureSeverity::Major)).count();
-        let minor_count = failures.iter().filter(|f| matches!(f.severity, FailureSeverity::Minor)).count();
+        let critical_count = failures
+            .iter()
+            .filter(|f| matches!(f.severity, FailureSeverity::Critical))
+            .count();
+        let major_count = failures
+            .iter()
+            .filter(|f| matches!(f.severity, FailureSeverity::Major))
+            .count();
+        let minor_count = failures
+            .iter()
+            .filter(|f| matches!(f.severity, FailureSeverity::Minor))
+            .count();
 
         div()
             .flex()
@@ -57,7 +66,7 @@ impl FailureInvestigationPanel {
                     .text_color(rgb(0x94a3b8))
                     .child(format!("Critical: {}", critical_count))
                     .child(format!("Major: {}", major_count))
-                    .child(format!("Minor: {}", minor_count))
+                    .child(format!("Minor: {}", minor_count)),
             )
             .child(
                 div()
@@ -86,38 +95,31 @@ impl FailureInvestigationPanel {
                     .child("Module")
                     .child("Instance")
                     .child("Status")
-                    .child("Time")
+                    .child("Time"),
             )
-            .child(
+            .child(div().flex().flex_col().children(failures.iter().map(|f| {
+                let severity_color = match f.severity {
+                    FailureSeverity::Critical => rgb(0xef4444),
+                    FailureSeverity::Major => rgb(0xf59e0b),
+                    FailureSeverity::Minor => rgb(0xeab308),
+                    FailureSeverity::Info => rgb(0x0ea5e9),
+                };
                 div()
                     .flex()
-                    .flex_col()
-                    .children(
-                        failures.iter().map(|f| {
-                            let severity_color = match f.severity {
-                                FailureSeverity::Critical => rgb(0xef4444),
-                                FailureSeverity::Major => rgb(0xf59e0b),
-                                FailureSeverity::Minor => rgb(0xeab308),
-                                FailureSeverity::Info => rgb(0x0ea5e9),
-                            };
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
-                                .child(f.id.clone())
-                                .child(Self::cat_label(f.category))
-                                .child(Self::severity_str(f.severity))
-                                .text_color(severity_color)
-                                .child(f.module.clone())
-                                .child(f.instance.clone())
-                                .child(f.status.clone())
-                                .child(format!("{} ns", f.sim_time))
-                        })
-                    ),
-            )
+                    .flex_row()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .bg(rgb(0x171717))
+                    .text_color(rgb(0xe0e0e0))
+                    .child(f.id.clone())
+                    .child(Self::cat_label(f.category))
+                    .child(Self::severity_str(f.severity))
+                    .text_color(severity_color)
+                    .child(f.module.clone())
+                    .child(f.instance.clone())
+                    .child(f.status.clone())
+                    .child(format!("{} ns", f.sim_time))
+            })))
     }
 
     fn cat_label(cat: FailureCategory) -> &'static str {

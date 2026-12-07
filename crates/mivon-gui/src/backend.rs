@@ -28,9 +28,9 @@ use mivon_synth::{
 
 use super::state::{
     blocking_assign_pos, word_count, AssertionRow, CompileInfo, CoverageInfo, CovergroupRow,
-    DepRow, DiagEntry, DiagLevel, FormalReport, GuiEvent, InstanceRow, MacroRow,
-    MicdInfo, ParamRow, PipelineStage, QuickFix, QuickFixKind, SignalRow, SimInfo, SynthReport,
-    TraceEvent, WaveformSignal,
+    DepRow, DiagEntry, DiagLevel, FormalReport, GuiEvent, InstanceRow, MacroRow, MicdInfo,
+    ParamRow, PipelineStage, QuickFix, QuickFixKind, SignalRow, SimInfo, SynthReport, TraceEvent,
+    WaveformSignal,
 };
 
 // blocking_assign_pos dan word_count diimpor dari state.rs di atas.

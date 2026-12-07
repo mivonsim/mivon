@@ -41,7 +41,7 @@ impl DifferentialPanel {
                     .child(format!(
                         "Run A: {} | Run B: {}",
                         comparison.run_a_name, comparison.run_b_name
-                    ))
+                    )),
             )
             .child(
                 div()
@@ -53,9 +53,12 @@ impl DifferentialPanel {
                     .text_color(rgb(0x94a3b8))
                     .child(format!("Regression: {}", comparison.regression_count))
                     .child(format!("Improvement: {}", comparison.improvement_count))
-                    .child(format!("Behavioral Change: {}", comparison.behavioral_change_count))
+                    .child(format!(
+                        "Behavioral Change: {}",
+                        comparison.behavioral_change_count
+                    ))
                     .child(format!("Unchanged: {}", comparison.unchanged_count))
-                    .child(format!("Coverage Delta: {:.1}%", comparison.coverage_delta))
+                    .child(format!("Coverage Delta: {:.1}%", comparison.coverage_delta)),
             )
             .child(
                 div()
@@ -74,7 +77,7 @@ impl DifferentialPanel {
                         "Timing Deltas: {} | Assertion Diffs: {}",
                         comparison.timing_deltas.len(),
                         comparison.assertion_diffs.len()
-                    ))
+                    )),
             )
     }
 
@@ -98,37 +101,30 @@ impl DifferentialPanel {
                     .child("Value A")
                     .child("Value B")
                     .child("Changed")
-                    .child("Type")
+                    .child("Type"),
             )
-            .child(
+            .child(div().flex().flex_col().children(diffs.iter().map(|diff| {
+                let color = match diff.regression_type {
+                    RegressionType::Regression => rgb(0xef4444),
+                    RegressionType::NewFailure => rgb(0xf59e0b),
+                    RegressionType::Improvement => rgb(0x4ade80),
+                    RegressionType::BehavioralChange => rgb(0x0ea5e9),
+                    RegressionType::Unchanged => rgb(0x94a3b8),
+                };
                 div()
                     .flex()
-                    .flex_col()
-                    .children(
-                        diffs.iter().map(|diff| {
-                            let color = match diff.regression_type {
-                                RegressionType::Regression => rgb(0xef4444),
-                                RegressionType::NewFailure => rgb(0xf59e0b),
-                                RegressionType::Improvement => rgb(0x4ade80),
-                                RegressionType::BehavioralChange => rgb(0x0ea5e9),
-                                RegressionType::Unchanged => rgb(0x94a3b8),
-                            };
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
-                                .child(diff.name.clone())
-                                .child(diff.value_a.clone())
-                                .child(diff.value_b.clone())
-                                .child(if diff.changed { "Yes" } else { "No" })
-                                .child(Self::reg_label(diff.regression_type))
-                                .text_color(color)
-                        })
-                    ),
-            )
+                    .flex_row()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .bg(rgb(0x171717))
+                    .text_color(rgb(0xe0e0e0))
+                    .child(diff.name.clone())
+                    .child(diff.value_a.clone())
+                    .child(diff.value_b.clone())
+                    .child(if diff.changed { "Yes" } else { "No" })
+                    .child(Self::reg_label(diff.regression_type))
+                    .text_color(color)
+            })))
     }
 
     fn reg_label(reg_type: RegressionType) -> &'static str {

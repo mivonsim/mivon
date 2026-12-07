@@ -28,7 +28,7 @@ impl WorkspacePresetsPanel {
                     .bg(rgb(0x262626))
                     .child("Workspace Presets")
                     .child(div().flex_1().child(""))
-                    .child(format!("Current: {:?}", current_preset))
+                    .child(format!("Current: {:?}", current_preset)),
             )
             .child(
                 div()
@@ -72,7 +72,7 @@ impl WorkspacePresetsPanel {
                         "Finding, evidence, report, annotations, engineering review",
                         WorkspacePreset::Review,
                         current_preset == WorkspacePreset::Review,
-                    ))
+                    )),
             )
     }
 
@@ -116,7 +116,7 @@ impl WorkspacePresetsPanel {
                     .child(title.to_string())
                     .child(div().flex_1().child(""))
                     .child(if is_active { "Active" } else { "Select" })
-                    .text_color(text_color)
+                    .text_color(text_color),
             )
             .child(
                 div()
@@ -124,7 +124,7 @@ impl WorkspacePresetsPanel {
                     .flex_col()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .child(description.to_string())
+                    .child(description.to_string()),
             )
     }
 }

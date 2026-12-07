@@ -12,8 +12,6 @@ impl DebugInvestigationPanel {
         div()
             .flex()
             .flex_col()
-            
-            
             .child("Debug & Investigation")
             .child(format!("Breakpoints: {}", state.breakpoints.len()))
             .child(format!("Watchpoints: {}", state.watchpoints.len()))

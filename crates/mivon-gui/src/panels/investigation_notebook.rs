@@ -3,9 +3,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, Div, IntoElement};
 
-use crate::state::{
-    InvestigationRecord, InvestigationSeverity, InvestigationStatus, GuiState,
-};
+use crate::state::{GuiState, InvestigationRecord, InvestigationSeverity, InvestigationStatus};
 
 pub struct InvestigationNotebook;
 
@@ -33,14 +31,14 @@ impl InvestigationNotebook {
                     .child("Investigation Notebook")
                     .child(div().flex_1().child(""))
                     .child(format!("{} records", records.len()))
-                    .child("New · Export · Import")
+                    .child("New · Export · Import"),
             )
             .child(
                 div()
                     .flex_1()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .child(Self::render_records(records.clone()))
+                    .child(Self::render_records(records.clone())),
             )
     }
 
@@ -78,9 +76,7 @@ impl InvestigationNotebook {
             .flex()
             .flex_col()
             .gap(px(4.0))
-            .children(
-                records.into_iter().map(Self::render_record)
-            )
+            .children(records.into_iter().map(Self::render_record))
     }
 
     fn render_record(record: InvestigationRecord) -> impl IntoElement {
@@ -115,7 +111,7 @@ impl InvestigationNotebook {
                     .child(record.id.clone())
                     .child(div().flex_1().child(""))
                     .child(format!("{} · {}", record.severity_label(), status_text))
-                    .text_color(severity_color)
+                    .text_color(severity_color),
             )
             .child(
                 div()
@@ -124,7 +120,10 @@ impl InvestigationNotebook {
                     .px(px(12.0))
                     .py(px(8.0))
                     .child(record.title.clone())
-                    .child(format!("Subsystem: {} · Run: {}", record.subsystem, record.simulation_run))
+                    .child(format!(
+                        "Subsystem: {} · Run: {}",
+                        record.subsystem, record.simulation_run
+                    ))
                     .child("")
                     .child("Observation:")
                     .child(record.observation.clone())
@@ -136,7 +135,7 @@ impl InvestigationNotebook {
                     .child(record.conclusion.clone().unwrap_or_default())
                     .child("")
                     .child("Resolution:")
-                    .child(record.resolution.clone().unwrap_or_default())
+                    .child(record.resolution.clone().unwrap_or_default()),
             )
             .child(
                 div()
@@ -149,7 +148,7 @@ impl InvestigationNotebook {
                     .border_color(rgb(0x3a3a3a))
                     .child("Evidence:")
                     .child(div().flex_1().child(""))
-                    .child(format!("{} items", record.evidence.len()))
+                    .child(format!("{} items", record.evidence.len())),
             )
             .child(
                 div()
@@ -157,46 +156,38 @@ impl InvestigationNotebook {
                     .flex_col()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .children(
-                                record.evidence.iter().map(|e| {
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .px(px(4.0))
-                                        .py(px(2.0))
-                                        .bg(rgb(0x0f0f0f))
-                                        .text_color(rgb(0x94a3b8))
-                                        .child(format!("• {}: {}", e.evidence_type, e.description))
-                                })
-                            )
-                    )
+                    .child(div().flex().flex_col().gap(px(2.0)).children(
+                        record.evidence.iter().map(|e| {
+                            div()
+                                .flex()
+                                .flex_row()
+                                .px(px(4.0))
+                                .py(px(2.0))
+                                .bg(rgb(0x0f0f0f))
+                                .text_color(rgb(0x94a3b8))
+                                .child(format!("• {}: {}", e.evidence_type, e.description))
+                        }),
+                    ))
                     .child("")
                     .child("Experiments:")
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .children(
-                                record.experiments.iter().map(|exp| {
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .px(px(4.0))
-                                        .py(px(2.0))
-                                        .bg(rgb(0x0f0f0f))
-                                        .text_color(rgb(0x94a3b8))
-                                        .child(format!("• {} (seed: {})", exp.name, exp.seed.map(|s| s.to_string()).unwrap_or("-".to_string())))
-                                        .child(div().flex_1().child(""))
-                                        .child(exp.result.clone())
-                                })
-                            )
-                    )
+                    .child(div().flex().flex_col().gap(px(2.0)).children(
+                        record.experiments.iter().map(|exp| {
+                            div()
+                                .flex()
+                                .flex_row()
+                                .px(px(4.0))
+                                .py(px(2.0))
+                                .bg(rgb(0x0f0f0f))
+                                .text_color(rgb(0x94a3b8))
+                                .child(format!(
+                                    "• {} (seed: {})",
+                                    exp.name,
+                                    exp.seed.map(|s| s.to_string()).unwrap_or("-".to_string())
+                                ))
+                                .child(div().flex_1().child(""))
+                                .child(exp.result.clone())
+                        }),
+                    )),
             )
     }
 }

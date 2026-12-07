@@ -4,9 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use super::backend::{
-    spawn_compile, spawn_formal, spawn_sim, spawn_synth, DebugConfig,
-};
+use super::backend::{spawn_compile, spawn_formal, spawn_sim, spawn_synth, DebugConfig};
 use super::state::GuiState;
 
 /// Buka folder project (paksa direktori kerja saat ini sebagai project).

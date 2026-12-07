@@ -41,17 +41,13 @@ impl CausalGraphPanel {
                     .py(px(8.0))
                     .bg(rgb(0x262626))
                     .child("Causal Dependency Graph")
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(format!(
-                                "Nodes: {} | Edges: {} (observed: {}, inferred: {})",
-                                graph.nodes.len(),
-                                graph.edges.len(),
-                                observed_count,
-                                inferred_count
-                            )),
-                    ),
+                    .child(div().flex_1().child(format!(
+                        "Nodes: {} | Edges: {} (observed: {}, inferred: {})",
+                        graph.nodes.len(),
+                        graph.edges.len(),
+                        observed_count,
+                        inferred_count
+                    ))),
             )
             .child(
                 div()
@@ -73,23 +69,16 @@ impl CausalGraphPanel {
             .flex()
             .flex_col()
             .child("Nodes:")
-            .child(
+            .child(div().flex().flex_col().children(nodes.iter().map(|node| {
                 div()
                     .flex()
-                    .flex_col()
-                    .children(
-                        nodes.iter().map(|node| {
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
-                                .child(format!("{} [{}]", node.label, node.node_type))
-                        })
-                    ),
-            )
+                    .flex_row()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .bg(rgb(0x171717))
+                    .text_color(rgb(0xe0e0e0))
+                    .child(format!("{} [{}]", node.label, node.node_type))
+            })))
     }
 
     fn render_edges(edges: &[CausalEdge]) -> impl IntoElement {
@@ -97,43 +86,36 @@ impl CausalGraphPanel {
             .flex()
             .flex_col()
             .child("Edges:")
-            .child(
+            .child(div().flex().flex_col().children(edges.iter().map(|edge| {
+                let _color = if edge.observed {
+                    rgb(0x0ea5e9) // cyan for observed
+                } else {
+                    rgb(0xf59e0b) // amber for inferred
+                };
+                let type_label = match edge.edge_type {
+                    EdgeType::Combinational => "Comb",
+                    EdgeType::Sequential => "Seq",
+                    EdgeType::Clock => "Clk",
+                    EdgeType::Reset => "Rst",
+                };
                 div()
                     .flex()
-                    .flex_col()
-                    .children(
-                        edges.iter().map(|edge| {
-                            let _color = if edge.observed {
-                                rgb(0x0ea5e9) // cyan for observed
-                            } else {
-                                rgb(0xf59e0b) // amber for inferred
-                            };
-                            let type_label = match edge.edge_type {
-                                EdgeType::Combinational => "Comb",
-                                EdgeType::Sequential => "Seq",
-                                EdgeType::Clock => "Clk",
-                                EdgeType::Reset => "Rst",
-                            };
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
-                                .child(format!("{} → {} [{}]", edge.from, edge.to, type_label))
-                                .child(if edge.observed {
-                                    "observed"
-                                } else {
-                                    "inferred"
-                                })
-                                .text_color(if edge.observed {
-                                    rgb(0x4ade80)
-                                } else {
-                                    rgb(0xf59e0b)
-                                })
-                        })
-                    ),
-            )
+                    .flex_row()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .bg(rgb(0x171717))
+                    .text_color(rgb(0xe0e0e0))
+                    .child(format!("{} → {} [{}]", edge.from, edge.to, type_label))
+                    .child(if edge.observed {
+                        "observed"
+                    } else {
+                        "inferred"
+                    })
+                    .text_color(if edge.observed {
+                        rgb(0x4ade80)
+                    } else {
+                        rgb(0xf59e0b)
+                    })
+            })))
     }
 }

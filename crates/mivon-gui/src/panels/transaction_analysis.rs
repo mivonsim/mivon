@@ -38,7 +38,10 @@ impl TransactionAnalysisPanel {
                     .bg(rgb(0x262626))
                     .child("Transaction & Protocol Analysis")
                     .child(div().flex_1().child(""))
-                    .child(format!("Total: {} | Pass: {} | Error: {}", tx_result.total_count, tx_result.pass_count, tx_result.error_count))
+                    .child(format!(
+                        "Total: {} | Pass: {} | Error: {}",
+                        tx_result.total_count, tx_result.pass_count, tx_result.error_count
+                    )),
             )
             .child(
                 div()
@@ -48,7 +51,7 @@ impl TransactionAnalysisPanel {
                     .py(px(4.0))
                     .bg(rgb(0x171717))
                     .text_color(rgb(0x94a3b8))
-                    .child(Self::render_protocol_summary(&tx_result.protocol_counts))
+                    .child(Self::render_protocol_summary(&tx_result.protocol_counts)),
             )
             .child(
                 div()
@@ -63,30 +66,28 @@ impl TransactionAnalysisPanel {
         div()
             .flex()
             .flex_row()
-            .children(
-                counts.iter().map(|(proto, count)| {
-                    let label = match proto {
-                        crate::state::ProtocolType::AXI => "AXI",
-                        crate::state::ProtocolType::AXILite => "AXI-Lite",
-                        crate::state::ProtocolType::APB => "APB",
-                        crate::state::ProtocolType::AHB => "AHB",
-                        crate::state::ProtocolType::Wishbone => "Wishbone",
-                        crate::state::ProtocolType::Avalon => "Avalon",
-                        crate::state::ProtocolType::SPI => "SPI",
-                        crate::state::ProtocolType::I2C => "I2C",
-                        crate::state::ProtocolType::UART => "UART",
-                        crate::state::ProtocolType::Custom => "Custom",
-                    };
-                    div()
-                        .flex()
-                        .flex_row()
-                        .px(px(8.0))
-                        .py(px(4.0))
-                        .bg(rgb(0x171717))
-                        .text_color(rgb(0xe0e0e0))
-                        .child(format!("{}: {}", label, count))
-                })
-            )
+            .children(counts.iter().map(|(proto, count)| {
+                let label = match proto {
+                    crate::state::ProtocolType::AXI => "AXI",
+                    crate::state::ProtocolType::AXILite => "AXI-Lite",
+                    crate::state::ProtocolType::APB => "APB",
+                    crate::state::ProtocolType::AHB => "AHB",
+                    crate::state::ProtocolType::Wishbone => "Wishbone",
+                    crate::state::ProtocolType::Avalon => "Avalon",
+                    crate::state::ProtocolType::SPI => "SPI",
+                    crate::state::ProtocolType::I2C => "I2C",
+                    crate::state::ProtocolType::UART => "UART",
+                    crate::state::ProtocolType::Custom => "Custom",
+                };
+                div()
+                    .flex()
+                    .flex_row()
+                    .px(px(8.0))
+                    .py(px(4.0))
+                    .bg(rgb(0x171717))
+                    .text_color(rgb(0xe0e0e0))
+                    .child(format!("{}: {}", label, count))
+            }))
     }
 
     fn render_transaction_table(transactions: &[crate::state::Transaction]) -> impl IntoElement {
@@ -110,39 +111,37 @@ impl TransactionAnalysisPanel {
                     .child("Address")
                     .child("Status")
                     .child("Latency")
-                    .child("Wait States")
+                    .child("Wait States"),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .children(
-                        transactions.iter().map(|tx| {
-                            let status_color = match tx.status.as_str() {
-                                "Pass" => rgb(0x4ade80),
-                                "Error" => rgb(0xef4444),
-                                _ => rgb(0x94a3b8),
-                            };
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
-                                .child(tx.id.clone())
-                                .child(format!("{:?}", tx.protocol))
-                                .child(format!("{}", tx.start_time))
-                                .child(format!("{}", tx.end_time))
-                                .child(format!("{:.1}", tx.duration_ns))
-                                .child(tx.operation.clone())
-                                .child(tx.address.clone())
-                                .child(tx.status.clone())
-                                .text_color(status_color)
-                                .child(format!("{:.1}", tx.latency_ns))
-                                .child(format!("{}", tx.wait_states))
-                        })
-                    ),
+                    .children(transactions.iter().map(|tx| {
+                        let status_color = match tx.status.as_str() {
+                            "Pass" => rgb(0x4ade80),
+                            "Error" => rgb(0xef4444),
+                            _ => rgb(0x94a3b8),
+                        };
+                        div()
+                            .flex()
+                            .flex_row()
+                            .px(px(4.0))
+                            .py(px(2.0))
+                            .bg(rgb(0x171717))
+                            .text_color(rgb(0xe0e0e0))
+                            .child(tx.id.clone())
+                            .child(format!("{:?}", tx.protocol))
+                            .child(format!("{}", tx.start_time))
+                            .child(format!("{}", tx.end_time))
+                            .child(format!("{:.1}", tx.duration_ns))
+                            .child(tx.operation.clone())
+                            .child(tx.address.clone())
+                            .child(tx.status.clone())
+                            .text_color(status_color)
+                            .child(format!("{:.1}", tx.latency_ns))
+                            .child(format!("{}", tx.wait_states))
+                    })),
             )
     }
 }

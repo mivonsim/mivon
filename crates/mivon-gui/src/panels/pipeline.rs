@@ -26,7 +26,7 @@ impl PipelinePanel {
                     .bg(rgb(0x262626))
                     .child("Pipeline")
                     .child(div().flex_1().child(""))
-                    .child("Compile Pipeline Stages")
+                    .child("Compile Pipeline Stages"),
             )
             .child(
                 div()
@@ -45,7 +45,7 @@ impl PipelinePanel {
                     .child("• Lex: N/A")
                     .child("• Parse: N/A")
                     .child("• Elaborate: N/A")
-                    .child("• Total: N/A")
+                    .child("• Total: N/A"),
             )
     }
 }

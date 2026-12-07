@@ -49,18 +49,15 @@ impl EventTracePanel {
                     .child(div().flex_1().child(format!("Events: {}", events.len()))),
             )
             .child(
-                div()
-                    .px(px(8.0))
-                    .py(px(4.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap(px(4.0))
-                            .child("🔍 ")
-                            .child(div().flex_1().child(filter.clone()))
-                            .text_color(rgb(0x94a3b8)),
-                    ),
+                div().px(px(8.0)).py(px(4.0)).child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(4.0))
+                        .child("🔍 ")
+                        .child(div().flex_1().child(filter.clone()))
+                        .text_color(rgb(0x94a3b8)),
+                ),
             )
             .child(
                 div()
@@ -87,28 +84,21 @@ impl EventTracePanel {
                     .child("Component")
                     .child("Event")
                     .child("Value")
-                    .child("Type")
+                    .child("Type"),
             )
-            .child(
+            .child(div().flex().flex_col().children(events.iter().map(|event| {
                 div()
                     .flex()
-                    .flex_col()
-                    .children(
-                        events.iter().map(|event| {
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
-                                .child(format!("{} ns", event.t))
-                                .child("Component")
-                                .child(event.name.clone())
-                                .child(event.value.clone())
-                                .child("Change")
-                        })
-                    ),
-            )
+                    .flex_row()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .bg(rgb(0x171717))
+                    .text_color(rgb(0xe0e0e0))
+                    .child(format!("{} ns", event.t))
+                    .child("Component")
+                    .child(event.name.clone())
+                    .child(event.value.clone())
+                    .child("Change")
+            })))
     }
 }

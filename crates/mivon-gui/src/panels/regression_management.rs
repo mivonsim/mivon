@@ -38,7 +38,7 @@ impl RegressionManagementPanel {
                         .child("Belum ada regression job. Tambahkan run queue, konfigurasi, seeds untuk memulai regression testing.")
                         .child("")
                         .child("Suites: Smoke · Functional · Stress · Randomized · Performance")
-                )
+                );
         }
 
         div()
@@ -56,8 +56,14 @@ impl RegressionManagementPanel {
                     .bg(rgb(0x262626))
                     .child("Regression Management & Batch Execution")
                     .child(div().flex_1().child(""))
-                    .child(format!("Total: {} | Pass: {} | Failed: {}", result.total_runs, result.passed, result.failed))
-                    .child(format!("Incomplete: {} | Crashed: {} | Flaky: {}", result.incomplete, result.crashed, result.flaky))
+                    .child(format!(
+                        "Total: {} | Pass: {} | Failed: {}",
+                        result.total_runs, result.passed, result.failed
+                    ))
+                    .child(format!(
+                        "Incomplete: {} | Crashed: {} | Flaky: {}",
+                        result.incomplete, result.crashed, result.flaky
+                    )),
             )
             .child(
                 div()
@@ -67,15 +73,19 @@ impl RegressionManagementPanel {
                     .py(px(4.0))
                     .bg(rgb(0x171717))
                     .text_color(rgb(0x94a3b8))
-                    .child(format!("Unique Failures: {} | Failure Clusters: {}", result.unique_failures, result.failure_clusters.len()))
-                    .child("Run Queue · Job Priority · Concurrency · Retry Policy")
+                    .child(format!(
+                        "Unique Failures: {} | Failure Clusters: {}",
+                        result.unique_failures,
+                        result.failure_clusters.len()
+                    ))
+                    .child("Run Queue · Job Priority · Concurrency · Retry Policy"),
             )
             .child(
                 div()
                     .flex_1()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .child(Self::render_jobs(&result.jobs))
+                    .child(Self::render_jobs(&result.jobs)),
             )
     }
 
@@ -88,69 +98,67 @@ impl RegressionManagementPanel {
             .flex()
             .flex_col()
             .gap(px(4.0))
-            .children(
-                jobs.iter().map(|job| {
-                    let status_color = match job.status {
-                        RegressionJobStatus::Passed => rgb(0x4ade80),
-                        RegressionJobStatus::Failed => rgb(0xef4444),
-                        RegressionJobStatus::Incomplete => rgb(0xf59e0b),
-                        RegressionJobStatus::Crashed => rgb(0x7f1d1d),
-                        RegressionJobStatus::Flaky => rgb(0x8b5cf6),
-                        RegressionJobStatus::Queued => rgb(0x94a3b8),
-                        RegressionJobStatus::Running => rgb(0x0ea5e9),
-                    };
-                    div()
-                        .flex()
-                        .flex_col()
-                        .bg(rgb(0x171717))
-                        .border_1()
-                        .border_color(rgb(0x3a3a3a))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(12.0))
-                                .py(px(8.0))
-                                .bg(rgb(0x1a1a1a))
-                                .border_b_1()
-                                .border_color(rgb(0x3a3a3a))
-                                .child(job.id.clone())
-                                .child(div().flex_1().child(""))
-                                .child(format!("{} · {}", job.suite.label(), job.status.label()))
-                                .text_color(status_color)
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .px(px(12.0))
-                                .py(px(8.0))
-                                .child(job.test_name.clone())
-                                .child(format!("Seed: {} · Config: {}", job.seed, job.configuration))
-                                .child(format!("Runtime: {} ms · RSS: {:.1} MB · Coverage: {:.1}%", job.runtime_ms, job.rss_mb, job.coverage))
-                                .child("")
-                                .child("Failures:")
-                                .child(
+            .children(jobs.iter().map(|job| {
+                let status_color = match job.status {
+                    RegressionJobStatus::Passed => rgb(0x4ade80),
+                    RegressionJobStatus::Failed => rgb(0xef4444),
+                    RegressionJobStatus::Incomplete => rgb(0xf59e0b),
+                    RegressionJobStatus::Crashed => rgb(0x7f1d1d),
+                    RegressionJobStatus::Flaky => rgb(0x8b5cf6),
+                    RegressionJobStatus::Queued => rgb(0x94a3b8),
+                    RegressionJobStatus::Running => rgb(0x0ea5e9),
+                };
+                div()
+                    .flex()
+                    .flex_col()
+                    .bg(rgb(0x171717))
+                    .border_1()
+                    .border_color(rgb(0x3a3a3a))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .px(px(12.0))
+                            .py(px(8.0))
+                            .bg(rgb(0x1a1a1a))
+                            .border_b_1()
+                            .border_color(rgb(0x3a3a3a))
+                            .child(job.id.clone())
+                            .child(div().flex_1().child(""))
+                            .child(format!("{} · {}", job.suite.label(), job.status.label()))
+                            .text_color(status_color),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .px(px(12.0))
+                            .py(px(8.0))
+                            .child(job.test_name.clone())
+                            .child(format!(
+                                "Seed: {} · Config: {}",
+                                job.seed, job.configuration
+                            ))
+                            .child(format!(
+                                "Runtime: {} ms · RSS: {:.1} MB · Coverage: {:.1}%",
+                                job.runtime_ms, job.rss_mb, job.coverage
+                            ))
+                            .child("")
+                            .child("Failures:")
+                            .child(div().flex().flex_col().gap(px(2.0)).children(
+                                job.failures.iter().map(|f| {
                                     div()
                                         .flex()
-                                        .flex_col()
-                                        .gap(px(2.0))
-                                        .children(
-                                            job.failures.iter().map(|f| {
-                                                div()
-                                                    .flex()
-                                                    .flex_row()
-                                                    .px(px(4.0))
-                                                    .py(px(2.0))
-                                                    .bg(rgb(0x0f0f0f))
-                                                    .text_color(rgb(0x94a3b8))
-                                                    .child(format!("• {}", f))
-                                            })
-                                        )
-                                )
-                        )
-                })
-            )
+                                        .flex_row()
+                                        .px(px(4.0))
+                                        .py(px(2.0))
+                                        .bg(rgb(0x0f0f0f))
+                                        .text_color(rgb(0x94a3b8))
+                                        .child(format!("• {}", f))
+                                }),
+                            )),
+                    )
+            }))
     }
 }
 

@@ -26,7 +26,7 @@ impl CiPanel {
                     .bg(rgb(0x262626))
                     .child("CI / CD")
                     .child(div().flex_1().child(""))
-                    .child("Pipeline Status")
+                    .child("Pipeline Status"),
             )
             .child(
                 div()
@@ -44,7 +44,7 @@ impl CiPanel {
                     .child("• Regression suite")
                     .child("• Formal verification")
                     .child("• Coverage report")
-                    .child("• Artifact publishing")
+                    .child("• Artifact publishing"),
             )
     }
 }

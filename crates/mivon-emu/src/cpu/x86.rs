@@ -6406,7 +6406,7 @@ mod tests {
         m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0] → PT
         m.write(0x4000, 8, 0x80_0000 | 3).unwrap(); // PTE RW
         cpu.cr[0] |= 0x1_0000; // CR0.WP
-        // PML4E RW=0 → write harus fault walau leaf RW=1.
+                               // PML4E RW=0 → write harus fault walau leaf RW=1.
         m.write(0x1000, 8, 0x2000 | 1).unwrap();
         assert!(cpu.translate(0x4000_0000, true, &m).is_err());
         // PML4E RW=1 tapi PDPTE RW=0.

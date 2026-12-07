@@ -26,7 +26,7 @@ impl FormalPanel {
                     .bg(rgb(0x262626))
                     .child("Formal Verification")
                     .child(div().flex_1().child(""))
-                    .child("BMC · Property · Connectivity")
+                    .child("BMC · Property · Connectivity"),
             )
             .child(
                 div()
@@ -43,7 +43,7 @@ impl FormalPanel {
                     .child("• Connectivity check")
                     .child("• Deadlock detection")
                     .child("• Livelock detection")
-                    .child("• Reachability analysis")
+                    .child("• Reachability analysis"),
             )
     }
 }

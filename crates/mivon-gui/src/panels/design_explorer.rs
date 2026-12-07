@@ -35,32 +35,25 @@ impl DesignExplorerPanel {
                     .py(px(8.0))
                     .bg(rgb(0x262626))
                     .child("Design Explorer")
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(format!(
+                    .child(div().flex_1().child(format!(
                                 "Modules: {}",
                                 state
                                     .compile_info
                                     .as_ref()
                                     .map(|c| c.modules.len())
                                     .unwrap_or(0)
-                            )),
-                    ),
+                            ))),
             )
             .child(
-                div()
-                    .px(px(8.0))
-                    .py(px(4.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap(px(4.0))
-                            .child("🔍 ")
-                            .child(div().flex_1().child(filter.clone()))
-                            .text_color(rgb(0x94a3b8)),
-                    ),
+                div().px(px(8.0)).py(px(4.0)).child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(4.0))
+                        .child("🔍 ")
+                        .child(div().flex_1().child(filter.clone()))
+                        .text_color(rgb(0x94a3b8)),
+                ),
             )
             .child(
                 div()
@@ -136,17 +129,15 @@ impl DesignExplorerPanel {
         div()
             .flex()
             .flex_col()
-            .children(
-                nodes.iter().map(move |node| {
-                    div()
-                        .flex()
-                        .flex_row()
-                        .px(px((8 + indent) as f32))
-                        .py(px(4.0))
-                        .child(if node.is_module { "▣" } else { "○" })
-                        .child(format!(" {}", node.name))
-                        .into_any_element()
-                })
-            )
+            .children(nodes.iter().map(move |node| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .px(px((8 + indent) as f32))
+                    .py(px(4.0))
+                    .child(if node.is_module { "▣" } else { "○" })
+                    .child(format!(" {}", node.name))
+                    .into_any_element()
+            }))
     }
 }

@@ -30,22 +30,17 @@ impl DataTraceManagementPanel {
                     .bg(rgb(0x262626))
                     .child("Data & Trace Management")
                     .child(div().flex_1().child(""))
-                    .child(format!(
-                        "Usage: {:.1}%",
-                        dtm.storage_stats.usage_percent
-                    ))
-                    .child(
-                        if dtm.storage_stats.is_over_quota {
-                            "OVER QUOTA".to_string()
-                        } else {
-                            "OK".to_string()
-                        }
-                    )
+                    .child(format!("Usage: {:.1}%", dtm.storage_stats.usage_percent))
+                    .child(if dtm.storage_stats.is_over_quota {
+                        "OVER QUOTA".to_string()
+                    } else {
+                        "OK".to_string()
+                    })
                     .text_color(if dtm.storage_stats.is_over_quota {
                         rgb(0xef4444)
                     } else {
                         rgb(0x4ade80)
-                    })
+                    }),
             )
             .child(
                 div()
@@ -60,7 +55,7 @@ impl DataTraceManagementPanel {
                     .child("")
                     .child(Self::render_selective_recording(&dtm.selective_recording))
                     .child("")
-                    .child(Self::render_storage_controls(dtm))
+                    .child(Self::render_storage_controls(dtm)),
             )
     }
 
@@ -81,7 +76,7 @@ impl DataTraceManagementPanel {
                     .border_b_1()
                     .border_color(rgb(0x3a3a3a))
                     .child("Trace Storage Config")
-                    .text_color(rgb(0xe0e0e0))
+                    .text_color(rgb(0xe0e0e0)),
             )
             .child(
                 div()
@@ -92,9 +87,26 @@ impl DataTraceManagementPanel {
                     .child(format!("Trace Size: {:.1} GB", config.trace_size_gb))
                     .child(format!("Disk Quota: {:.1} GB", config.disk_quota_gb))
                     .child(format!("Retention: {} days", config.retention_days))
-                    .child(format!("Compression: {}", if config.trace_compression { "On" } else { "Off" }))
-                    .child(format!("Selective Recording: {}", if config.selective_signal_recording { "On" } else { "Off" }))
-                    .child(format!("Event Filtering: {}", if config.event_filtering { "On" } else { "Off" }))
+                    .child(format!(
+                        "Compression: {}",
+                        if config.trace_compression {
+                            "On"
+                        } else {
+                            "Off"
+                        }
+                    ))
+                    .child(format!(
+                        "Selective Recording: {}",
+                        if config.selective_signal_recording {
+                            "On"
+                        } else {
+                            "Off"
+                        }
+                    ))
+                    .child(format!(
+                        "Event Filtering: {}",
+                        if config.event_filtering { "On" } else { "Off" }
+                    )),
             )
     }
 
@@ -115,7 +127,7 @@ impl DataTraceManagementPanel {
                     .border_b_1()
                     .border_color(rgb(0x3a3a3a))
                     .child("Storage Stats")
-                    .text_color(rgb(0xe0e0e0))
+                    .text_color(rgb(0xe0e0e0)),
             )
             .child(
                 div()
@@ -130,8 +142,15 @@ impl DataTraceManagementPanel {
                     .child(format!("Retention: {} days", stats.retention_days))
                     .child(format!("Signals: {}", stats.signal_count))
                     .child(format!("Events: {}", stats.event_count))
-                    .child(format!("Over Quota: {}", if stats.is_over_quota { "Yes" } else { "No" }))
-                    .text_color(if stats.is_over_quota { rgb(0xef4444) } else { rgb(0xe0e0e0) })
+                    .child(format!(
+                        "Over Quota: {}",
+                        if stats.is_over_quota { "Yes" } else { "No" }
+                    ))
+                    .text_color(if stats.is_over_quota {
+                        rgb(0xef4444)
+                    } else {
+                        rgb(0xe0e0e0)
+                    }),
             )
     }
 
@@ -152,7 +171,7 @@ impl DataTraceManagementPanel {
                     .border_b_1()
                     .border_color(rgb(0x3a3a3a))
                     .child("Recording Profile")
-                    .text_color(rgb(0xe0e0e0))
+                    .text_color(rgb(0xe0e0e0)),
             )
             .child(
                 div()
@@ -165,7 +184,7 @@ impl DataTraceManagementPanel {
                     .child("Minimal: Runtime, status, diagnostics, essential signals")
                     .child("Debug: Selected hierarchy, detailed event trace")
                     .child("Full Trace: Maximum observability")
-                    .child("Custom: Engineer-defined scope")
+                    .child("Custom: Engineer-defined scope"),
             )
     }
 
@@ -186,7 +205,7 @@ impl DataTraceManagementPanel {
                     .border_b_1()
                     .border_color(rgb(0x3a3a3a))
                     .child("Selective Signal Recording")
-                    .text_color(rgb(0xe0e0e0))
+                    .text_color(rgb(0xe0e0e0)),
             )
             .child(
                 div()
@@ -194,13 +213,39 @@ impl DataTraceManagementPanel {
                     .flex_col()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .child(format!("Enabled: {}", if rec.enabled { "Yes" } else { "No" }))
-                    .child(format!("Record All: {}", if rec.record_all_signals { "Yes" } else { "No" }))
-                    .child(format!("Record Clock: {}", if rec.record_clock_signals { "Yes" } else { "No" }))
-                    .child(format!("Record Reset: {}", if rec.record_reset_signals { "Yes" } else { "No" }))
-                    .child(format!("Record Bus: {}", if rec.record_bus_signals { "Yes" } else { "No" }))
+                    .child(format!(
+                        "Enabled: {}",
+                        if rec.enabled { "Yes" } else { "No" }
+                    ))
+                    .child(format!(
+                        "Record All: {}",
+                        if rec.record_all_signals { "Yes" } else { "No" }
+                    ))
+                    .child(format!(
+                        "Record Clock: {}",
+                        if rec.record_clock_signals {
+                            "Yes"
+                        } else {
+                            "No"
+                        }
+                    ))
+                    .child(format!(
+                        "Record Reset: {}",
+                        if rec.record_reset_signals {
+                            "Yes"
+                        } else {
+                            "No"
+                        }
+                    ))
+                    .child(format!(
+                        "Record Bus: {}",
+                        if rec.record_bus_signals { "Yes" } else { "No" }
+                    ))
                     .child(format!("Selected Signals: {}", rec.selected_signals.len()))
-                    .child(format!("Custom Signals: {}", rec.record_custom_signals.len()))
+                    .child(format!(
+                        "Custom Signals: {}",
+                        rec.record_custom_signals.len()
+                    )),
             )
     }
 
@@ -221,7 +266,7 @@ impl DataTraceManagementPanel {
                     .border_b_1()
                     .border_color(rgb(0x3a3a3a))
                     .child("Storage Controls")
-                    .text_color(rgb(0xe0e0e0))
+                    .text_color(rgb(0xe0e0e0)),
             )
             .child(
                 div()
@@ -229,17 +274,33 @@ impl DataTraceManagementPanel {
                     .flex_col()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .child(format!("Cleanup Runs: {}", if dtm.cleanup_runs { "On" } else { "Off" }))
-                    .child(format!("Archive: {}", if dtm.archive_enabled { "On" } else { "Off" }))
-                    .child(format!("Export: {}", if dtm.export_enabled { "On" } else { "Off" }))
-                    .child(format!("DB Integrity Check: {}", if dtm.database_integrity_check { "On" } else { "Off" }))
+                    .child(format!(
+                        "Cleanup Runs: {}",
+                        if dtm.cleanup_runs { "On" } else { "Off" }
+                    ))
+                    .child(format!(
+                        "Archive: {}",
+                        if dtm.archive_enabled { "On" } else { "Off" }
+                    ))
+                    .child(format!(
+                        "Export: {}",
+                        if dtm.export_enabled { "On" } else { "Off" }
+                    ))
+                    .child(format!(
+                        "DB Integrity Check: {}",
+                        if dtm.database_integrity_check {
+                            "On"
+                        } else {
+                            "Off"
+                        }
+                    ))
                     .child("")
                     .child("Actions:")
                     .child("• Cleanup incomplete runs")
                     .child("• Archive old traces")
                     .child("• Export trace data")
                     .child("• Run database integrity check")
-                    .child("• Reset to default profile")
+                    .child("• Reset to default profile"),
             )
     }
 }

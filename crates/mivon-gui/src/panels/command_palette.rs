@@ -1,7 +1,7 @@
 //! Command Palette — akses cepat ke semua aksi GUI melalui pencarian fuzzy.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, div, px, rgb, IntoElement};
+use gpui::{div, px, rgb, AnyElement, IntoElement};
 
 use crate::state::GuiState;
 
@@ -106,28 +106,26 @@ impl CommandPalette {
                 div()
                     .flex()
                     .flex_col()
-                    .children(
-                        filtered.iter().enumerate().map(|(i, action)| {
-                            let is_selected = i == self.selected;
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(8.0))
-                                .py(px(4.0))
-                                .bg(if is_selected {
-                                    rgb(0x3a3a3a)
-                                } else {
-                                    rgb(0x171717)
-                                })
-                                .text_color(if is_selected {
-                                    rgb(0x0ea5e9)
-                                } else {
-                                    rgb(0xe0e0e0)
-                                })
-                                .child(format!("{}. {}", i + 1, action))
-                                .into_any_element()
-                        }),
-                    ),
+                    .children(filtered.iter().enumerate().map(|(i, action)| {
+                        let is_selected = i == self.selected;
+                        div()
+                            .flex()
+                            .flex_row()
+                            .px(px(8.0))
+                            .py(px(4.0))
+                            .bg(if is_selected {
+                                rgb(0x3a3a3a)
+                            } else {
+                                rgb(0x171717)
+                            })
+                            .text_color(if is_selected {
+                                rgb(0x0ea5e9)
+                            } else {
+                                rgb(0xe0e0e0)
+                            })
+                            .child(format!("{}. {}", i + 1, action))
+                            .into_any_element()
+                    })),
             )
             .into_any_element()
     }

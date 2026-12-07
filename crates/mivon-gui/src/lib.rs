@@ -49,11 +49,7 @@ pub fn run_with_args(
     crate::diagnostics::log("rayon pool 16MB siap");
 
     gpui::Application::new().run(move |cx: &mut gpui::App| {
-        let bounds = gpui::Bounds::centered(
-            None,
-            gpui::size(px(1200.0), px(800.0)),
-            cx,
-        );
+        let bounds = gpui::Bounds::centered(None, gpui::size(px(1200.0), px(800.0)), cx);
 
         cx.open_window(
             gpui::WindowOptions {

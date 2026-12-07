@@ -26,7 +26,7 @@ impl BenchmarkPanel {
                     .bg(rgb(0x262626))
                     .child("Benchmark")
                     .child(div().flex_1().child(""))
-                    .child("Performance Monitor")
+                    .child("Performance Monitor"),
             )
             .child(
                 div()
@@ -42,7 +42,7 @@ impl BenchmarkPanel {
                     .child("• Compile benchmark")
                     .child("• Simulation throughput")
                     .child("• Memory allocation")
-                    .child("• Waveform rendering")
+                    .child("• Waveform rendering"),
             )
     }
 }

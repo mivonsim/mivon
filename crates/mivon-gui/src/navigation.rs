@@ -4,7 +4,6 @@
 use gpui::prelude::*;
 use gpui::IntoElement;
 
-
 /// Navigation sidebar — daftar modul utama.
 pub struct Navigation;
 

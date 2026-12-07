@@ -28,7 +28,7 @@ impl CoveragePanel {
                     .child(div().flex_1().child(""))
                     .child(format!("Line: {:.1}%", cov.line_percent()))
                     .child(format!("Branch: {:.1}%", cov.branch_percent))
-                    .child(format!("Toggle: {:.1}%", cov.toggle_percent()))
+                    .child(format!("Toggle: {:.1}%", cov.toggle_percent())),
             )
             .child(
                 div()
@@ -38,10 +38,19 @@ impl CoveragePanel {
                     .py(px(4.0))
                     .bg(rgb(0x171717))
                     .text_color(rgb(0x94a3b8))
-                    .child(format!("Line items: {} / {}", cov.line_hits, cov.line_items))
+                    .child(format!(
+                        "Line items: {} / {}",
+                        cov.line_hits, cov.line_items
+                    ))
                     .child(format!("Toggle signals: {}", cov.toggle_signals))
-                    .child(format!("Branch: {} / {}", cov.branch_covered, cov.branch_total))
-                    .child(format!("FSM states: {} / {}", cov.fsm_states, cov.fsm_signals))
+                    .child(format!(
+                        "Branch: {} / {}",
+                        cov.branch_covered, cov.branch_total
+                    ))
+                    .child(format!(
+                        "FSM states: {} / {}",
+                        cov.fsm_states, cov.fsm_signals
+                    )),
             )
             .child(
                 div()
@@ -54,8 +63,7 @@ impl CoveragePanel {
 
     fn render_bins(bins: &[CoverageBin]) -> impl IntoElement {
         if bins.is_empty() {
-            return div()
-                .child("Tidak ada coverage bin — jalankan simulasi dulu (F5)");
+            return div().child("Tidak ada coverage bin — jalankan simulasi dulu (F5)");
         }
 
         div()
@@ -74,36 +82,33 @@ impl CoveragePanel {
                     .child("Covered")
                     .child("Total")
                     .child("Hit Count")
-                    .child("Status")
+                    .child("Status"),
             )
-            .child(
+            .child(div().flex().flex_col().children(bins.iter().map(|bin| {
+                let color = if bin.is_covered {
+                    rgb(0x4ade80)
+                } else {
+                    rgb(0xef4444)
+                };
                 div()
                     .flex()
-                    .flex_col()
-                    .children(
-                        bins.iter().map(|bin| {
-                            let color = if bin.is_covered {
-                                rgb(0x4ade80)
-                            } else {
-                                rgb(0xef4444)
-                            };
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
-                                .child(bin.name.clone())
-                                .child(bin.cover_type.clone())
-                                .child(format!("{}", bin.covered))
-                                .child(format!("{}", bin.total))
-                                .child(format!("{}", bin.hit_count))
-                                .child(if bin.is_covered { "Covered" } else { "Uncovered" })
-                                .text_color(color)
-                        })
-                    ),
-            )
+                    .flex_row()
+                    .px(px(4.0))
+                    .py(px(2.0))
+                    .bg(rgb(0x171717))
+                    .text_color(rgb(0xe0e0e0))
+                    .child(bin.name.clone())
+                    .child(bin.cover_type.clone())
+                    .child(format!("{}", bin.covered))
+                    .child(format!("{}", bin.total))
+                    .child(format!("{}", bin.hit_count))
+                    .child(if bin.is_covered {
+                        "Covered"
+                    } else {
+                        "Uncovered"
+                    })
+                    .text_color(color)
+            })))
     }
 }
 
