@@ -22,7 +22,7 @@ pub struct Theme {
 }
 
 impl Theme {
-    pub fn default() -> Self {
+    pub fn new() -> Self {
         Self {
             variant: super::state::ThemeVariant::Dark,
         }
@@ -39,6 +39,6 @@ impl Theme {
 
 impl Default for Theme {
     fn default() -> Self {
-        Self::default()
+        Self::new()
     }
 }

@@ -79,7 +79,7 @@ impl InvestigationNotebook {
             .flex_col()
             .gap(px(4.0))
             .children(
-                records.into_iter().map(|record| Self::render_record(record))
+                records.into_iter().map(Self::render_record)
             )
     }
 
@@ -202,6 +202,7 @@ impl InvestigationNotebook {
 }
 
 impl InvestigationSeverity {
+    #[allow(dead_code)]
     fn label(&self) -> &'static str {
         match self {
             InvestigationSeverity::Critical => "Critical",

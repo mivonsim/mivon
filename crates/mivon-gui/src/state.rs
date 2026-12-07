@@ -1239,6 +1239,7 @@ pub enum TriggerMode {
 }
 
 /// State utama GUI.
+#[allow(clippy::new_without_default)]
 pub struct GuiState {
     // ── Project ──
     pub project_name: String,
@@ -1373,6 +1374,7 @@ pub struct TermLine {
 
 pub const MAX_TERM_LINES: usize = 2000;
 
+#[allow(clippy::new_without_default)]
 impl GuiState {
     pub fn new() -> Self {
         let (tx, rx) = std::sync::mpsc::channel();

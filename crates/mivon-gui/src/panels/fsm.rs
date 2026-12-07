@@ -52,7 +52,7 @@ impl FsmPanel {
                     .bg(rgb(0x171717))
                     .text_color(rgb(0x94a3b8))
                     .child(format!("Oscillation: {}", if fsm.oscillation_detected { "DETECTED" } else { "No" }))
-                    .child(format!("Current State Dwell: N/A ns"))
+                    .child("Current State Dwell: N/A ns")
             )
             .child(
                 div()

@@ -30,6 +30,7 @@ static NUMBER_COLOR: Rgba = Rgba {
     b: 0.98,
     a: 1.0,
 };
+#[allow(dead_code)]
 static STRING_COLOR: Rgba = Rgba {
     r: 0.56,
     g: 0.74,

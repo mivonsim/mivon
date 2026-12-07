@@ -18,6 +18,12 @@ pub struct MivonApp {
     command_palette: CommandPalette,
 }
 
+impl Default for MivonApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MivonApp {
     pub fn new() -> Self {
         Self::new_with_args(Vec::new(), None, None)

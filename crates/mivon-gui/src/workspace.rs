@@ -21,11 +21,13 @@ use super::panels::{
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
+#[allow(clippy::new_without_default)]
 pub struct WorkspaceShell {
     active_panel: MainTab,
     bottom_tab: BottomTab,
 }
 
+#[allow(clippy::new_without_default)]
 impl WorkspaceShell {
     pub fn new() -> Self {
         Self {

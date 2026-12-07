@@ -11,6 +11,12 @@ pub struct CommandPalette {
     selected: usize,
 }
 
+impl Default for CommandPalette {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CommandPalette {
     pub fn new() -> Self {
         Self {
@@ -62,7 +68,7 @@ impl CommandPalette {
         ];
 
         let filtered: Vec<&str> = if self.filter.is_empty() {
-            actions.iter().copied().collect()
+            actions.to_vec()
         } else {
             actions
                 .iter()

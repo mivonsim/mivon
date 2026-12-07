@@ -104,8 +104,8 @@ impl EventTracePanel {
                                 .text_color(rgb(0xe0e0e0))
                                 .child(format!("{} ns", event.t))
                                 .child("Component")
-                                .child(format!("{}", event.name))
-                                .child(format!("{}", event.value))
+                                .child(event.name.clone())
+                                .child(event.value.clone())
                                 .child("Change")
                         })
                     ),

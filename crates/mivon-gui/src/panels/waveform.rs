@@ -156,7 +156,7 @@ impl WaveformPanel {
     fn render_trace_zoomed(
         trace: &[&(u64, String)],
         _zoom: f32,
-        state: &GuiState,
+        _state: &GuiState,
     ) -> impl IntoElement {
         if trace.is_empty() {
             return div().child("no data in view");
@@ -166,15 +166,7 @@ impl WaveformPanel {
             .flex()
             .flex_row()
             .children(
-                trace.iter().enumerate().map(|(_i, (t, v))| {
-                    let _color = Self::value_color(v);
-                    let _is_cursor_a = *t == state.wave_cursor_a;
-                    let _is_cursor_b = *t == state.wave_cursor_b;
-                    let _is_trigger = state.trigger_signal.as_ref().map_or(false, |_sig| {
-                        // Simple heuristic: mark transitions near cursor as trigger candidates
-                        *t >= state.wave_cursor_a && *t <= state.wave_cursor_b
-                    });
-
+                trace.iter().map(|(_t, v)| {
                     div()
                         .bg(Self::value_color(v))
                         .child("")
