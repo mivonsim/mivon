@@ -3,9 +3,9 @@
 //! Memproses GuiEvent dari worker thread dan me-render panel yang sesuai.
 
 use gpui::prelude::*;
-use gpui::{Context, Render, Window, div, px, rgb, size, actions, KeyBinding};
+use gpui::{Context, Render, Window, div, px, rgb, actions};
 
-use super::state::{BottomTab, GuiState, MainTab};
+use super::state::{BottomTab, GuiState};
 use super::workspace::WorkspaceShell;
 use super::panels::{StatusbarPanel, OverviewPanel, CommandPalette};
 

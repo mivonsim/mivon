@@ -1,7 +1,7 @@
 //! Overview Dashboard — status keseluruhan desain dan simulation run.
 
 use gpui::prelude::*;
-use gpui::{div, rgb, IntoElement};
+use gpui::{div, IntoElement};
 
 use crate::state::GuiState;
 

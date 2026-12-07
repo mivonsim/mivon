@@ -1,7 +1,7 @@
 //! Debug & Investigation Center — failure, anomaly, root cause investigation.
 
 use gpui::prelude::*;
-use gpui::{div, rgb, IntoElement};
+use gpui::{div, IntoElement};
 
 use crate::state::GuiState;
 

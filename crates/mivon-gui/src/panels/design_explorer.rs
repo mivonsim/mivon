@@ -2,7 +2,7 @@
 //! Dengan search/filter untuk mencari modul dan instance.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, div, px, rgb, IntoElement};
+use gpui::{div, px, rgb, IntoElement};
 
 use crate::state::{CompileInfo, DesignNode, GuiState};
 

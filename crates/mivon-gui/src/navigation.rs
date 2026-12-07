@@ -5,8 +5,6 @@ use gpui::prelude::*;
 use gpui::IntoElement;
 
 
-use crate::app::MivonApp;
-
 /// Navigation sidebar — daftar modul utama.
 pub struct Navigation;
 

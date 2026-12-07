@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{GuiState, ProtocolStatus, TransactionResult};
+use crate::state::GuiState;
 
 pub struct TransactionAnalysisPanel;
 

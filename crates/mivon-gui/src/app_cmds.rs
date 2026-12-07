@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use super::backend::{
-    spawn_compile, spawn_formal, spawn_sim, spawn_synth, spawn_term, DebugConfig,
+    spawn_compile, spawn_formal, spawn_sim, spawn_synth, DebugConfig,
 };
 use super::state::GuiState;
 

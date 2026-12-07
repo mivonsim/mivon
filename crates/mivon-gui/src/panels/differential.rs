@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{ComparisonResult, GuiState, RegressionType, SignalDiff};
+use crate::state::{GuiState, RegressionType, SignalDiff};
 
 pub struct DifferentialPanel;
 

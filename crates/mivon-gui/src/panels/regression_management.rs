@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{GuiState, RegressionJob, RegressionJobStatus, RegressionResult, RegressionSuiteType};
+use crate::state::{GuiState, RegressionJob, RegressionJobStatus, RegressionSuiteType};
 
 pub struct RegressionManagementPanel;
 

@@ -3,7 +3,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{CpuMetric, GuiState, MemoryMetric, ProfilerResult, SchedulerMetric};
+use crate::state::{CpuMetric, GuiState, MemoryMetric, SchedulerMetric};
 
 pub struct ProfilerPanel;
 

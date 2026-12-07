@@ -2,7 +2,7 @@
 //! reset dependency, activity level.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, div, px, rgb, IntoElement};
+use gpui::{div, px, rgb, IntoElement};
 
 use crate::state::{GuiState, SignalInfo, SignalKind};
 

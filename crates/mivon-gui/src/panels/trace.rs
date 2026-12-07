@@ -1,7 +1,7 @@
 //! Trace & Data — event trace, transaction, state data.
 
 use gpui::prelude::*;
-use gpui::{div, rgb, IntoElement};
+use gpui::{div, IntoElement};
 
 use crate::state::GuiState;
 

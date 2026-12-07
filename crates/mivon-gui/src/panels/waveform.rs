@@ -2,9 +2,9 @@
 //! trigger navigation, search transitions, dan bus decoder.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, div, px, rgb, IntoElement};
+use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{GuiState, TriggerMode};
+use crate::state::GuiState;
 
 pub struct WaveformPanel;
 
@@ -155,7 +155,7 @@ impl WaveformPanel {
 
     fn render_trace_zoomed(
         trace: &[&(u64, String)],
-        zoom: f32,
+        _zoom: f32,
         state: &GuiState,
     ) -> impl IntoElement {
         if trace.is_empty() {
@@ -166,17 +166,17 @@ impl WaveformPanel {
             .flex()
             .flex_row()
             .children(
-                trace.iter().enumerate().map(|(i, (t, v))| {
-                    let color = Self::value_color(v);
-                    let is_cursor_a = *t == state.wave_cursor_a;
-                    let is_cursor_b = *t == state.wave_cursor_b;
-                    let is_trigger = state.trigger_signal.as_ref().map_or(false, |sig| {
+                trace.iter().enumerate().map(|(_i, (t, v))| {
+                    let _color = Self::value_color(v);
+                    let _is_cursor_a = *t == state.wave_cursor_a;
+                    let _is_cursor_b = *t == state.wave_cursor_b;
+                    let _is_trigger = state.trigger_signal.as_ref().map_or(false, |_sig| {
                         // Simple heuristic: mark transitions near cursor as trigger candidates
                         *t >= state.wave_cursor_a && *t <= state.wave_cursor_b
                     });
 
                     div()
-                        .bg(color)
+                        .bg(Self::value_color(v))
                         .child("")
                 })
             )

@@ -4,8 +4,7 @@ use gpui::prelude::*;
 use gpui::{div, px, rgb, Div, IntoElement};
 
 use crate::state::{
-    InvestigationCategory, InvestigationEvidence, InvestigationExperiment, InvestigationRecord,
-    InvestigationSeverity, InvestigationStatus, GuiState,
+    InvestigationRecord, InvestigationSeverity, InvestigationStatus, GuiState,
 };
 
 pub struct InvestigationNotebook;

@@ -14,7 +14,7 @@ impl VerificationPanel {
         let fail: u64 = state.assertions.iter().map(|a| a.fail).sum();
         let total_tests = state.test_runs.len() as u64;
         let passed_tests = state.test_runs.iter().filter(|t| matches!(t.result, TestResult::Pass)).count() as u64;
-        let failed_tests = state.test_runs.iter().filter(|t| matches!(t.result, TestResult::Fail)).count() as u64;
+        let _failed_tests = state.test_runs.iter().filter(|t| matches!(t.result, TestResult::Fail)).count() as u64;
 
         div()
             .flex()

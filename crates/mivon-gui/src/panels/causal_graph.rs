@@ -5,7 +5,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{CausalEdge, CausalGraph, EdgeType, GuiState};
+use crate::state::{CausalEdge, EdgeType, GuiState};
 
 pub struct CausalGraphPanel;
 
@@ -103,7 +103,7 @@ impl CausalGraphPanel {
                     .flex_col()
                     .children(
                         edges.iter().map(|edge| {
-                            let color = if edge.observed {
+                            let _color = if edge.observed {
                                 rgb(0x0ea5e9) // cyan for observed
                             } else {
                                 rgb(0xf59e0b) // amber for inferred

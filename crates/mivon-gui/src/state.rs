@@ -14,8 +14,6 @@ use serde::{Deserialize, Serialize};
 
 use mivon_ir::IrDesign;
 
-use super::backend::FileNode;
-
 /// Node pohon hierarki desain (rekursif).
 #[derive(Debug, Clone)]
 pub struct DesignNode {
@@ -1721,6 +1719,7 @@ pub fn diag_matches_file(diag_file: &str, open_path: &str) -> bool {
 
 /// Hapus baris `line` (1-based) dari konten. Mengembalikan true jika baris
 /// ditemukan dan dihapus.
+#[allow(dead_code)]
 fn remove_line(content: &mut String, line: usize) -> bool {
     if line == 0 {
         return false;
@@ -1746,6 +1745,7 @@ fn remove_line(content: &mut String, line: usize) -> bool {
 
 /// Ganti assignment blocking `=` pertama (bukan `==`/`<=`/`>=`/`!=`/`+=` dll)
 /// pada baris `line` dengan `<=`. Mengembalikan true jika ada yang diganti.
+#[allow(dead_code)]
 fn fix_blocking_assign(content: &mut String, line: usize) -> bool {
     if line == 0 {
         return false;
@@ -1801,6 +1801,7 @@ pub fn blocking_assign_pos(line: &str) -> Option<usize> {
 }
 
 /// Apakah token adalah keyword SystemVerilog (bukan nama signal valid).
+#[allow(dead_code)]
 fn is_sv_keyword(w: &str) -> bool {
     matches!(
         w,

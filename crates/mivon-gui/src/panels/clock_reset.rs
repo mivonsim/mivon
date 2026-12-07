@@ -3,7 +3,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{ClockInfo, ClockResetInfo, CdcInfo, GuiState, ResetInfo};
+use crate::state::{ClockInfo, CdcInfo, GuiState, ResetInfo};
 
 pub struct ClockResetPanel;
 

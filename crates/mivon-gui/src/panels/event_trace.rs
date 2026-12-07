@@ -3,7 +3,7 @@
 //! dan clock domain.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, div, px, rgb, IntoElement};
+use gpui::{div, px, rgb, IntoElement};
 
 use crate::state::{GuiState, TraceEvent};
 

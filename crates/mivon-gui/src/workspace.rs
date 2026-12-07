@@ -10,13 +10,13 @@ use gpui::{Context, Window, div, px, rgb, IntoElement};
 use super::app::MivonApp;
 use super::state::{BottomTab, GuiState, MainTab};
 use super::panels::{
-    BenchmarkPanel, CausalGraphPanel, CiPanel, ClockResetPanel, CommandPalette,
+    BenchmarkPanel, CausalGraphPanel, CiPanel, ClockResetPanel,
     CoveragePanel, DataTraceManagementPanel, DebugInvestigationPanel,
     DesignExplorerPanel, DifferentialPanel, EventTracePanel, EnterpriseCollabPanel,
     FailureInvestigationPanel, FormalPanel, FsmPanel, InvestigationNotebook,
     OverviewPanel, PipelinePanel, ProfilerPanel, ReportsPanel,
     RegressionManagementPanel, SimulationPanel, SignalExplorerPanel,
-    StatusbarPanel, SynthesisPanel, TracePanel, TransactionAnalysisPanel,
+    SynthesisPanel, TracePanel, TransactionAnalysisPanel,
     ToolEnvironmentPanel, VerificationPanel, WaveformPanel, WorkspacePresetsPanel,
 };
 

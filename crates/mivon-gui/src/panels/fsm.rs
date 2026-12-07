@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{FsmInfo, FsmState, FsmTransition, GuiState};
+use crate::state::{FsmState, FsmTransition, GuiState};
 
 pub struct FsmPanel;
 

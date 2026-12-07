@@ -79,7 +79,7 @@ impl WorkspacePresetsPanel {
     fn render_preset_card(
         title: &str,
         description: &str,
-        preset: WorkspacePreset,
+        _preset: WorkspacePreset,
         is_active: bool,
     ) -> impl IntoElement {
         let bg_color = if is_active {

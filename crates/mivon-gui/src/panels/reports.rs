@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{GuiState, ReportFormat, ReportRecord, ReportRecords, ReportType};
+use crate::state::{GuiState, ReportFormat, ReportRecord, ReportType};
 
 pub struct ReportsPanel;
 

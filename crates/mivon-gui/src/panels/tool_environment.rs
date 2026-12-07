@@ -3,7 +3,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, rgb, IntoElement};
 
-use crate::state::{GuiState, ToolEnvironmentInfo};
+use crate::state::GuiState;
 
 pub struct ToolEnvironmentPanel;
 
