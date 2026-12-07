@@ -11,12 +11,13 @@ use super::app::MivonApp;
 use super::state::{BottomTab, GuiState, MainTab};
 use super::panels::{
     BenchmarkPanel, CausalGraphPanel, CiPanel, ClockResetPanel, CommandPalette,
-    CoveragePanel, DebugInvestigationPanel, DesignExplorerPanel, DifferentialPanel,
-    EventTracePanel, EnterpriseCollabPanel, FailureInvestigationPanel, FormalPanel, FsmPanel,
-    InvestigationNotebook, OverviewPanel, PipelinePanel, ProfilerPanel,
-    ReportsPanel, RegressionManagementPanel, SimulationPanel, SignalExplorerPanel,
+    CoveragePanel, DataTraceManagementPanel, DebugInvestigationPanel,
+    DesignExplorerPanel, DifferentialPanel, EventTracePanel, EnterpriseCollabPanel,
+    FailureInvestigationPanel, FormalPanel, FsmPanel, InvestigationNotebook,
+    OverviewPanel, PipelinePanel, ProfilerPanel, ReportsPanel,
+    RegressionManagementPanel, SimulationPanel, SignalExplorerPanel,
     StatusbarPanel, SynthesisPanel, TracePanel, TransactionAnalysisPanel,
-    ToolEnvironmentPanel, VerificationPanel, WaveformPanel,
+    ToolEnvironmentPanel, VerificationPanel, WaveformPanel, WorkspacePresetsPanel,
 };
 
 /// Workspace shell — root layout yang menampung semua panel.
@@ -90,6 +91,8 @@ impl WorkspaceShell {
             .child(nav_item("Regression", MainTab::RegressionAnalysis, active))
             .child(nav_item("Tool & Env", MainTab::ToolEnvironment, active))
             .child(nav_item("Enterprise Collab", MainTab::EnterpriseCollab, active))
+            .child(nav_item("Data & Trace", MainTab::DataTraceManagement, active))
+            .child(nav_item("Workspace Presets", MainTab::WorkspacePresets, active))
     }
 
     fn render_content(
@@ -154,6 +157,12 @@ impl WorkspaceShell {
                 }
                 MainTab::EnterpriseCollab => {
                     div().child(EnterpriseCollabPanel::render(state))
+                }
+                MainTab::DataTraceManagement => {
+                    div().child(DataTraceManagementPanel::render(state))
+                }
+                MainTab::WorkspacePresets => {
+                    div().child(WorkspacePresetsPanel::render(state))
                 }
             })
     }

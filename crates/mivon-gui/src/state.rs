@@ -178,15 +178,67 @@ pub struct TraceEvent {
     pub value: String,
 }
 
-/// Konfigurasi debugger yang dikirim GUI ke worker simulasi.
-#[derive(Debug, Clone, Default)]
-pub struct DebugConfig {
-    pub breakpoints: Vec<String>,
-    pub watchpoints: Vec<String>,
-    pub enabled: bool,
+/// Jenis profil pengukuran sinyal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SignalRecordingProfile {
+    #[default]
+    Minimal,
+    Debug,
+    FullTrace,
+    Custom,
 }
 
-/// Tab navigasi utama (10 modul).
+/// Konfigurasi penyimpanan trace.
+#[derive(Debug, Clone, Default)]
+pub struct TraceStorageConfig {
+    pub trace_size_gb: f64,
+    pub disk_quota_gb: f64,
+    pub retention_days: u32,
+    pub trace_compression: bool,
+    pub selective_signal_recording: bool,
+    pub event_filtering: bool,
+    pub current_usage_gb: f64,
+}
+
+/// Statistik penyimpanan trace.
+#[derive(Debug, Clone, Default)]
+pub struct TraceStorageStats {
+    pub trace_size_gb: f64,
+    pub disk_quota_gb: f64,
+    pub current_usage_gb: f64,
+    pub usage_percent: f64,
+    pub retention_days: u32,
+    pub signal_count: usize,
+    pub event_count: u64,
+    pub is_over_quota: bool,
+}
+
+/// Konfigurasi selektif rekaman sinyal.
+#[derive(Debug, Clone, Default)]
+pub struct SelectiveSignalRecording {
+    pub enabled: bool,
+    pub record_all_signals: bool,
+    pub selected_signals: Vec<String>,
+    pub record_clock_signals: bool,
+    pub record_reset_signals: bool,
+    pub record_bus_signals: bool,
+    pub record_custom_signals: Vec<String>,
+}
+
+/// Konfigurasi Data & Trace Management lengkap.
+#[derive(Debug, Clone, Default)]
+pub struct DataTraceManagement {
+    pub storage_config: TraceStorageConfig,
+    pub storage_stats: TraceStorageStats,
+    pub recording_profile: SignalRecordingProfile,
+    pub selective_recording: SelectiveSignalRecording,
+    pub cleanup_runs: bool,
+    pub archive_enabled: bool,
+    pub export_enabled: bool,
+    pub database_integrity_check: bool,
+}
+
+/// Satu state dalam FSM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MainTab {
     Overview,
@@ -211,6 +263,8 @@ pub enum MainTab {
     RegressionAnalysis,
     ToolEnvironment,
     EnterpriseCollab,
+    DataTraceManagement,
+    WorkspacePresets,
 }
 
 /// Workspace presets untuk berbagai jenis pekerjaan engineer.
@@ -1224,6 +1278,9 @@ pub struct GuiState {
     pub trigger_match_signal: Option<String>,
     pub wave_hidden: HashMap<String, bool>,
 
+    // ── Data & Trace Management ──
+    pub data_trace_management: DataTraceManagement,
+
     // ── Signal Explorer ──
     pub signal_infos: Vec<SignalInfo>,
     pub signal_filter: String,
@@ -1349,6 +1406,7 @@ impl GuiState {
             trigger_signal: None,
             trigger_match_time: None,
             trigger_match_signal: None,
+            data_trace_management: DataTraceManagement::default(),
             wave_hidden: HashMap::new(),
             signal_infos: Vec::new(),
             signal_filter: String::new(),
