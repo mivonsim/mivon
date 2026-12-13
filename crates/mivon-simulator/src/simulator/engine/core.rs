@@ -3,6 +3,9 @@ use super::SimulationLimit;
 use super::EVENT_COMPACT_THRESHOLD;
 use crate::foreign::ForeignEvent;
 use crate::scheduler::clock_domain::ClockDomain;
+use crate::simulator::engine::profiler::{
+    HotPathPart, ProfileComponent, SystemProfiler,
+};
 use crate::simulator::engine::scheduler::delta_scheduler::ParallelRegionScheduler;
 use crate::simulator::parallel::ParallelConfig;
 use crate::simulator::sdf::SdfData;
@@ -283,6 +286,7 @@ impl SimulationEngine {
             timing_wheel: None,
             use_timing_wheel: false,
             sim_perf: mivon_compiler::profiling::PerfDashboard::new(),
+            system_profiler: SystemProfiler::new(),
 
             cosim_state: None,
             cosim_signals: Vec::new(),
@@ -966,6 +970,10 @@ impl SimulationEngine {
             return Ok(());
         }
 
+        // Hot path: process evaluation = execute cycles
+        self.system_profiler
+            .add_hot_path(HotPathPart::Execute, events.len() as u64);
+
         // If parallel_regions not enabled or not enough events, process sequentially
         if !self.parallel_config.parallel_regions
             || !self.parallel_config.use_signal_cells
@@ -1542,6 +1550,7 @@ impl SimulationEngine {
 
             // ── IEEE 1800 stratified event loop ──
             self.sim_perf.counters.time_steps += 1;
+            self.system_profiler.add_cycles(ProfileComponent::Cpu, 1);
             let mut delta_count = 0u64;
             crate::dbg_sim!(
                 1,

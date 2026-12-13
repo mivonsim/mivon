@@ -2002,6 +2002,11 @@ pub(crate) fn run(cli: Cli, env: &mut mivon_api::env::GlobalEnv) -> Result<(), S
         engine.set_signal_stats(stats);
     }
 
+    // System profiler setup (10-observability.md)
+    if cli.system_profiler {
+        engine.system_profiler.enable();
+    }
+
     // ── Simulation ──
     let mut debugger = Debugger::new(engine);
 
@@ -2062,6 +2067,15 @@ pub(crate) fn run(cli: Cli, env: &mut mivon_api::env::GlobalEnv) -> Result<(), S
     // ── Simulation performance dashboard (SIM-25) ──
     if cli.perf_dashboard && !cli.quiet {
         println!("{}", debugger.engine.sim_perf);
+    }
+
+    // ── System Profiler (10-observability.md) ──
+    if cli.system_profiler && !cli.quiet {
+        let report = debugger
+            .engine
+            .system_profiler
+            .build_report(debugger.engine.state.time);
+        report.print();
     }
 
     if debug_mode != DebugMode::Normal && !cli.quiet {

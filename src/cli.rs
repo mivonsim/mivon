@@ -1120,6 +1120,11 @@ pub struct Cli {
     #[arg(long = "perf-dashboard")]
     pub perf_dashboard: bool,
 
+    /// Enable system profiler (component cycles, memory access, device util,
+    /// hot path) — laporan dicetak setelah simulasi selesai.
+    #[arg(long = "system-profiler")]
+    pub system_profiler: bool,
+
     /// Force full recompile (ignore cache)
     #[arg(long = "recompile")]
     pub recompile: bool,

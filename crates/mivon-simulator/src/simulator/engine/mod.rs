@@ -5,6 +5,7 @@ pub mod debug;
 pub mod engine_utils;
 pub mod eval;
 pub mod mir;
+pub mod profiler;
 pub mod scheduler;
 pub mod sequence;
 pub mod uvm;
@@ -640,6 +641,11 @@ pub struct SimulationEngine {
     /// Performance monitoring dashboard (SIM-25): metrik simulasi runtime
     /// (delta cycles, events processed, throughput). Dipakai CLI --perf-dashboard.
     pub sim_perf: mivon_compiler::profiling::PerfDashboard,
+
+    /// System Profiler terpadu (10-observability.md): siklus per komponen,
+    /// akses memori, utilisasi device, hot path. Diaktifkan lewat
+    /// CLI --system-profiler.
+    pub system_profiler: crate::simulator::engine::profiler::SystemProfiler,
 
     /// Par-02 tahap 6 (R191): jumlah kali jalur batch AlwaysWithDelay
     /// (`always #N` pada delta yang sama) benar-benar dipakai. Dipakai test

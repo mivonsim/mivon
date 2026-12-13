@@ -1221,6 +1221,11 @@ pub(crate) fn run_fast(
         engine.set_signal_stats(stats);
     }
 
+    // System profiler setup (10-observability.md)
+    if cli.system_profiler {
+        engine.system_profiler.enable();
+    }
+
     let mut debugger = Debugger::new(engine);
 
     // SIM-17: restore checkpoint sebelum sim — `--restore <path>` melanjutkan
@@ -1279,6 +1284,15 @@ pub(crate) fn run_fast(
     // ── Simulation performance dashboard (SIM-25) ──
     if cli.perf_dashboard && !cli.quiet {
         println!("{}", debugger.engine.sim_perf);
+    }
+
+    // ── System Profiler (10-observability.md) ──
+    if cli.system_profiler && !cli.quiet {
+        let report = debugger
+            .engine
+            .system_profiler
+            .build_report(debugger.engine.state.time);
+        report.print();
     }
 
     if debug_mode != DebugMode::Normal && !cli.quiet {
