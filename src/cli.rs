@@ -77,6 +77,10 @@ pub enum MivonCmd {
     #[command(name = "debug")]
     Debug(DebugArgs),
 
+    /// benchmark — benchmark kompilasi dan simulasi (doc/emulator/09-cli.md).
+    #[command(name = "benchmark")]
+    Benchmark(BenchmarkArgs),
+
     // ── Additional tools (belum ada di CLI sebelumnya) ──
     /// mbatch — batch simulation runner (parallel/sequential jobs)
     #[command(alias = "mbatch")]
@@ -2636,4 +2640,40 @@ pub struct DebugAttachArgs {
     /// Cetak hierarchy tree setelah run.
     #[arg(long = "tree")]
     pub print_tree: bool,
+}
+
+// ── Benchmark (doc/emulator/09-cli.md) ──
+
+/// `mivon benchmark` — benchmark kompilasi dan simulasi.
+#[derive(clap::Args, Clone)]
+pub struct BenchmarkArgs {
+    #[command(subcommand)]
+    pub cmd: BenchmarkCmd,
+}
+
+#[derive(clap::Subcommand, Clone)]
+pub enum BenchmarkCmd {
+    /// Jalankan benchmark pada file RTL (elaborasi + simulasi).
+    Run(BenchmarkRunArgs),
+}
+
+#[derive(clap::Args, Clone)]
+pub struct BenchmarkRunArgs {
+    /// File .sv untuk di-benchmark (top module terakhir).
+    pub target: String,
+    /// Jumlah run (default: 3).
+    #[arg(short = 'n', long, default_value_t = 3)]
+    pub runs: usize,
+    /// Maximum simulation time (ns).
+    #[arg(short = 'T', long = "max-time", value_name = "NS")]
+    pub max_time: Option<u64>,
+    /// Output JSON.
+    #[arg(long)]
+    pub json: bool,
+    /// Tambahkan include search path
+    #[arg(short = 'I', long = "incdir", num_args = 1)]
+    pub incdirs: Vec<String>,
+    /// Define preprocessor macro
+    #[arg(short = 'D', long = "define", num_args = 1)]
+    pub defines: Vec<String>,
 }
