@@ -127,7 +127,7 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `machine snapshot <name> [--output] [--at-steps N]` | ✅ (`MIVSNAP1`) |
 | `machine restore <name> --input <path>` | ✅ |
 | `machine clone/export/import` | ⏳ |
-| `rtl inspect/validate` | ⏳ (sementara lewat `emu --dump-mhir`) |
+| `rtl inspect/validate` | ✅ |
 | `trace record/replay` | ⏳ |
 | `debug attach` | ⏳ |
 | `benchmark run` | ⏳ |
@@ -160,3 +160,14 @@ yang sama tanpa perintah terpisah.
 E2E: `tests/machine_cli.rs` (create → list JSON → inspect JSON, duplikat,
 nama tidak valid, machine hilang, `--config`, start ELF RV32, start tanpa
 media, stop/reset idempoten, snapshot → restore → lanjut sampai ebreak).
+
+## `mivon rtl`
+
+| Perintah | Fungsi |
+| --- | --- |
+| `rtl inspect <target> [--top] [--memory-map]` | Dump MHIR / memory map (jalur yang sama dengan `emu --dump-mhir`) |
+| `rtl validate <target> [--top] [--json]` | Parse + elaborate saja; laporan `valid/top/modules` |
+
+Keduanya menerima `-I`/`-D` dan target file/direktori/file list. E2E:
+`tests/rtl_cli.rs` (MHIR tampil, mode memory-map saja, validate JSON,
+RTL invalid → exit non-nol).

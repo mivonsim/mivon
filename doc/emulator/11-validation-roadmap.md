@@ -152,6 +152,7 @@ perubahan dokumen/arsitektur. 2 test JIT hanya aktif dengan feature `jit`.
 | 2 | `mivon machine create/list/inspect` + crate `mivon-machine` (state.json, machine.toml, JSON output) | 7 unit + 4 e2e (`tests/machine_cli.rs`) | 2026-12-13 |
 | 3 | `mivon machine start/stop/reset`: runner RV32 ELF + x86 ISO, transisi status running→stopped | 9 unit + 7 e2e (`tests/machine_cli.rs`) | 2026-12-13 |
 | 4 | `machine snapshot/restore` + `--snapshot-load/--snapshot-save` (`MIVSNAP1`, resume deterministik) | 10 unit + 8 e2e (`tests/machine_cli.rs`) | 2026-12-13 |
+| 5 | `mivon rtl inspect/validate` (alias MHIR + validasi elaborasi, `--json`) | 3 e2e (`tests/rtl_cli.rs`) | 2026-12-13 |
 
 ### Yang sudah ada
 

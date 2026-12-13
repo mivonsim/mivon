@@ -65,6 +65,10 @@ pub enum MivonCmd {
     #[command(name = "machine")]
     Machine(MachineArgs),
 
+    /// rtl — operasi RTL platform: inspect (MHIR) / validate (elaborasi)
+    #[command(name = "rtl")]
+    Rtl(RtlArgs),
+
     // ── Additional tools (belum ada di CLI sebelumnya) ──
     /// mbatch — batch simulation runner (parallel/sequential jobs)
     #[command(alias = "mbatch")]
@@ -804,7 +808,7 @@ pub enum UpdateCmd {
 }
 
 /// emu — Mivon emulator (EMULATOR.md). R0: MHIR extraction + memory map dump.
-#[derive(clap::Args, Clone)]
+#[derive(clap::Args, Clone, Default)]
 pub struct EmuArgs {
     /// Target input: file .sv, direktori, atau file list (.f/.mivon)
     /// (opsional bila `--boot-iso` dipakai — boot ISO tidak butuh RTL)
@@ -2425,4 +2429,51 @@ pub struct MachineRestoreArgs {
     /// Stream console UART/BIOS ke stdout (jalur x86).
     #[arg(long)]
     pub serial: bool,
+}
+
+// ── RTL platform (doc/emulator/09-cli.md) ──
+
+/// `mivon rtl` — operasi RTL platform.
+#[derive(clap::Args, Clone)]
+pub struct RtlArgs {
+    #[command(subcommand)]
+    pub cmd: RtlCmd,
+}
+
+#[derive(clap::Subcommand, Clone)]
+pub enum RtlCmd {
+    /// Periksa struktur RTL (MHIR + memory map) tanpa run.
+    Inspect(RtlInspectArgs),
+    /// Validasi RTL (parse + elaborate) tanpa simulasi.
+    Validate(RtlValidateArgs),
+}
+
+#[derive(clap::Args, Clone)]
+pub struct RtlInspectArgs {
+    /// Target: file .sv/.v, direktori, atau file list (.f/.mivon).
+    pub targets: Vec<String>,
+    #[arg(short = 'I', long = "incdir", num_args = 1)]
+    pub incdirs: Vec<String>,
+    #[arg(short = 'D', long = "define", num_args = 1)]
+    pub defines: Vec<String>,
+    #[arg(short = 't', long = "top")]
+    pub top: Option<String>,
+    /// Cetak memory map saja (bukan MHIR lengkap).
+    #[arg(long)]
+    pub memory_map: bool,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct RtlValidateArgs {
+    /// Target: file .sv/.v, direktori, atau file list (.f/.mivon).
+    pub targets: Vec<String>,
+    #[arg(short = 'I', long = "incdir", num_args = 1)]
+    pub incdirs: Vec<String>,
+    #[arg(short = 'D', long = "define", num_args = 1)]
+    pub defines: Vec<String>,
+    #[arg(short = 't', long = "top")]
+    pub top: Option<String>,
+    /// Output JSON.
+    #[arg(long)]
+    pub json: bool,
 }
