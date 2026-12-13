@@ -11,7 +11,9 @@
 pub mod manager;
 pub mod runner;
 pub mod state;
+pub mod trace;
 
 pub use manager::{MachineDetails, Manager};
 pub use runner::{RunOptions, RunOutcome};
 pub use state::{MachineState, MachineStatus};
+pub use trace::{record, replay, CheckpointEntry, TraceMeta};

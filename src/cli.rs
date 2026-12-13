@@ -69,6 +69,10 @@ pub enum MivonCmd {
     #[command(name = "rtl")]
     Rtl(RtlArgs),
 
+    /// trace — record dan replay eksekusi machine (doc/emulator/09-cli.md).
+    #[command(name = "trace")]
+    Trace(TraceArgs),
+
     // ── Additional tools (belum ada di CLI sebelumnya) ──
     /// mbatch — batch simulation runner (parallel/sequential jobs)
     #[command(alias = "mbatch")]
@@ -2329,6 +2333,12 @@ pub enum MachineCmd {
     Snapshot(MachineSnapshotArgs),
     /// Pulihkan checkpoint lalu lanjutkan eksekusi.
     Restore(MachineRestoreArgs),
+    /// Gandakan machine.
+    Clone(MachineCloneArgs),
+    /// Ekspor direktori machine.
+    Export(MachineExportArgs),
+    /// Impor direktori machine.
+    Import(MachineImportArgs),
 }
 
 #[derive(clap::Args, Clone)]
@@ -2431,6 +2441,32 @@ pub struct MachineRestoreArgs {
     pub serial: bool,
 }
 
+#[derive(clap::Args, Clone)]
+pub struct MachineCloneArgs {
+    /// Nama machine sumber.
+    pub source: String,
+    /// Nama machine hasil clone.
+    pub destination: String,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineExportArgs {
+    /// Nama machine yang diekspor.
+    pub name: String,
+    /// Direktori tujuan (harus belum ada).
+    #[arg(long, value_name = "PATH")]
+    pub output: String,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineImportArgs {
+    /// Direktori hasil ekspor.
+    pub path: String,
+    /// Nama machine baru.
+    #[arg(long, value_name = "NAME")]
+    pub name: String,
+}
+
 // ── RTL platform (doc/emulator/09-cli.md) ──
 
 /// `mivon rtl` — operasi RTL platform.
@@ -2439,7 +2475,6 @@ pub struct RtlArgs {
     #[command(subcommand)]
     pub cmd: RtlCmd,
 }
-
 #[derive(clap::Subcommand, Clone)]
 pub enum RtlCmd {
     /// Periksa struktur RTL (MHIR + memory map) tanpa run.
@@ -2476,4 +2511,67 @@ pub struct RtlValidateArgs {
     /// Output JSON.
     #[arg(long)]
     pub json: bool,
+}
+
+// ── Trace (doc/emulator/09-cli.md, 10-observability.md) ──
+
+/// `mivon trace` — record dan replay eksekusi machine.
+#[derive(clap::Args, Clone)]
+pub struct TraceArgs {
+    /// Direktori root machine (default: `./machines`, atau `MIVON_MACHINES_DIR`).
+    #[arg(long, global = true, value_name = "DIR")]
+    pub root: Option<String>,
+
+    #[command(subcommand)]
+    pub cmd: TraceCmd,
+}
+
+#[derive(clap::Subcommand, Clone)]
+pub enum TraceCmd {
+    /// Rekam eksekusi machine ke file trace (checkpoint berkala).
+    Record(TraceRecordArgs),
+    /// Putar ulang trace dari checkpoint terakhir (atau indeks tertentu).
+    Replay(TraceReplayArgs),
+}
+
+#[derive(clap::Args, Clone)]
+pub struct TraceRecordArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Path output trace file (default: <machine>/traces/trace.mivtrace).
+    #[arg(long, value_name = "PATH")]
+    pub output: Option<String>,
+    /// Simpan checkpoint setiap N langkah (default: 100).
+    #[arg(long = "interval", default_value_t = 100)]
+    pub interval: u64,
+    /// Muat ELF sebelum run.
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO sebelum run.
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Batas langkah total (default: 10000).
+    #[arg(long = "max-steps", value_name = "N")]
+    pub max_steps: Option<u64>,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct TraceReplayArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Path input trace file.
+    #[arg(long, value_name = "PATH")]
+    pub input: String,
+    /// Mulai replay dari checkpoint indeks ke-N (default: terakhir).
+    #[arg(long, value_name = "N", default_value_t = u64::MAX)]
+    pub from: u64,
+    /// Muat ELF sebelum replay (harus sama dengan saat record).
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO sebelum replay (untuk trace x86).
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Batas langkah setelah replay (default: 10000).
+    #[arg(long = "max-steps", value_name = "N")]
+    pub max_steps: Option<u64>,
 }
