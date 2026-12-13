@@ -99,7 +99,13 @@ fn trace_record_and_replay() {
 
     // create
     let (code, out) = sb.run(&[
-        "machine", "create", "rv", "--config", &cfg.to_string_lossy(), "--root", &root,
+        "machine",
+        "create",
+        "rv",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
     ]);
     assert_eq!(code, 0, "create gagal:\n{}", out);
 
@@ -115,12 +121,19 @@ fn trace_record_and_replay() {
 
     // record: interval 1, max-steps 3 → 3 checkpoints
     let (code, out) = sb.run(&[
-        "trace", "record", "rv",
-        "--root", &root,
-        "--load-elf", &elf.to_string_lossy(),
-        "--output", &trace.to_string_lossy(),
-        "--interval", "1",
-        "--max-steps", "3",
+        "trace",
+        "record",
+        "rv",
+        "--root",
+        &root,
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--output",
+        &trace.to_string_lossy(),
+        "--interval",
+        "1",
+        "--max-steps",
+        "3",
     ]);
     assert_eq!(code, 0, "trace record gagal:\n{}", out);
     assert!(out.contains("checkpoint"), "output record:\n{}", out);
@@ -129,12 +142,19 @@ fn trace_record_and_replay() {
 
     // replay dari checkpoint index 0
     let (code, out) = sb.run(&[
-        "trace", "replay", "rv",
-        "--root", &root,
-        "--input", &trace.to_string_lossy(),
-        "--from", "0",
-        "--load-elf", &elf.to_string_lossy(),
-        "--max-steps", "10",
+        "trace",
+        "replay",
+        "rv",
+        "--root",
+        &root,
+        "--input",
+        &trace.to_string_lossy(),
+        "--from",
+        "0",
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--max-steps",
+        "10",
     ]);
     assert_eq!(code, 0, "trace replay gagal:\n{}", out);
     assert!(out.contains("halted"), "output replay:\n{}", out);
@@ -152,35 +172,50 @@ fn trace_replay_from_last_checkpoint() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine", "create", "rv", "--config", &cfg.to_string_lossy(), "--root", &root,
+        "machine",
+        "create",
+        "rv",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
     ]);
     assert_eq!(code, 0);
 
     let elf = sb.dir.join("prog.elf");
-    std::fs::write(
-        &elf,
-        rv32_elf_words(0x8000_0000, &[0x0010_0073]),
-    )
-    .unwrap();
+    std::fs::write(&elf, rv32_elf_words(0x8000_0000, &[0x0010_0073])).unwrap();
 
     let trace = sb.dir.join("mytrace");
     let (code, out) = sb.run(&[
-        "trace", "record", "rv",
-        "--root", &root,
-        "--load-elf", &elf.to_string_lossy(),
-        "--output", &trace.to_string_lossy(),
-        "--interval", "1",
-        "--max-steps", "1",
+        "trace",
+        "record",
+        "rv",
+        "--root",
+        &root,
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--output",
+        &trace.to_string_lossy(),
+        "--interval",
+        "1",
+        "--max-steps",
+        "1",
     ]);
     assert_eq!(code, 0, "record gagal:\n{}", out);
 
     // replay dari checkpoint terakhir (from di-omit → default u64::MAX)
     let (code, out) = sb.run(&[
-        "trace", "replay", "rv",
-        "--root", &root,
-        "--input", &trace.to_string_lossy(),
-        "--load-elf", &elf.to_string_lossy(),
-        "--max-steps", "10",
+        "trace",
+        "replay",
+        "rv",
+        "--root",
+        &root,
+        "--input",
+        &trace.to_string_lossy(),
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--max-steps",
+        "10",
     ]);
     assert_eq!(code, 0, "replay gagal:\n{}", out);
     assert!(out.contains("halted"), "output replay:\n{}", out);
@@ -198,35 +233,51 @@ fn trace_replay_missing_checkpoint_errors() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine", "create", "rv", "--config", &cfg.to_string_lossy(), "--root", &root,
+        "machine",
+        "create",
+        "rv",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
     ]);
     assert_eq!(code, 0);
 
     let elf = sb.dir.join("prog.elf");
-    std::fs::write(
-        &elf,
-        rv32_elf_words(0x8000_0000, &[0x0010_0073]),
-    )
-    .unwrap();
+    std::fs::write(&elf, rv32_elf_words(0x8000_0000, &[0x0010_0073])).unwrap();
 
     let trace = sb.dir.join("mytrace");
     let (code, _) = sb.run(&[
-        "trace", "record", "rv",
-        "--root", &root,
-        "--load-elf", &elf.to_string_lossy(),
-        "--output", &trace.to_string_lossy(),
-        "--interval", "1",
-        "--max-steps", "1",
+        "trace",
+        "record",
+        "rv",
+        "--root",
+        &root,
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--output",
+        &trace.to_string_lossy(),
+        "--interval",
+        "1",
+        "--max-steps",
+        "1",
     ]);
     assert_eq!(code, 0);
 
     let (code, out) = sb.run(&[
-        "trace", "replay", "rv",
-        "--root", &root,
-        "--input", &trace.to_string_lossy(),
-        "--from", "999",
-        "--load-elf", &elf.to_string_lossy(),
-        "--max-steps", "10",
+        "trace",
+        "replay",
+        "rv",
+        "--root",
+        &root,
+        "--input",
+        &trace.to_string_lossy(),
+        "--from",
+        "999",
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--max-steps",
+        "10",
     ]);
     assert_ne!(code, 0, "checkpoint tidak ada harus gagal:\n{}", out);
     assert!(out.contains("tidak ditemukan"), "pesan:\n{}", out);
@@ -238,9 +289,13 @@ fn trace_record_missing_machine_errors() {
     let root = root_s(sb.root());
 
     let (code, out) = sb.run(&[
-        "trace", "record", "tidak-ada",
-        "--root", &root,
-        "--max-steps", "1",
+        "trace",
+        "record",
+        "tidak-ada",
+        "--root",
+        &root,
+        "--max-steps",
+        "1",
     ]);
     assert_ne!(code, 0, "machine tidak ada harus gagal:\n{}", out);
     assert!(out.contains("tidak ditemukan"), "pesan:\n{}", out);

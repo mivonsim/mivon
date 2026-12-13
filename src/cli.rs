@@ -81,6 +81,10 @@ pub enum MivonCmd {
     #[command(name = "benchmark")]
     Benchmark(BenchmarkArgs),
 
+    /// transaction — analisis transaksi bus (doc/emulator/10-observability.md).
+    #[command(name = "transaction")]
+    Transaction(TransactionArgs),
+
     // ── Additional tools (belum ada di CLI sebelumnya) ──
     /// mbatch — batch simulation runner (parallel/sequential jobs)
     #[command(alias = "mbatch")]
@@ -2402,6 +2406,9 @@ pub struct MachineStartArgs {
     /// Simpan checkpoint setelah run.
     #[arg(long = "snapshot-save", value_name = "PATH")]
     pub snapshot_save: Option<String>,
+    /// Rekam transaksi bus ke file JSON setelah run.
+    #[arg(long = "record-transactions", value_name = "PATH")]
+    pub record_transactions: Option<String>,
 }
 
 #[derive(clap::Args, Clone)]
@@ -2676,4 +2683,31 @@ pub struct BenchmarkRunArgs {
     /// Define preprocessor macro
     #[arg(short = 'D', long = "define", num_args = 1)]
     pub defines: Vec<String>,
+}
+
+// ── Transaction (doc/emulator/10-observability.md) ──
+
+/// `mivon transaction` — analisis transaksi bus.
+#[derive(clap::Args, Clone)]
+pub struct TransactionArgs {
+    #[command(subcommand)]
+    pub cmd: TransactionCmd,
+}
+
+#[derive(clap::Subcommand, Clone)]
+pub enum TransactionCmd {
+    /// Analisis file log transaksi JSON (hasil `--record-transactions`).
+    Analyze(TransactionAnalyzeArgs),
+}
+
+#[derive(clap::Args, Clone)]
+pub struct TransactionAnalyzeArgs {
+    /// File JSON log transaksi.
+    pub input: String,
+    /// Output ringkasan (default: stdout, teks ringkas).
+    #[arg(short = 'o', long = "output", value_name = "PATH")]
+    pub output: Option<String>,
+    /// Output JSON.
+    #[arg(long)]
+    pub json: bool,
 }

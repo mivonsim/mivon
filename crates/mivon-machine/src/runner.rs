@@ -29,6 +29,8 @@ pub struct RunOptions {
     pub snapshot_load: Option<PathBuf>,
     /// Simpan checkpoint SETELAH run.
     pub snapshot_save: Option<PathBuf>,
+    /// Rekam transaksi bus ke file JSON setelah run.
+    pub record_transactions: Option<PathBuf>,
 }
 
 /// Ringkasan hasil run (tidak mencetak sendiri).
@@ -42,12 +44,20 @@ pub struct RunOutcome {
     pub serial: Vec<u8>,
     /// Path snapshot yang disimpan (bila `snapshot_save` dipakai).
     pub snapshot_saved: Option<PathBuf>,
+    /// Path file transaksi bus yang diekspor (bila `record_transactions` dipakai).
+    pub transactions_exported: Option<PathBuf>,
 }
 
 /// Jalankan machine di `dir` (berisi `machine.toml`).
 pub fn run(dir: &Path, opts: &RunOptions) -> Result<RunOutcome, String> {
-    let (cpu, mem, default_max) = build(dir, opts)?;
+    let (cpu, mut mem, default_max) = build(dir, opts)?;
     let max_steps = opts.max_steps.unwrap_or(default_max);
+
+    // Aktifkan pencatatan transaksi bus jika diminta.
+    if opts.record_transactions.is_some() {
+        mem.enable_transaction_recording();
+    }
+
     let mut machine = Machine::new(cpu, mem, max_steps);
 
     if let Some(path) = &opts.snapshot_load {
@@ -77,8 +87,33 @@ pub fn run(dir: &Path, opts: &RunOptions) -> Result<RunOutcome, String> {
         None => None,
     };
 
+    // Ekspor log transaksi bus jika diminta.
+    let transactions_exported = match &opts.record_transactions {
+        Some(path) => {
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent).map_err(|e| {
+                        format!("buat direktori transaksi '{}': {}", parent.display(), e)
+                    })?;
+                }
+            }
+            let log = machine
+                .mem
+                .take_transactions()
+                .unwrap_or_else(mivon_emu::transaction::TransactionLog::new);
+            let json = log
+                .export_json()
+                .map_err(|e| format!("export transaksi: {}", e))?;
+            std::fs::write(path, &json)
+                .map_err(|e| format!("tulis transaksi '{}': {}", path.display(), e))?;
+            Some(path.clone())
+        }
+        None => None,
+    };
+
     let mut outcome = outcome(result, opts.serial);
     outcome.snapshot_saved = snapshot_saved;
+    outcome.transactions_exported = transactions_exported;
     Ok(outcome)
 }
 
@@ -187,6 +222,7 @@ fn outcome(result: MachineResult, serial_stdio: bool) -> RunOutcome {
         console: result.console,
         serial: result.serial,
         snapshot_saved: None,
+        transactions_exported: None,
     }
 }
 

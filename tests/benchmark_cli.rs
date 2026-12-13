@@ -69,11 +69,7 @@ fn benchmark_run_reports_metrics() {
     let sb = Sandbox::new("bench");
     let top = sb.write("soc.sv", SOC);
 
-    let (code, out) = sb.run(&[
-        "benchmark",
-        "run",
-        &top,
-    ]);
+    let (code, out) = sb.run(&["benchmark", "run", &top]);
     assert_eq!(code, 0, "benchmark run gagal:\n{}", out);
     assert!(out.contains("benchmark:"), "output:\n{}", out);
     assert!(out.contains("modules:"), "modules:\n{}", out);
@@ -87,12 +83,7 @@ fn benchmark_run_json_output() {
     let sb = Sandbox::new("bench_json");
     let top = sb.write("soc.sv", SOC);
 
-    let (code, out) = sb.run(&[
-        "benchmark",
-        "run",
-        &top,
-        "--json",
-    ]);
+    let (code, out) = sb.run(&["benchmark", "run", &top, "--json"]);
     assert_eq!(code, 0, "benchmark run --json gagal:\n{}", out);
     let v: serde_json::Value = serde_json::from_str(out.trim()).expect("JSON valid");
     assert_eq!(v["modules"].as_u64().unwrap_or(0), 1);
@@ -103,10 +94,6 @@ fn benchmark_run_json_output() {
 #[test]
 fn benchmark_run_missing_file_errors() {
     let sb = Sandbox::new("bench_missing");
-    let (code, out) = sb.run(&[
-        "benchmark",
-        "run",
-        "tidak-ada.sv",
-    ]);
+    let (code, out) = sb.run(&["benchmark", "run", "tidak-ada.sv"]);
     assert_ne!(code, 0, "file tidak ada harus gagal:\n{}", out);
 }

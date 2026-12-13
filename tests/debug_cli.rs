@@ -97,7 +97,13 @@ fn debug_attach_runs_rv32_elf_and_halts() {
     .unwrap();
 
     let (code, out) = sb.run(&[
-        "machine", "create", "rv", "--config", &cfg.to_string_lossy(), "--root", &root,
+        "machine",
+        "create",
+        "rv",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
     ]);
     assert_eq!(code, 0, "create gagal:\n{}", out);
 
@@ -110,10 +116,15 @@ fn debug_attach_runs_rv32_elf_and_halts() {
     .unwrap();
 
     let (code, out) = sb.run(&[
-        "debug", "attach", "rv",
-        "--root", &root,
-        "--load-elf", &elf.to_string_lossy(),
-        "--max-steps", "10",
+        "debug",
+        "attach",
+        "rv",
+        "--root",
+        &root,
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--max-steps",
+        "10",
     ]);
     assert_eq!(code, 0, "debug attach gagal:\n{}", out);
     assert!(out.contains("halted"), "harus berhenti di ebreak:\n{}", out);
@@ -132,7 +143,13 @@ fn debug_attach_break_cycle_stops_early() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine", "create", "rv", "--config", &cfg.to_string_lossy(), "--root", &root,
+        "machine",
+        "create",
+        "rv",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
     ]);
     assert_eq!(code, 0);
 
@@ -145,13 +162,22 @@ fn debug_attach_break_cycle_stops_early() {
 
     // break-cycle 1 → harus berhenti setelah 1 instruksi
     let (code, out) = sb.run(&[
-        "debug", "attach", "rv",
-        "--root", &root,
-        "--load-elf", &elf.to_string_lossy(),
-        "--break-cycle", "1",
+        "debug",
+        "attach",
+        "rv",
+        "--root",
+        &root,
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--break-cycle",
+        "1",
     ]);
     assert_eq!(code, 0, "debug attach break-cycle gagal:\n{}", out);
-    assert!(out.contains("1 cycle") || out.contains("1 instr"), "output:\n{}", out);
+    assert!(
+        out.contains("1 cycle") || out.contains("1 instr"),
+        "output:\n{}",
+        out
+    );
 }
 
 #[test]
@@ -160,9 +186,13 @@ fn debug_attach_missing_machine_errors() {
     let root = root_s(sb.root());
 
     let (code, out) = sb.run(&[
-        "debug", "attach", "tidak-ada",
-        "--root", &root,
-        "--max-steps", "1",
+        "debug",
+        "attach",
+        "tidak-ada",
+        "--root",
+        &root,
+        "--max-steps",
+        "1",
     ]);
     assert_ne!(code, 0, "machine tidak ada harus gagal:\n{}", out);
     assert!(out.contains("tidak ditemukan"), "pesan:\n{}", out);

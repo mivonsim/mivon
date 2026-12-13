@@ -42,6 +42,7 @@ pub(crate) fn dispatch_debug(a: &crate::cli::DebugArgs) -> ! {
                         serial: false,
                         snapshot_load: None,
                         snapshot_save: None,
+                        record_transactions: None,
                     },
                 )
                 .map_err(|e| SimError::with_diag(DiagCode::SimulationError, e))?;

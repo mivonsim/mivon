@@ -67,7 +67,9 @@ pub fn record(
     let mut index = 0u64;
 
     loop {
-        let remaining = max_steps.map(|m| m.saturating_sub(step)).unwrap_or(u64::MAX);
+        let remaining = max_steps
+            .map(|m| m.saturating_sub(step))
+            .unwrap_or(u64::MAX);
         let chunk = remaining.min(interval);
         if chunk == 0 {
             break;
@@ -84,6 +86,7 @@ pub fn record(
                 serial: false,
                 snapshot_load: snap_path.clone(),
                 snapshot_save: Some(ckpt_file.clone()),
+                record_transactions: None,
             },
         )
         .map_err(|e| format!("run chunk {}: {}", index, e))?;
@@ -125,8 +128,8 @@ pub fn record(
     };
 
     let meta_path = output.join("trace.json");
-    let json = serde_json::to_string_pretty(&meta)
-        .map_err(|e| format!("encode trace metadata: {}", e))?;
+    let json =
+        serde_json::to_string_pretty(&meta).map_err(|e| format!("encode trace metadata: {}", e))?;
     std::fs::write(&meta_path, json)
         .map_err(|e| format!("tulis trace metadata '{}': {}", meta_path.display(), e))?;
 
@@ -146,8 +149,8 @@ pub fn replay(
     let meta_path = input.join("trace.json");
     let text = std::fs::read_to_string(&meta_path)
         .map_err(|e| format!("baca trace metadata '{}': {}", meta_path.display(), e))?;
-    let meta: TraceMeta = serde_json::from_str(&text)
-        .map_err(|e| format!("parse trace metadata: {}", e))?;
+    let meta: TraceMeta =
+        serde_json::from_str(&text).map_err(|e| format!("parse trace metadata: {}", e))?;
 
     let ckpt_index = if from == u64::MAX {
         meta.checkpoints.last().map(|c| c.index).unwrap_or(0)
@@ -159,7 +162,12 @@ pub fn replay(
         .checkpoints
         .iter()
         .find(|c| c.index == ckpt_index)
-        .ok_or_else(|| format!("checkpoint index {} tidak ditemukan dalam trace", ckpt_index))?;
+        .ok_or_else(|| {
+            format!(
+                "checkpoint index {} tidak ditemukan dalam trace",
+                ckpt_index
+            )
+        })?;
 
     let ckpt_path = input.join("checkpoints").join(&entry.file);
 
@@ -173,6 +181,7 @@ pub fn replay(
             serial: false,
             snapshot_load: Some(ckpt_path),
             snapshot_save: None,
+            record_transactions: None,
         },
     )
     .map_err(|e| format!("replay run: {}", e))?;
@@ -242,20 +251,15 @@ mod tests {
 
         let elf = root.join("prog.elf");
         // addi x1,x0,1 ; addi x1,x1,1 ; ebreak  (3 instr)
-        std::fs::write(&elf, rv32_elf_words(0x8000_0000, &[0x0010_0093, 0x0010_8093, 0x0010_0073]))
-            .unwrap();
+        std::fs::write(
+            &elf,
+            rv32_elf_words(0x8000_0000, &[0x0010_0093, 0x0010_8093, 0x0010_0073]),
+        )
+        .unwrap();
 
         let trace_dir = root.join("mytrace");
-        let meta = record(
-            &mgr,
-            "tracevm",
-            &trace_dir,
-            1,
-            Some(&elf),
-            None,
-            Some(3),
-        )
-        .expect("record");
+        let meta =
+            record(&mgr, "tracevm", &trace_dir, 1, Some(&elf), None, Some(3)).expect("record");
 
         assert_eq!(meta.total_steps, 3);
         assert!(!meta.checkpoints.is_empty());
@@ -263,8 +267,8 @@ mod tests {
         assert!(trace_dir.join("checkpoints").is_dir());
 
         // Replay dari checkpoint pertama (index 0).
-        let outcome = replay(&mgr, "tracevm", &trace_dir, 0, Some(&elf), None, Some(10))
-            .expect("replay");
+        let outcome =
+            replay(&mgr, "tracevm", &trace_dir, 0, Some(&elf), None, Some(10)).expect("replay");
         assert!(outcome.halted);
     }
 
@@ -281,24 +285,27 @@ mod tests {
         mgr.create("tracevm2", Some(&cfg), None, None).unwrap();
 
         let elf = root.join("prog2.elf");
-        std::fs::write(&elf, rv32_elf_words(0x8000_0000, &[0x0010_0093, 0x0010_8093, 0x0010_0073]))
-            .unwrap();
+        std::fs::write(
+            &elf,
+            rv32_elf_words(0x8000_0000, &[0x0010_0093, 0x0010_8093, 0x0010_0073]),
+        )
+        .unwrap();
 
         let trace_dir = root.join("tracelast");
-        let _meta = record(
+        let _meta =
+            record(&mgr, "tracevm2", &trace_dir, 2, Some(&elf), None, Some(3)).expect("record");
+
+        // Replay dari checkpoint terakhir (from = u64::MAX).
+        let outcome = replay(
             &mgr,
             "tracevm2",
             &trace_dir,
-            2,
+            u64::MAX,
             Some(&elf),
             None,
-            Some(3),
+            Some(10),
         )
-        .expect("record");
-
-        // Replay dari checkpoint terakhir (from = u64::MAX).
-        let outcome = replay(&mgr, "tracevm2", &trace_dir, u64::MAX, Some(&elf), None, Some(10))
-            .expect("replay");
+        .expect("replay");
         assert!(outcome.halted);
     }
 
@@ -318,18 +325,18 @@ mod tests {
         std::fs::write(&elf, rv32_elf_words(0x8000_0000, &[0x0010_0073])).unwrap();
 
         let trace_dir = root.join("tracebad");
-        let _ = record(
+        let _ = record(&mgr, "tracevm3", &trace_dir, 1, Some(&elf), None, Some(1)).expect("record");
+
+        let err = replay(
             &mgr,
             "tracevm3",
             &trace_dir,
-            1,
+            999,
             Some(&elf),
             None,
-            Some(1),
+            Some(10),
         )
-        .expect("record");
-
-        let err = replay(&mgr, "tracevm3", &trace_dir, 999, Some(&elf), None, Some(10)).unwrap_err();
+        .unwrap_err();
         assert!(err.contains("tidak ditemukan"), "pesan: {}", err);
     }
 }

@@ -18,14 +18,15 @@ mod source_io;
 use clap::Parser as ClapParser;
 use cli::Cli;
 use dispatch::{
-    dispatch_batch, dispatch_bench, dispatch_bugtrack, dispatch_benchmark, dispatch_check, dispatch_cov,
-    dispatch_cov_closure, dispatch_debug, dispatch_design_repo, dispatch_eco, dispatch_elab,
-    dispatch_emu, dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui, dispatch_inspect,
-    dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_machine, dispatch_mcdb,
-    dispatch_mdb, dispatch_memcheck, dispatch_mfarm, dispatch_msc, dispatch_mvhdl, dispatch_prof,
-    dispatch_project, dispatch_regression, dispatch_requirements, dispatch_rtl, dispatch_sdc,
-    dispatch_sim, dispatch_synth, dispatch_tbgen, dispatch_tcl, dispatch_trace, dispatch_update,
-    dispatch_vault, dispatch_verif_dashboard, dispatch_waiver, dispatch_wave, dispatch_web_dashboard,
+    dispatch_batch, dispatch_bench, dispatch_benchmark, dispatch_bugtrack, dispatch_check,
+    dispatch_cov, dispatch_cov_closure, dispatch_debug, dispatch_design_repo, dispatch_eco,
+    dispatch_elab, dispatch_emu, dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui,
+    dispatch_inspect, dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_machine,
+    dispatch_mcdb, dispatch_mdb, dispatch_memcheck, dispatch_mfarm, dispatch_msc, dispatch_mvhdl,
+    dispatch_prof, dispatch_project, dispatch_regression, dispatch_requirements, dispatch_rtl,
+    dispatch_sdc, dispatch_sim, dispatch_synth, dispatch_tbgen, dispatch_tcl, dispatch_trace,
+    dispatch_transaction, dispatch_update, dispatch_vault, dispatch_verif_dashboard,
+    dispatch_waiver, dispatch_wave, dispatch_web_dashboard,
 };
 use run_legacy::run;
 use std::process;
@@ -533,6 +534,7 @@ fn real_main() {
             crate::cli::MivonCmd::Trace(a) => dispatch_trace(a),
             crate::cli::MivonCmd::Debug(a) => dispatch_debug(a),
             crate::cli::MivonCmd::Benchmark(a) => dispatch_benchmark(a),
+            crate::cli::MivonCmd::Transaction(a) => dispatch_transaction(a),
             crate::cli::MivonCmd::Batch(a) => dispatch_batch(a),
             crate::cli::MivonCmd::Memcheck(a) => dispatch_memcheck(a),
             crate::cli::MivonCmd::Tbgen(a) => dispatch_tbgen(a),

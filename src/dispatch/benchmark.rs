@@ -22,14 +22,13 @@ pub(crate) fn dispatch_benchmark(a: &crate::cli::BenchmarkArgs) -> ! {
                 let ir = (0..runs)
                     .map(|_| {
                         let t0 = Instant::now();
-                        let (_session, _design, ir) =
-                            mivon_api::tools::open_elaborated(
-                                &targets,
-                                &r.incdirs,
-                                &r.defines,
-                                None,
-                                mivon_elaboration::elaborator::ElaborateMode::StrictSimulation,
-                            )?;
+                        let (_session, _design, ir) = mivon_api::tools::open_elaborated(
+                            &targets,
+                            &r.incdirs,
+                            &r.defines,
+                            None,
+                            mivon_elaboration::elaborator::ElaborateMode::StrictSimulation,
+                        )?;
                         let us = t0.elapsed().as_micros() as u64;
                         best_us = Some(best_us.map_or(us, |b| b.min(us)));
                         Ok(ir)
@@ -37,7 +36,9 @@ pub(crate) fn dispatch_benchmark(a: &crate::cli::BenchmarkArgs) -> ! {
                     .collect::<Result<Vec<_>, SimError>>()?
                     .into_iter()
                     .last()
-                    .ok_or_else(|| SimError::with_diag(DiagCode::SimulationError, "tidak ada hasil elaborasi"))?;
+                    .ok_or_else(|| {
+                        SimError::with_diag(DiagCode::SimulationError, "tidak ada hasil elaborasi")
+                    })?;
 
                 let elab_us = best_us.unwrap_or(0);
                 let module_count = ir.modules.len() + 1;

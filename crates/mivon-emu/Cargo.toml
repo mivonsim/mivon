@@ -23,6 +23,7 @@ mivon-simulator = { path = "../mivon-simulator" }
 memmap2 = "0.9"
 # Konfigurasi emulator: file TOML terpisah (`.meu`), bukan section di `.mivon`.
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 toml = "0.8"
 # Window display (opsional): framebuffer VGA text mode.
 minifb = { version = "0.25", optional = true }

@@ -106,9 +106,13 @@ pub(crate) fn dispatch_machine(a: &crate::cli::MachineArgs) -> ! {
                     serial: s.serial,
                     snapshot_load: s.snapshot_load.as_deref().map(PathBuf::from),
                     snapshot_save: s.snapshot_save.as_deref().map(PathBuf::from),
+                    record_transactions: s.record_transactions.as_deref().map(PathBuf::from),
                 };
                 let outcome = run_machine(&mgr, &s.name, opts)?;
                 print_outcome(&s.name, &outcome, s.serial);
+                if let Some(path) = &outcome.transactions_exported {
+                    println!("  transaksi bus diekspor: {}", path.display());
+                }
             }
             MachineCmd::Stop(s) => {
                 let state = mgr
@@ -163,6 +167,33 @@ pub(crate) fn dispatch_machine(a: &crate::cli::MachineArgs) -> ! {
                 };
                 let outcome = run_machine(&mgr, &s.name, opts)?;
                 print_outcome(&s.name, &outcome, s.serial);
+            }
+            MachineCmd::Clone(c) => {
+                let d = mgr
+                    .clone_machine(&c.source, &c.destination)
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+                println!(
+                    "machine '{}' di-clone dari '{}' (status: {})",
+                    d.state.name,
+                    c.source,
+                    d.state.status.label()
+                );
+            }
+            MachineCmd::Export(e) => {
+                mgr.export_machine(&e.name, std::path::Path::new(&e.output))
+                    .map_err(|err| SimError::with_diag(DiagCode::IoError, err))?;
+                println!("machine '{}' diekspor ke {}", e.name, e.output);
+            }
+            MachineCmd::Import(i) => {
+                let d = mgr
+                    .import_machine(std::path::Path::new(&i.path), &i.name)
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+                println!(
+                    "machine '{}' diimpor dari {} (status: {})",
+                    d.state.name,
+                    i.path,
+                    d.state.status.label()
+                );
             }
         }
         Ok(())

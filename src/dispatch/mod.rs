@@ -15,29 +15,31 @@
 //! Adaptor per tool tetap fungsi terpisah (bukan satu `match` raksasa) agar
 //! tiap tool bisa diubah/diuji tanpa menyentuh yang lain.
 
+mod benchmark;
+mod debug;
 mod emu;
 mod extra;
 mod gui;
 mod machine;
 mod manage;
-mod debug;
-mod benchmark;
 mod rtl;
-mod trace;
 mod tcl;
 mod tools;
+mod trace;
+mod transaction;
 
+pub(crate) use benchmark::*;
+pub(crate) use debug::*;
 pub(crate) use emu::*;
 pub(crate) use extra::*;
 pub(crate) use gui::*;
 pub(crate) use machine::*;
 pub(crate) use manage::*;
-pub(crate) use debug::*;
-pub(crate) use benchmark::*;
 pub(crate) use rtl::*;
-pub(crate) use trace::*;
 pub(crate) use tcl::*;
 pub(crate) use tools::*;
+pub(crate) use trace::*;
+pub(crate) use transaction::*;
 
 use mivon_core::error::SimError;
 

@@ -5,6 +5,8 @@
 //! Fase R1: region RAM/ROM + decode alamat + load bytes. MMIO dispatch ke RTL
 //! (co-simulation) menyusul di R4.
 
+use std::cell::RefCell;
+
 use mivon_core::intern::Symbol;
 
 /// Jenis region.
@@ -294,6 +296,9 @@ impl RamRegion {
 /// Peta alamat: daftar region + decode + dispatch.
 pub struct MemoryMap {
     pub regions: Vec<RamRegion>,
+    /// Log transaksi bus (None = belum diaktifkan). RefCell agar dapat
+    /// dicatat dari `read()` yang mengambil `&self`.
+    pub transaction_log: Option<RefCell<crate::transaction::TransactionLog>>,
 }
 
 impl std::fmt::Debug for MemoryMap {
@@ -308,6 +313,7 @@ impl MemoryMap {
     pub fn new() -> Self {
         Self {
             regions: Vec::new(),
+            transaction_log: None,
         }
     }
 
@@ -352,6 +358,17 @@ impl MemoryMap {
             })?;
         self.regions[idx].load_bytes(addr, data)
     }
+
+    /// Aktifkan pencatatan transaksi bus. Setelah diaktifkan, setiap read/write
+    /// melalui `MemoryPort` akan direkam ke `transaction_log`.
+    pub fn enable_transaction_recording(&mut self) {
+        self.transaction_log = Some(RefCell::new(crate::transaction::TransactionLog::new()));
+    }
+
+    /// Ambil dan reset log transaksi (None bila belum diaktifkan).
+    pub fn take_transactions(&mut self) -> Option<crate::transaction::TransactionLog> {
+        self.transaction_log.take().map(|rc| rc.into_inner())
+    }
 }
 
 impl Default for MemoryMap {
@@ -362,13 +379,25 @@ impl Default for MemoryMap {
 
 impl MemoryPort for MemoryMap {
     fn read(&self, addr: u64, size: u8) -> Result<u64, AccessFault> {
-        match self.region_at(addr) {
+        let result = match self.region_at(addr) {
             Some(r) => r.read(addr, size),
             None => Err(AccessFault {
                 addr,
                 reason: "unmapped".into(),
             }),
+        };
+        if let Some(ref log) = self.transaction_log {
+            if result.is_ok() {
+                let value = result.as_ref().unwrap();
+                log.borrow_mut().record(
+                    crate::transaction::TransactionKind::Read,
+                    addr,
+                    size,
+                    *value,
+                );
+            }
         }
+        result
     }
 
     fn write(&mut self, addr: u64, size: u8, val: u64) -> Result<(), AccessFault> {
@@ -381,7 +410,18 @@ impl MemoryPort for MemoryMap {
                 addr,
                 reason: "unmapped".into(),
             })?;
-        self.regions[idx].write(addr, size, val)
+        let result = self.regions[idx].write(addr, size, val);
+        if let Some(ref log) = self.transaction_log {
+            if result.is_ok() {
+                log.borrow_mut().record(
+                    crate::transaction::TransactionKind::Write,
+                    addr,
+                    size,
+                    val,
+                );
+            }
+        }
+        result
     }
 
     fn region_of(&self, addr: u64) -> Option<RegionRef> {
