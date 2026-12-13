@@ -60,6 +60,11 @@ pub enum MivonCmd {
     #[command(name = "emu")]
     Emu(EmuArgs),
 
+    // ── Virtualization manager (doc/emulator/09-cli.md) ──
+    /// machine — lifecycle VM: create/list/inspect (tahap awal)
+    #[command(name = "machine")]
+    Machine(MachineArgs),
+
     // ── Additional tools (belum ada di CLI sebelumnya) ──
     /// mbatch — batch simulation runner (parallel/sequential jobs)
     #[command(alias = "mbatch")]
@@ -2285,6 +2290,60 @@ pub struct MscArgs {
     /// File sumber SystemC (.cpp / .h / .hpp)
     pub input: String,
     /// Output JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+// ── Virtualization manager (doc/emulator/09-cli.md) ──
+
+/// `mivon machine` — lifecycle virtual machine.
+#[derive(clap::Args, Clone)]
+pub struct MachineArgs {
+    #[command(subcommand)]
+    pub cmd: MachineCmd,
+
+    /// Direktori root machine (default: `./machines`, atau `MIVON_MACHINES_DIR`).
+    #[arg(long, global = true, value_name = "DIR")]
+    pub root: Option<String>,
+}
+
+#[derive(clap::Subcommand, Clone)]
+pub enum MachineCmd {
+    /// Buat machine baru (machine.toml + state.json).
+    Create(MachineCreateArgs),
+    /// Daftar seluruh machine.
+    List(MachineListArgs),
+    /// Periksa konfigurasi satu machine.
+    Inspect(MachineInspectArgs),
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineCreateArgs {
+    /// Nama machine (ASCII alfanumerik, '-', '_', '.').
+    pub name: String,
+    /// Arsitektur (mis. riscv64, aarch64, x86_64).
+    #[arg(long)]
+    pub arch: Option<String>,
+    /// Machine profile (mis. linux, android).
+    #[arg(long)]
+    pub profile: Option<String>,
+    /// Salin file konfigurasi TOML yang ada sebagai machine.toml.
+    #[arg(long, value_name = "PATH")]
+    pub config: Option<String>,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineListArgs {
+    /// Output JSON (bisa dibaca mesin).
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineInspectArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Output JSON (bisa dibaca mesin).
     #[arg(long)]
     pub json: bool,
 }

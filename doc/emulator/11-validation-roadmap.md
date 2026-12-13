@@ -149,6 +149,7 @@ perubahan dokumen/arsitektur. 2 test JIT hanya aktif dengan feature `jit`.
 | --- | --- | --- | --- |
 | 0 | Pecah `EMULATOR.md` → `doc/emulator/` (12 file) | link relatif valid | 2026-12-13 |
 | 1 | Skema konfigurasi mesin (`[machine]`…`[rtl]`), `parse_size`, presedensi env, base default per arsitektur | 13 unit + 4 e2e (`tests/emu_config_cli.rs`) | 2026-12-13 |
+| 2 | `mivon machine create/list/inspect` + crate `mivon-machine` (state.json, machine.toml, JSON output) | 7 unit + 4 e2e (`tests/machine_cli.rs`) | 2026-12-13 |
 
 ### Yang sudah ada
 

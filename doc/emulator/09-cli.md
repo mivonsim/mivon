@@ -112,3 +112,29 @@ Exit code harus stabil agar bisa dipakai script/CI.
 4. **Tidak ada state tersembunyi.** Semua state VM ada di direktorinya.
 5. **Deterministik.** Perintah yang sama pada konfigurasi sama menghasilkan
    perilaku sama.
+
+## Status implementasi
+
+Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
+
+| Perintah | Status |
+| --- | --- |
+| `machine create <name> [--arch] [--profile] [--config]` | ✅ |
+| `machine list [--json]` | ✅ |
+| `machine inspect <name> [--json]` | ✅ |
+| `machine start/stop/reset` | ⏳ |
+| `machine snapshot/restore/clone/export/import` | ⏳ |
+| `rtl inspect/validate` | ⏳ (sementara lewat `emu --dump-mhir`) |
+| `trace record/replay` | ⏳ |
+| `debug attach` | ⏳ |
+| `benchmark run` | ⏳ |
+
+Root direktori: `--root DIR` > `MIVON_MACHINES_DIR` > `./machines`.
+
+`machine create` menulis `machine.toml` + `state.json` secara atomik. Bila
+`--config` dipakai, file disalin apa adanya (tidak boleh digabung
+`--arch`/`--profile`). Nama machine divalidasi: ASCII alfanumerik, `-`, `_`,
+`.`, maksimal 64 karakter, tidak diawali titik.
+
+E2E: `tests/machine_cli.rs` (create → list JSON → inspect JSON, duplikat,
+nama tidak valid, machine hilang, `--config`).

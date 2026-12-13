@@ -152,6 +152,13 @@ sudah ada dipetakan ke target:
 | `config.rs` | `virtualization/manager` + `api` |
 | `dump.rs` | `observability` |
 
+Realisasi bertahap yang sudah ada:
+
+| Target | Status |
+| --- | --- |
+| `crates/mivon-machine` (virtualization/manager slice: state, lifecycle create/list/inspect) | ✅ |
+| `crates/mivon-emu` (RTL runtime + arsitektur + hardware + devices, masih satu crate) | ✅ (belum dipecah) |
+
 Migrasi dilakukan bertahap dengan test hijau di setiap langkah; lihat
 [11-validation-roadmap.md](11-validation-roadmap.md).
 

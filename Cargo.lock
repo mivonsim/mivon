@@ -3856,6 +3856,7 @@ dependencies = [
  "mivon-env",
  "mivon-gui",
  "mivon-ir",
+ "mivon-machine",
  "mivon-mv",
  "mivon-parser",
  "mivon-simulator",
@@ -4063,6 +4064,15 @@ dependencies = [
  "mivon-ast",
  "mivon-core",
  "serde",
+]
+
+[[package]]
+name = "mivon-machine"
+version = "0.1.0"
+dependencies = [
+ "mivon-emu",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

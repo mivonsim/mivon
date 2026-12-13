@@ -21,6 +21,7 @@ members = [
     "crates/mivon-synth",
     "crates/mivon-env",
     "crates/mivon-emu",
+    "crates/mivon-machine",
     "crates/mivon-tools",
     "crates/mivon-vhdl",
     "crates/mivon-systemc",
@@ -82,6 +83,7 @@ mivon-tech = { path = "crates/mivon-tech" }
 mivon-synth = { path = "crates/mivon-synth" }
 mivon-env = { path = "crates/mivon-env" }
 mivon-emu = { path = "crates/mivon-emu" }
+mivon-machine = { path = "crates/mivon-machine" }
 mivon-tools = { path = "crates/mivon-tools" }
 mivon-api = { path = "crates/mivon-api" }
 mivon-gui = { path = "crates/mivon-gui" }
