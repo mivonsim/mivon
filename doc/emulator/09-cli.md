@@ -129,7 +129,7 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `machine clone/export/import` | ⏳ |
 | `rtl inspect/validate` | ✅ |
 | `trace record/replay` | ✅ |
-| `debug attach` | ⏳ |
+| `debug attach` | ✅ |
 | `benchmark run` | ⏳ |
 
 Root direktori: `--root DIR` > `MIVON_MACHINES_DIR` > `./machines`.
