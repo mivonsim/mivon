@@ -147,8 +147,8 @@ Trace dan replay adalah input untuk differential testing
 | Dump MHIR / memory map | ✅ |
 | Debugger RTL (step, breakpoint, watchpoint, timeline) | ✅ (`mivon-simulator/debugger`) |
 | Snapshot mesin | ✅ |
-| Trace terstruktur native | ⏳ |
-| Replay penuh | ⏳ |
+| Trace terstruktur native | ✅ |
+| Replay penuh | ✅ |
 | Transaction analyzer bus | ⏳ |
 | System profiler terpadu | ⏳ |
 | GUI observability | ⏳ (dasar ada) |

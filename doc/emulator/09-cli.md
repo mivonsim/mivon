@@ -128,7 +128,7 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `machine restore <name> --input <path>` | ✅ |
 | `machine clone/export/import` | ⏳ |
 | `rtl inspect/validate` | ✅ |
-| `trace record/replay` | ⏳ |
+| `trace record/replay` | ✅ |
 | `debug attach` | ⏳ |
 | `benchmark run` | ⏳ |
 
