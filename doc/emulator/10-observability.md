@@ -149,6 +149,6 @@ Trace dan replay adalah input untuk differential testing
 | Snapshot mesin | ✅ |
 | Trace terstruktur native | ✅ |
 | Replay penuh | ✅ |
-| Transaction analyzer bus | ⏳ |
+| Transaction analyzer bus | ✅ |
 | System profiler terpadu | ⏳ |
 | GUI observability | ⏳ (dasar ada) |
