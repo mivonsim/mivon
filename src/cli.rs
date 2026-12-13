@@ -2321,6 +2321,10 @@ pub enum MachineCmd {
     Stop(MachineStopArgs),
     /// Reset state machine (status stopped, konfigurasi tetap).
     Reset(MachineStopArgs),
+    /// Ambil checkpoint state machine (setelah N langkah).
+    Snapshot(MachineSnapshotArgs),
+    /// Pulihkan checkpoint lalu lanjutkan eksekusi.
+    Restore(MachineRestoreArgs),
 }
 
 #[derive(clap::Args, Clone)]
@@ -2370,10 +2374,55 @@ pub struct MachineStartArgs {
     /// Stream console UART/BIOS ke stdout (jalur x86).
     #[arg(long)]
     pub serial: bool,
+    /// Restore checkpoint sebelum run.
+    #[arg(long = "snapshot-load", value_name = "PATH")]
+    pub snapshot_load: Option<String>,
+    /// Simpan checkpoint setelah run.
+    #[arg(long = "snapshot-save", value_name = "PATH")]
+    pub snapshot_save: Option<String>,
 }
 
 #[derive(clap::Args, Clone)]
 pub struct MachineStopArgs {
     /// Nama machine.
     pub name: String,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineSnapshotArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Path output (default: `<machine>/snapshots/snapshot.mivsnap`).
+    #[arg(long, value_name = "PATH")]
+    pub output: Option<String>,
+    /// Muat ELF (interpreter RV32) sebelum snapshot.
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO x86 sebelum snapshot.
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Jalankan N langkah sebelum snapshot (default 0 = state awal).
+    #[arg(long = "at-steps", default_value_t = 0)]
+    pub at_steps: u64,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineRestoreArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Path snapshot yang dipulihkan.
+    #[arg(long, value_name = "PATH")]
+    pub input: String,
+    /// Muat ELF sebelum restore (harus sama dengan saat snapshot).
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO sebelum restore (harus sama dengan saat snapshot).
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Batas langkah setelah restore.
+    #[arg(long = "max-steps", value_name = "N")]
+    pub max_steps: Option<u64>,
+    /// Stream console UART/BIOS ke stdout (jalur x86).
+    #[arg(long)]
+    pub serial: bool,
 }

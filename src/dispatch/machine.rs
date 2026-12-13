@@ -1,7 +1,10 @@
 //! Adaptor `mivon machine` — lifecycle VM (doc/emulator/09-cli.md).
 //!
-//! Tahap awal: create/list/inspect. Start/stop/snapshot menyusul dan akan
-//! memakai `mivon_machine::Manager` yang sama.
+//! `create/list/inspect/start/stop/reset` + checkpoint (`snapshot/restore`).
+//! Semua operasi memakai `mivon_machine::Manager`; eksekusi diserahkan ke
+//! `mivon_machine::runner` (yang memakai RTL Runtime `mivon-emu`).
+
+use std::path::PathBuf;
 
 use mivon_core::diagnostics::DiagCode;
 use mivon_core::error::SimError;
@@ -96,37 +99,16 @@ pub(crate) fn dispatch_machine(a: &crate::cli::MachineArgs) -> ! {
                 }
             }
             MachineCmd::Start(s) => {
-                let dir = mgr.machine_dir(&s.name);
-                // Tandai running dulu: kegagalan run tetap mengembalikan status.
-                mgr.set_status(&s.name, mivon_machine::MachineStatus::Running)
-                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
-
                 let opts = mivon_machine::RunOptions {
-                    load_elf: s.load_elf.as_deref().map(std::path::PathBuf::from),
-                    boot_iso: s.boot_iso.as_deref().map(std::path::PathBuf::from),
+                    load_elf: s.load_elf.as_deref().map(PathBuf::from),
+                    boot_iso: s.boot_iso.as_deref().map(PathBuf::from),
                     max_steps: s.max_steps,
                     serial: s.serial,
+                    snapshot_load: s.snapshot_load.as_deref().map(PathBuf::from),
+                    snapshot_save: s.snapshot_save.as_deref().map(PathBuf::from),
                 };
-                let outcome = mivon_machine::runner::run(&dir, &opts);
-
-                // Run foreground: setelah selesai/gagal, machine tidak running.
-                let _ = mgr.set_status(&s.name, mivon_machine::MachineStatus::Stopped);
-                let outcome =
-                    outcome.map_err(|e| SimError::with_diag(DiagCode::SimulationError, e))?;
-
-                println!("\n{}", outcome.summary);
-                if s.serial {
-                    let mut text = String::new();
-                    text.push_str(&String::from_utf8_lossy(&outcome.console));
-                    text.push_str(&String::from_utf8_lossy(&outcome.serial));
-                    if !text.is_empty() {
-                        println!("\n{}", text);
-                    }
-                }
-                println!(
-                    "\nmachine '{}' selesai: {} instr / {} cycle, halted={}",
-                    s.name, outcome.steps, outcome.cycles, outcome.halted
-                );
+                let outcome = run_machine(&mgr, &s.name, opts)?;
+                print_outcome(&s.name, &outcome, s.serial);
             }
             MachineCmd::Stop(s) => {
                 let state = mgr
@@ -148,11 +130,79 @@ pub(crate) fn dispatch_machine(a: &crate::cli::MachineArgs) -> ! {
                     state.status.label()
                 );
             }
+            MachineCmd::Snapshot(s) => {
+                let dir = mgr.machine_dir(&s.name);
+                // Validasi machine ada sebelum menulis apa pun.
+                mgr.details(&s.name)
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+                let output = s
+                    .output
+                    .clone()
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| dir.join("snapshots").join("snapshot.mivsnap"));
+                let opts = mivon_machine::RunOptions {
+                    load_elf: s.load_elf.as_deref().map(PathBuf::from),
+                    boot_iso: s.boot_iso.as_deref().map(PathBuf::from),
+                    max_steps: Some(s.at_steps),
+                    snapshot_save: Some(output.clone()),
+                    ..Default::default()
+                };
+                let outcome = mivon_machine::runner::run(&dir, &opts)
+                    .map_err(|e| SimError::with_diag(DiagCode::SimulationError, e))?;
+                println!("snapshot '{}' disimpan: {}", s.name, output.display());
+                println!("  step: {} / cycle: {}", outcome.steps, outcome.cycles);
+            }
+            MachineCmd::Restore(s) => {
+                let opts = mivon_machine::RunOptions {
+                    load_elf: s.load_elf.as_deref().map(PathBuf::from),
+                    boot_iso: s.boot_iso.as_deref().map(PathBuf::from),
+                    max_steps: s.max_steps,
+                    serial: s.serial,
+                    snapshot_load: Some(PathBuf::from(&s.input)),
+                    ..Default::default()
+                };
+                let outcome = run_machine(&mgr, &s.name, opts)?;
+                print_outcome(&s.name, &outcome, s.serial);
+            }
         }
         Ok(())
     })();
 
     exit_tool(result);
+}
+
+/// Jalankan foreground: status `running` selama run, `stopped` setelahnya.
+fn run_machine(
+    mgr: &mivon_machine::Manager,
+    name: &str,
+    opts: mivon_machine::RunOptions,
+) -> Result<mivon_machine::RunOutcome, SimError> {
+    let dir = mgr.machine_dir(name);
+    mgr.set_status(name, mivon_machine::MachineStatus::Running)
+        .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+    let outcome = mivon_machine::runner::run(&dir, &opts);
+    // Run foreground: setelah selesai/gagal, machine tidak running.
+    let _ = mgr.set_status(name, mivon_machine::MachineStatus::Stopped);
+    outcome.map_err(|e| SimError::with_diag(DiagCode::SimulationError, e))
+}
+
+fn print_outcome(name: &str, outcome: &mivon_machine::RunOutcome, serial: bool) {
+    println!("\n{}", outcome.summary);
+    if serial {
+        let mut text = String::new();
+        text.push_str(&String::from_utf8_lossy(&outcome.console));
+        text.push_str(&String::from_utf8_lossy(&outcome.serial));
+        if !text.is_empty() {
+            println!("\n{}", text);
+        }
+    }
+    if let Some(snap) = &outcome.snapshot_saved {
+        println!("\nsnapshot disimpan: {}", snap.display());
+    }
+    println!(
+        "\nmachine '{}' selesai: {} instr / {} cycle, halted={}",
+        name, outcome.steps, outcome.cycles, outcome.halted
+    );
 }
 
 fn fmt_ram(base: Option<u64>, size: Option<u64>) -> String {

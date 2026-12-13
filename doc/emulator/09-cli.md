@@ -124,7 +124,9 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `machine inspect <name> [--json]` | ✅ |
 | `machine start <name> [--load-elf] [--boot-iso] [--max-steps] [--serial]` | ✅ (RV32 ELF, x86 ISO) |
 | `machine stop <name>` / `machine reset <name>` | ✅ (status lifecycle) |
-| `machine snapshot/restore/clone/export/import` | ⏳ |
+| `machine snapshot <name> [--output] [--at-steps N]` | ✅ (`MIVSNAP1`) |
+| `machine restore <name> --input <path>` | ✅ |
+| `machine clone/export/import` | ⏳ |
 | `rtl inspect/validate` | ⏳ (sementara lewat `emu --dump-mhir`) |
 | `trace record/replay` | ⏳ |
 | `debug attach` | ⏳ |
@@ -147,6 +149,14 @@ lalu `stopped` setelah selesai atau gagal. Media boot saat ini:
 menghentikan proses background (start masih foreground). `machine reset`
 mengembalikan status ke `stopped` tanpa mengubah konfigurasi.
 
+`machine snapshot` menjalankan machine sampai `--at-steps` lalu menyimpan
+checkpoint `MIVSNAP1` (CPU + memori sparse + counter). Default output:
+`<machine>/snapshots/snapshot.mivsnap`. `machine restore` memuat checkpoint,
+memvalidasi memory map (nama/base/size harus sama), lalu melanjutkan eksekusi;
+`--load-elf`/`--boot-iso` harus sama dengan saat snapshot dibuat.
+`machine start` juga menerima `--snapshot-load`/`--snapshot-save` untuk alur
+yang sama tanpa perintah terpisah.
+
 E2E: `tests/machine_cli.rs` (create → list JSON → inspect JSON, duplikat,
 nama tidak valid, machine hilang, `--config`, start ELF RV32, start tanpa
-media, stop/reset idempoten).
+media, stop/reset idempoten, snapshot → restore → lanjut sampai ebreak).

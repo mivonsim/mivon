@@ -159,7 +159,13 @@ fn create_from_config_copies_and_resolves() {
 
 /// ELF32 LE minimal: satu PT_LOAD berisi satu instruksi di `entry`.
 fn rv32_elf(entry: u32, insn: u32) -> Vec<u8> {
-    let mut b = vec![0u8; 0x104];
+    rv32_elf_words(entry, &[insn])
+}
+
+/// ELF32 LE minimal dengan beberapa instruksi berurutan.
+fn rv32_elf_words(entry: u32, words: &[u32]) -> Vec<u8> {
+    let bytes = (words.len() as u32) * 4;
+    let mut b = vec![0u8; 0x100 + bytes as usize];
     b[0..4].copy_from_slice(&[0x7f, b'E', b'L', b'F']);
     b[4] = 1; // ELFCLASS32
     b[5] = 1; // little-endian
@@ -177,11 +183,14 @@ fn rv32_elf(entry: u32, insn: u32) -> Vec<u8> {
     b[ph + 4..ph + 8].copy_from_slice(&0x100u32.to_le_bytes()); // p_offset
     b[ph + 8..ph + 12].copy_from_slice(&entry.to_le_bytes()); // p_vaddr
     b[ph + 12..ph + 16].copy_from_slice(&entry.to_le_bytes()); // p_paddr
-    b[ph + 16..ph + 20].copy_from_slice(&4u32.to_le_bytes()); // p_filesz
-    b[ph + 20..ph + 24].copy_from_slice(&4u32.to_le_bytes()); // p_memsz
+    b[ph + 16..ph + 20].copy_from_slice(&bytes.to_le_bytes()); // p_filesz
+    b[ph + 20..ph + 24].copy_from_slice(&bytes.to_le_bytes()); // p_memsz
     b[ph + 24..ph + 28].copy_from_slice(&5u32.to_le_bytes()); // R+X
     b[ph + 28..ph + 32].copy_from_slice(&0x1000u32.to_le_bytes());
-    b[0x100..0x104].copy_from_slice(&insn.to_le_bytes());
+    for (i, w) in words.iter().enumerate() {
+        let off = 0x100 + i * 4;
+        b[off..off + 4].copy_from_slice(&w.to_le_bytes());
+    }
     b
 }
 
@@ -279,4 +288,78 @@ fn stop_and_reset_are_idempotent() {
     let (code, out) = sb.run(&["machine", "reset", "vm", "--root", &root]);
     assert_eq!(code, 0, "reset gagal:\n{}", out);
     assert!(out.contains("di-reset"), "output reset:\n{}", out);
+}
+
+#[test]
+fn snapshot_then_restore_resumes_from_checkpoint() {
+    let sb = Sandbox::new("snap");
+    let root = root_s(sb.root());
+    let cfg = sb.dir.join("rv32.meu");
+    std::fs::write(
+        &cfg,
+        "[machine]\narchitecture = \"riscv32\"\n[memory]\nram = \"1MiB\"\n",
+    )
+    .expect("tulis config");
+    let (code, out) = sb.run(&[
+        "machine",
+        "create",
+        "snapvm",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
+    ]);
+    assert_eq!(code, 0, "create gagal:\n{}", out);
+
+    // addi x1,x0,1 ; addi x1,x1,1 ; ebreak
+    let elf = sb.dir.join("prog.elf");
+    std::fs::write(
+        &elf,
+        rv32_elf_words(0x8000_0000, &[0x0010_0093, 0x0010_8093, 0x0010_0073]),
+    )
+    .expect("tulis elf");
+    let snap = sb.dir.join("one.mivsnap");
+
+    let (code, out) = sb.run(&[
+        "machine",
+        "snapshot",
+        "snapvm",
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--at-steps",
+        "1",
+        "--output",
+        &snap.to_string_lossy(),
+        "--root",
+        &root,
+    ]);
+    assert_eq!(code, 0, "snapshot gagal:\n{}", out);
+    assert!(out.contains("disimpan"), "output snapshot:\n{}", out);
+    assert!(snap.is_file(), "file snapshot harus ada");
+
+    let (code, out) = sb.run(&[
+        "machine",
+        "restore",
+        "snapvm",
+        "--input",
+        &snap.to_string_lossy(),
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--max-steps",
+        "10",
+        "--root",
+        &root,
+    ]);
+    assert_eq!(code, 0, "restore gagal:\n{}", out);
+    assert!(out.contains("halted"), "harus berhenti di ebreak:\n{}", out);
+    assert!(
+        out.contains("3 instr"),
+        "1 sebelum snapshot + 2 sesudah:\n{}",
+        out
+    );
+
+    let (code, out) = sb.run(&["machine", "inspect", "snapvm", "--json", "--root", &root]);
+    assert_eq!(code, 0);
+    let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(v["status"], "stopped");
 }
