@@ -44,11 +44,17 @@ pub(crate) fn dispatch_emu(a: &crate::cli::EmuArgs) -> ! {
             }
         };
 
+        // ── Konfigurasi efektif (legacy + section + env) ──
+        // `[memory] ram = "4096MiB"` menang atas `[ram]`; base diambil dari
+        // `[memory].base`, lalu `[ram].base`, lalu default per arsitektur.
+        let resolved = cfg
+            .resolve_with_env()
+            .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
+
         // ── Memory map (R1): config ram → region RAM host (mmap) ──
         // Dibuat lebih awal agar bisa dipakai jalur --boot-iso (x86) juga.
         let mut memmap = MemoryMap::new();
-        if let Some(ram) = cfg.ram {
-            let (base, size) = (ram.base, ram.size);
+        if let (Some(base), Some(size)) = (resolved.ram_base, resolved.ram_size) {
             let region = RamRegion::new(Symbol::intern("ram"), base, size, RegionKind::Ram, true)
                 .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
             memmap
