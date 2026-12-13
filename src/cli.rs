@@ -73,6 +73,10 @@ pub enum MivonCmd {
     #[command(name = "trace")]
     Trace(TraceArgs),
 
+    /// debug — operasi debugger untuk machine (doc/emulator/09-cli.md).
+    #[command(name = "debug")]
+    Debug(DebugArgs),
+
     // ── Additional tools (belum ada di CLI sebelumnya) ──
     /// mbatch — batch simulation runner (parallel/sequential jobs)
     #[command(alias = "mbatch")]
@@ -2574,4 +2578,62 @@ pub struct TraceReplayArgs {
     /// Batas langkah setelah replay (default: 10000).
     #[arg(long = "max-steps", value_name = "N")]
     pub max_steps: Option<u64>,
+}
+
+// ── Debug (doc/emulator/09-cli.md) ──
+
+/// `mivon debug` — operasi debugger untuk machine.
+#[derive(clap::Args, Clone)]
+pub struct DebugArgs {
+    /// Direktori root machine (default: `./machines`, atau `MIVON_MACHINES_DIR`).
+    #[arg(long, global = true, value_name = "DIR")]
+    pub root: Option<String>,
+
+    #[command(subcommand)]
+    pub cmd: DebugCmd,
+}
+
+#[derive(clap::Subcommand, Clone)]
+pub enum DebugCmd {
+    /// Pasang debugger pada machine yang berjalan (atau mulai baru).
+    Attach(DebugAttachArgs),
+}
+
+#[derive(clap::Args, Clone)]
+pub struct DebugAttachArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Muat ELF sebelum debug.
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO sebelum debug.
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Batas langkah instruksi (default: 10000).
+    #[arg(long = "max-steps", value_name = "N")]
+    pub max_steps: Option<u64>,
+    /// Berhenti pada cycle N.
+    #[arg(long = "break-cycle", value_name = "N")]
+    pub break_cycle: Option<u64>,
+    /// Berhenti bila signal berubah.
+    #[arg(long = "break-change", value_name = "NAME")]
+    pub break_change: Vec<String>,
+    /// Berhenti bila signal == nilai (hex).
+    #[arg(long = "break-eq", value_name = "NAME=VAL")]
+    pub break_eq: Vec<String>,
+    /// Watchpoint pada signal.
+    #[arg(long = "watch", value_name = "NAME")]
+    pub watch: Vec<String>,
+    /// Single-step mode: satu cycle lalu jeda.
+    #[arg(long = "step")]
+    pub step: bool,
+    /// Cetak nilai signal setelah run.
+    #[arg(long = "print-signal", value_name = "NAME")]
+    pub print_signal: Vec<String>,
+    /// Cetak semua nilai signal setelah run.
+    #[arg(long = "print-state")]
+    pub print_state: bool,
+    /// Cetak hierarchy tree setelah run.
+    #[arg(long = "tree")]
+    pub print_tree: bool,
 }

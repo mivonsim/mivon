@@ -19,8 +19,8 @@ use clap::Parser as ClapParser;
 use cli::Cli;
 use dispatch::{
     dispatch_batch, dispatch_bench, dispatch_bugtrack, dispatch_check, dispatch_cov,
-    dispatch_cov_closure, dispatch_design_repo, dispatch_eco, dispatch_elab, dispatch_emu,
-    dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui, dispatch_inspect,
+    dispatch_cov_closure, dispatch_debug, dispatch_design_repo, dispatch_eco, dispatch_elab,
+    dispatch_emu, dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui, dispatch_inspect,
     dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_machine, dispatch_mcdb,
     dispatch_mdb, dispatch_memcheck, dispatch_mfarm, dispatch_msc, dispatch_mvhdl, dispatch_prof,
     dispatch_project, dispatch_regression, dispatch_requirements, dispatch_rtl, dispatch_sdc,
@@ -531,6 +531,7 @@ fn real_main() {
             crate::cli::MivonCmd::Machine(a) => dispatch_machine(a),
             crate::cli::MivonCmd::Rtl(a) => dispatch_rtl(a),
             crate::cli::MivonCmd::Trace(a) => dispatch_trace(a),
+            crate::cli::MivonCmd::Debug(a) => dispatch_debug(a),
             crate::cli::MivonCmd::Batch(a) => dispatch_batch(a),
             crate::cli::MivonCmd::Memcheck(a) => dispatch_memcheck(a),
             crate::cli::MivonCmd::Tbgen(a) => dispatch_tbgen(a),
