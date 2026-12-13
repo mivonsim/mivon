@@ -9,7 +9,9 @@
 //! - `manager` — operasi filesystem: create/list/inspect.
 
 pub mod manager;
+pub mod runner;
 pub mod state;
 
 pub use manager::{MachineDetails, Manager};
+pub use runner::{RunOptions, RunOutcome};
 pub use state::{MachineState, MachineStatus};

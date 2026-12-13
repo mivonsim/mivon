@@ -2315,6 +2315,12 @@ pub enum MachineCmd {
     List(MachineListArgs),
     /// Periksa konfigurasi satu machine.
     Inspect(MachineInspectArgs),
+    /// Jalankan machine (foreground) sampai trap / batas langkah.
+    Start(MachineStartArgs),
+    /// Hentikan machine (menandai status stopped; idempoten).
+    Stop(MachineStopArgs),
+    /// Reset state machine (status stopped, konfigurasi tetap).
+    Reset(MachineStopArgs),
 }
 
 #[derive(clap::Args, Clone)]
@@ -2346,4 +2352,28 @@ pub struct MachineInspectArgs {
     /// Output JSON (bisa dibaca mesin).
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineStartArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Muat kernel/bare-metal ELF (interpreter RV32) sebelum run.
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO x86 real-mode (El Torito) — menimpa `iso` di machine.toml.
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Batas langkah instruksi (default: 1_000_000 ELF, 50_000 ISO).
+    #[arg(long = "max-steps", value_name = "N")]
+    pub max_steps: Option<u64>,
+    /// Stream console UART/BIOS ke stdout (jalur x86).
+    #[arg(long)]
+    pub serial: bool,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct MachineStopArgs {
+    /// Nama machine.
+    pub name: String,
 }

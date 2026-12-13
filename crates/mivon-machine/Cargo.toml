@@ -7,5 +7,7 @@ description = "Virtualization manager (doc/emulator/09-cli.md): lifecycle machin
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Symbol::intern untuk nama region memori.
+mivon-core = { path = "../mivon-core" }
 # Ringkasan konfigurasi machine (arch/profile/RAM) dibaca lewat EmuConfig.
 mivon-emu = { path = "../mivon-emu" }

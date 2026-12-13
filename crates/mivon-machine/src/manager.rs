@@ -165,6 +165,15 @@ impl Manager {
         }
         write_atomic(&dir.join("state.json"), &encode_state(state)?)
     }
+
+    /// Ubah status lifecycle dan perbarui `updated_at`.
+    pub fn set_status(&self, name: &str, status: MachineStatus) -> Result<MachineState, String> {
+        let mut details = self.details(name)?;
+        details.state.status = status;
+        details.state.updated_at = now_secs();
+        self.save_state(&details.state)?;
+        Ok(details.state)
+    }
 }
 
 /// Nama machine: ASCII alfanumerik + `-`/`_`/`.`, tidak diawali titik.

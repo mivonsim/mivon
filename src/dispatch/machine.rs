@@ -29,7 +29,7 @@ pub(crate) fn dispatch_machine(a: &crate::cli::MachineArgs) -> ! {
                         c.arch.as_deref(),
                         c.profile.as_deref(),
                     )
-                    .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
                 println!(
                     "machine '{}' dibuat di {}",
                     details.state.name,
@@ -76,7 +76,7 @@ pub(crate) fn dispatch_machine(a: &crate::cli::MachineArgs) -> ! {
             MachineCmd::Inspect(i) => {
                 let d = mgr
                     .details(&i.name)
-                    .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
                 if i.json {
                     println!(
                         "{}",
@@ -94,6 +94,59 @@ pub(crate) fn dispatch_machine(a: &crate::cli::MachineArgs) -> ! {
                     println!("profile:      {}", d.profile.as_deref().unwrap_or("-"));
                     println!("ram:          {}", fmt_ram(d.ram_base, d.ram_size));
                 }
+            }
+            MachineCmd::Start(s) => {
+                let dir = mgr.machine_dir(&s.name);
+                // Tandai running dulu: kegagalan run tetap mengembalikan status.
+                mgr.set_status(&s.name, mivon_machine::MachineStatus::Running)
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+
+                let opts = mivon_machine::RunOptions {
+                    load_elf: s.load_elf.as_deref().map(std::path::PathBuf::from),
+                    boot_iso: s.boot_iso.as_deref().map(std::path::PathBuf::from),
+                    max_steps: s.max_steps,
+                    serial: s.serial,
+                };
+                let outcome = mivon_machine::runner::run(&dir, &opts);
+
+                // Run foreground: setelah selesai/gagal, machine tidak running.
+                let _ = mgr.set_status(&s.name, mivon_machine::MachineStatus::Stopped);
+                let outcome =
+                    outcome.map_err(|e| SimError::with_diag(DiagCode::SimulationError, e))?;
+
+                println!("\n{}", outcome.summary);
+                if s.serial {
+                    let mut text = String::new();
+                    text.push_str(&String::from_utf8_lossy(&outcome.console));
+                    text.push_str(&String::from_utf8_lossy(&outcome.serial));
+                    if !text.is_empty() {
+                        println!("\n{}", text);
+                    }
+                }
+                println!(
+                    "\nmachine '{}' selesai: {} instr / {} cycle, halted={}",
+                    s.name, outcome.steps, outcome.cycles, outcome.halted
+                );
+            }
+            MachineCmd::Stop(s) => {
+                let state = mgr
+                    .set_status(&s.name, mivon_machine::MachineStatus::Stopped)
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+                println!(
+                    "machine '{}' dihentikan (status: {})",
+                    state.name,
+                    state.status.label()
+                );
+            }
+            MachineCmd::Reset(s) => {
+                let state = mgr
+                    .set_status(&s.name, mivon_machine::MachineStatus::Stopped)
+                    .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+                println!(
+                    "machine '{}' di-reset (status: {})",
+                    state.name,
+                    state.status.label()
+                );
             }
         }
         Ok(())

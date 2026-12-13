@@ -156,3 +156,127 @@ fn create_from_config_copies_and_resolves() {
     assert_eq!(v["architecture"], "aarch64");
     assert_eq!(v["ram_size"], 2 * 1024 * 1024);
 }
+
+/// ELF32 LE minimal: satu PT_LOAD berisi satu instruksi di `entry`.
+fn rv32_elf(entry: u32, insn: u32) -> Vec<u8> {
+    let mut b = vec![0u8; 0x104];
+    b[0..4].copy_from_slice(&[0x7f, b'E', b'L', b'F']);
+    b[4] = 1; // ELFCLASS32
+    b[5] = 1; // little-endian
+    b[6] = 1; // version
+    b[16..18].copy_from_slice(&2u16.to_le_bytes()); // ET_EXEC
+    b[18..20].copy_from_slice(&243u16.to_le_bytes()); // EM_RISCV
+    b[20..24].copy_from_slice(&1u32.to_le_bytes());
+    b[24..28].copy_from_slice(&entry.to_le_bytes());
+    b[28..32].copy_from_slice(&52u32.to_le_bytes()); // e_phoff
+    b[40..42].copy_from_slice(&52u16.to_le_bytes()); // e_ehsize
+    b[42..44].copy_from_slice(&32u16.to_le_bytes()); // e_phentsize
+    b[44..46].copy_from_slice(&1u16.to_le_bytes()); // e_phnum
+    let ph = 52;
+    b[ph..ph + 4].copy_from_slice(&1u32.to_le_bytes()); // PT_LOAD
+    b[ph + 4..ph + 8].copy_from_slice(&0x100u32.to_le_bytes()); // p_offset
+    b[ph + 8..ph + 12].copy_from_slice(&entry.to_le_bytes()); // p_vaddr
+    b[ph + 12..ph + 16].copy_from_slice(&entry.to_le_bytes()); // p_paddr
+    b[ph + 16..ph + 20].copy_from_slice(&4u32.to_le_bytes()); // p_filesz
+    b[ph + 20..ph + 24].copy_from_slice(&4u32.to_le_bytes()); // p_memsz
+    b[ph + 24..ph + 28].copy_from_slice(&5u32.to_le_bytes()); // R+X
+    b[ph + 28..ph + 32].copy_from_slice(&0x1000u32.to_le_bytes());
+    b[0x100..0x104].copy_from_slice(&insn.to_le_bytes());
+    b
+}
+
+#[test]
+fn start_runs_rv32_elf_and_returns_stopped() {
+    let sb = Sandbox::new("start");
+    let root = root_s(sb.root());
+    let cfg = sb.dir.join("rv32.meu");
+    std::fs::write(
+        &cfg,
+        "[machine]\narchitecture = \"riscv32\"\n[memory]\nram = \"1MiB\"\n",
+    )
+    .expect("tulis config");
+    let (code, out) = sb.run(&[
+        "machine",
+        "create",
+        "rv",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
+    ]);
+    assert_eq!(code, 0, "create gagal:\n{}", out);
+
+    let elf = sb.dir.join("prog.elf");
+    // 0x0010_0073 = ebreak.
+    std::fs::write(&elf, rv32_elf(0x8000_0000, 0x0010_0073)).expect("tulis elf");
+
+    let (code, out) = sb.run(&[
+        "machine",
+        "start",
+        "rv",
+        "--load-elf",
+        &elf.to_string_lossy(),
+        "--max-steps",
+        "10",
+        "--root",
+        &root,
+    ]);
+    assert_eq!(code, 0, "start gagal:\n{}", out);
+    assert!(out.contains("halted"), "harus berhenti di ebreak:\n{}", out);
+    assert!(out.contains("selesai"), "ringkasan run:\n{}", out);
+
+    let (code, out) = sb.run(&["machine", "inspect", "rv", "--json", "--root", &root]);
+    assert_eq!(code, 0);
+    let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(v["status"], "stopped", "status setelah run:\n{}", out);
+}
+
+#[test]
+fn start_without_media_fails_but_restores_status() {
+    let sb = Sandbox::new("nomedia");
+    let root = root_s(sb.root());
+    let cfg = sb.dir.join("ram.meu");
+    std::fs::write(
+        &cfg,
+        "[machine]\narchitecture = \"riscv32\"\n[memory]\nram = \"1MiB\"\n",
+    )
+    .expect("tulis config");
+    let (code, out) = sb.run(&[
+        "machine",
+        "create",
+        "vm",
+        "--config",
+        &cfg.to_string_lossy(),
+        "--root",
+        &root,
+    ]);
+    assert_eq!(code, 0, "create gagal:\n{}", out);
+
+    let (code, out) = sb.run(&["machine", "start", "vm", "--root", &root]);
+    assert_ne!(code, 0, "start tanpa media harus gagal:\n{}", out);
+    assert!(out.contains("tidak ada media boot"), "pesan:\n{}", out);
+
+    let (code, out) = sb.run(&["machine", "inspect", "vm", "--json", "--root", &root]);
+    assert_eq!(code, 0);
+    let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(v["status"], "stopped", "status harus pulih:\n{}", out);
+}
+
+#[test]
+fn stop_and_reset_are_idempotent() {
+    let sb = Sandbox::new("stop");
+    let root = root_s(sb.root());
+    let (code, _) = sb.run(&["machine", "create", "vm", "--root", &root]);
+    assert_eq!(code, 0);
+
+    let (code, out) = sb.run(&["machine", "stop", "vm", "--root", &root]);
+    assert_eq!(code, 0, "stop gagal:\n{}", out);
+    assert!(out.contains("stopped"), "output stop:\n{}", out);
+
+    let (code, out) = sb.run(&["machine", "stop", "vm", "--root", &root]);
+    assert_eq!(code, 0, "stop kedua harus idempoten:\n{}", out);
+
+    let (code, out) = sb.run(&["machine", "reset", "vm", "--root", &root]);
+    assert_eq!(code, 0, "reset gagal:\n{}", out);
+    assert!(out.contains("di-reset"), "output reset:\n{}", out);
+}

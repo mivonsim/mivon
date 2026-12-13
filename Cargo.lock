@@ -4070,6 +4070,7 @@ dependencies = [
 name = "mivon-machine"
 version = "0.1.0"
 dependencies = [
+ "mivon-core",
  "mivon-emu",
  "serde",
  "serde_json",

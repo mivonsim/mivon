@@ -122,7 +122,8 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `machine create <name> [--arch] [--profile] [--config]` | ✅ |
 | `machine list [--json]` | ✅ |
 | `machine inspect <name> [--json]` | ✅ |
-| `machine start/stop/reset` | ⏳ |
+| `machine start <name> [--load-elf] [--boot-iso] [--max-steps] [--serial]` | ✅ (RV32 ELF, x86 ISO) |
+| `machine stop <name>` / `machine reset <name>` | ✅ (status lifecycle) |
 | `machine snapshot/restore/clone/export/import` | ⏳ |
 | `rtl inspect/validate` | ⏳ (sementara lewat `emu --dump-mhir`) |
 | `trace record/replay` | ⏳ |
@@ -136,5 +137,16 @@ Root direktori: `--root DIR` > `MIVON_MACHINES_DIR` > `./machines`.
 `--arch`/`--profile`). Nama machine divalidasi: ASCII alfanumerik, `-`, `_`,
 `.`, maksimal 64 karakter, tidak diawali titik.
 
+`machine start` berjalan **foreground**: status menjadi `running` selama run,
+lalu `stopped` setelah selesai atau gagal. Media boot saat ini:
+
+- `--load-elf <elf>` — interpreter RV32 sampai `ebreak`/trap.
+- `--boot-iso <iso>` — x86 real-mode El Torito (atau `iso = "..."` di TOML).
+
+`machine stop` bersifat idempoten dan menandai status `stopped`; ia belum
+menghentikan proses background (start masih foreground). `machine reset`
+mengembalikan status ke `stopped` tanpa mengubah konfigurasi.
+
 E2E: `tests/machine_cli.rs` (create → list JSON → inspect JSON, duplikat,
-nama tidak valid, machine hilang, `--config`).
+nama tidak valid, machine hilang, `--config`, start ELF RV32, start tanpa
+media, stop/reset idempoten).
