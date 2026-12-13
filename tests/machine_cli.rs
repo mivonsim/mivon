@@ -363,3 +363,67 @@ fn snapshot_then_restore_resumes_from_checkpoint() {
     let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
     assert_eq!(v["status"], "stopped");
 }
+
+#[test]
+fn machine_clone_export_import_roundtrip() {
+    let sb = Sandbox::new("clone_exp_imp");
+    let root = root_s(sb.root());
+    let cfg = sb.dir.join("rv.meu");
+    std::fs::write(
+        &cfg,
+        "[machine]\narchitecture = \"riscv32\"\n[memory]\nram = \"1MiB\"\n",
+    )
+    .unwrap();
+
+    // create
+    let (code, out) = sb.run(&[
+        "machine", "create", "vm1", "--config", &cfg.to_string_lossy(), "--root", &root,
+    ]);
+    assert_eq!(code, 0, "create gagal:\n{}", out);
+
+    // clone
+    let (code, out) = sb.run(&[
+        "machine", "clone", "vm1", "vm2", "--root", &root,
+    ]);
+    assert_eq!(code, 0, "clone gagal:\n{}", out);
+
+    // export
+    let export_dir = sb.dir.join("exported");
+    let (code, out) = sb.run(&[
+        "machine", "export", "vm1", "--output", &export_dir.to_string_lossy(), "--root", &root,
+    ]);
+    assert_eq!(code, 0, "export gagal:\n{}", out);
+    assert!(export_dir.join("machine.toml").is_file());
+
+    // import
+    let (code, out) = sb.run(&[
+        "machine", "import", &export_dir.to_string_lossy(), "--name", "vm3",
+        "--root", &root,
+    ]);
+    assert_eq!(code, 0, "import gagal:\n{}", out);
+
+    // list: vm1, vm2, vm3
+    let (code, out) = sb.run(&["machine", "list", "--json", "--root", &root]);
+    assert_eq!(code, 0, "list gagal:\n{}", out);
+    let list: serde_json::Value = serde_json::from_str(&out).expect("list JSON valid");
+    let arr = list.as_array().expect("array");
+    assert_eq!(arr.len(), 3, "harus ada 3 machine:\n{}", out);
+
+    // duplicate clone rejected
+    let (code, _) = sb.run(&[
+        "machine", "clone", "vm1", "vm2", "--root", &root,
+    ]);
+    assert_ne!(code, 0, "clone duplikat harus gagal");
+}
+
+#[test]
+fn machine_clone_missing_source_errors() {
+    let sb = Sandbox::new("clone_missing");
+    let root = root_s(sb.root());
+
+    let (code, out) = sb.run(&[
+        "machine", "clone", "tidak-ada", "baru", "--root", &root,
+    ]);
+    assert_ne!(code, 0, "clone sumber tidak ada harus gagal:\n{}", out);
+    assert!(out.contains("tidak ditemukan"), "pesan:\n{}", out);
+}

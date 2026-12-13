@@ -126,7 +126,7 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `machine stop <name>` / `machine reset <name>` | ✅ (status lifecycle) |
 | `machine snapshot <name> [--output] [--at-steps N]` | ✅ (`MIVSNAP1`) |
 | `machine restore <name> --input <path>` | ✅ |
-| `machine clone/export/import` | ⏳ |
+| `machine clone/export/import` | ✅ |
 | `rtl inspect/validate` | ✅ |
 | `trace record/replay` | ✅ |
 | `debug attach` | ✅ |
