@@ -2,9 +2,11 @@
 //! illegal transition detection, dead state detection.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{FsmState, FsmTransition, GuiState};
+use crate::theme;
+use crate::ui::table;
 
 pub struct FsmPanel;
 
@@ -17,8 +19,8 @@ impl FsmPanel {
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child("FSM Explorer")
                 .child("Tidak ada data FSM — jalankan simulasi dulu (F5)");
         }
@@ -27,26 +29,25 @@ impl FsmPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("FSM Explorer")
                     .child(div().flex_1().child(""))
-                    .child(format!("FSM: {}", fsm.fsm_name))
-                    .child(format!("Current: {}", fsm.current_state))
                     .child(format!(
-                        "States: {} | Transitions: {}",
-                        fsm.total_states, fsm.total_transitions
-                    ))
-                    .child(format!(
-                        "Illegal: {} | Unreachable: {}",
-                        fsm.illegal_transitions, fsm.unreachable_states
+                        "FSM: {}  ·  Current: {}  ·  States: {} / Transitions: {}  ·  Illegal: {}  ·  Unreachable: {}",
+                        fsm.fsm_name,
+                        fsm.current_state,
+                        fsm.total_states,
+                        fsm.total_transitions,
+                        fsm.illegal_transitions,
+                        fsm.unreachable_states
                     )),
             )
             .child(
@@ -55,8 +56,8 @@ impl FsmPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
                     .child(format!(
                         "Oscillation: {}",
                         if fsm.oscillation_detected {
@@ -87,13 +88,7 @@ impl FsmPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("State Name")
                     .child("Initial")
                     .child("Final")
@@ -103,22 +98,16 @@ impl FsmPanel {
             )
             .child(div().flex().flex_col().children(states.iter().map(|s| {
                 let initial_color = if s.is_initial {
-                    rgb(0x4ade80)
+                    theme::success()
                 } else {
-                    rgb(0x94a3b8)
+                    theme::text_muted()
                 };
                 let final_color = if s.is_final {
-                    rgb(0xef4444)
+                    theme::danger()
                 } else {
-                    rgb(0x94a3b8)
+                    theme::text_muted()
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(s.name.clone())
                     .child(if s.is_initial { "Yes" } else { "No" })
                     .text_color(initial_color)
@@ -139,13 +128,7 @@ impl FsmPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("From")
                     .child("To")
                     .child("Condition")
@@ -157,13 +140,7 @@ impl FsmPanel {
                     .flex()
                     .flex_col()
                     .children(transitions.iter().map(|t| {
-                        div()
-                            .flex()
-                            .flex_row()
-                            .px(px(4.0))
-                            .py(px(2.0))
-                            .bg(rgb(0x171717))
-                            .text_color(rgb(0xe0e0e0))
+                        table::body_row()
                             .child(t.from_state.clone())
                             .child(t.to_state.clone())
                             .child(t.condition.clone())

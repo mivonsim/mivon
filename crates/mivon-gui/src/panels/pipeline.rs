@@ -1,9 +1,10 @@
 //! Pipeline Panel — compile pipeline stages, timing per phase.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::GuiState;
+use crate::theme;
 
 pub struct PipelinePanel;
 
@@ -15,15 +16,15 @@ impl PipelinePanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Pipeline")
                     .child(div().flex_1().child(""))
                     .child("Compile Pipeline Stages"),

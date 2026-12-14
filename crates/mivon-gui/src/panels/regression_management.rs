@@ -2,9 +2,10 @@
 //! seeds, regression, dan hasil secara terorganisasi.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{GuiState, RegressionJob, RegressionJobStatus, RegressionSuiteType};
+use crate::theme;
 
 pub struct RegressionManagementPanel;
 
@@ -17,15 +18,15 @@ impl RegressionManagementPanel {
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child(
                     div()
                         .flex()
                         .flex_row()
                         .px(px(12.0))
                         .py(px(8.0))
-                        .bg(rgb(0x262626))
+                        .bg(theme::border())
                         .child("Regression Management & Batch Execution")
                         .child(div().flex_1().child(""))
                         .child("0 jobs")
@@ -45,15 +46,15 @@ impl RegressionManagementPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Regression Management & Batch Execution")
                     .child(div().flex_1().child(""))
                     .child(format!(
@@ -71,8 +72,8 @@ impl RegressionManagementPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
                     .child(format!(
                         "Unique Failures: {} | Failure Clusters: {}",
                         result.unique_failures,
@@ -100,29 +101,29 @@ impl RegressionManagementPanel {
             .gap(px(4.0))
             .children(jobs.iter().map(|job| {
                 let status_color = match job.status {
-                    RegressionJobStatus::Passed => rgb(0x4ade80),
-                    RegressionJobStatus::Failed => rgb(0xef4444),
-                    RegressionJobStatus::Incomplete => rgb(0xf59e0b),
-                    RegressionJobStatus::Crashed => rgb(0x7f1d1d),
-                    RegressionJobStatus::Flaky => rgb(0x8b5cf6),
-                    RegressionJobStatus::Queued => rgb(0x94a3b8),
-                    RegressionJobStatus::Running => rgb(0x0ea5e9),
+                    RegressionJobStatus::Passed => theme::success(),
+                    RegressionJobStatus::Failed => theme::danger(),
+                    RegressionJobStatus::Incomplete => theme::warn(),
+                    RegressionJobStatus::Crashed => theme::danger_soft(),
+                    RegressionJobStatus::Flaky => theme::violet(),
+                    RegressionJobStatus::Queued => theme::text_muted(),
+                    RegressionJobStatus::Running => theme::accent(),
                 };
                 div()
                     .flex()
                     .flex_col()
-                    .bg(rgb(0x171717))
+                    .bg(theme::surface())
                     .border_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child(
                         div()
                             .flex()
                             .flex_row()
                             .px(px(12.0))
                             .py(px(8.0))
-                            .bg(rgb(0x1a1a1a))
+                            .bg(theme::card_alt())
                             .border_b_1()
-                            .border_color(rgb(0x3a3a3a))
+                            .border_color(theme::border_soft())
                             .child(job.id.clone())
                             .child(div().flex_1().child(""))
                             .child(format!("{} · {}", job.suite.label(), job.status.label()))
@@ -152,8 +153,8 @@ impl RegressionManagementPanel {
                                         .flex_row()
                                         .px(px(4.0))
                                         .py(px(2.0))
-                                        .bg(rgb(0x0f0f0f))
-                                        .text_color(rgb(0x94a3b8))
+                                        .bg(theme::bg())
+                                        .text_color(theme::text_muted())
                                         .child(format!("• {}", f))
                                 }),
                             )),

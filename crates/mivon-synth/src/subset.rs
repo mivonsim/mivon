@@ -724,6 +724,7 @@ fn lvalue_signal_name(lhs: &IrLValue) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mivon_ir::LogicVec;
 
     fn empty_design() -> IrDesign {
         IrDesign {

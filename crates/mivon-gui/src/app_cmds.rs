@@ -188,7 +188,6 @@ pub fn trigger_generate(_state: &mut GuiState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc::channel;
 
     fn test_state() -> GuiState {
         GuiState::new()

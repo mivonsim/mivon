@@ -1,9 +1,11 @@
 //! Runtime Profiler — CPU, memori, dan scheduler analysis untuk investigasi performa simulasi.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{CpuMetric, GuiState, MemoryMetric, SchedulerMetric};
+use crate::theme;
+use crate::ui::table;
 
 pub struct ProfilerPanel;
 
@@ -15,19 +17,21 @@ impl ProfilerPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Runtime Profiler")
                     .child(div().flex_1().child(""))
-                    .child(format!("Total Runtime: {:.1} ms", prof.total_runtime_ms))
-                    .child(format!("Total RSS: {:.1} MB", prof.total_rss_mb)),
+                    .child(format!(
+                        "Total Runtime: {:.1} ms  ·  Total RSS: {:.1} MB",
+                        prof.total_runtime_ms, prof.total_rss_mb
+                    )),
             )
             .child(
                 div()
@@ -35,16 +39,16 @@ impl ProfilerPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
-                    .child(format!("CPU: {:.1}%", prof.total_cpu_percent))
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
                     .child(format!(
-                        "Metrics: {} CPU, {} Memory, {} Scheduler",
+                        "CPU: {:.1}%  ·  Metrics: {} CPU, {} Memory, {} Scheduler  ·  Anomalies: {}",
+                        prof.total_cpu_percent,
                         prof.cpu_metrics.len(),
                         prof.memory_metrics.len(),
-                        prof.scheduler_metrics.len()
-                    ))
-                    .child(format!("Anomalies: {}", prof.anomaly_flags.len())),
+                        prof.scheduler_metrics.len(),
+                        prof.anomaly_flags.len()
+                    )),
             )
             .child(
                 div()
@@ -69,8 +73,8 @@ impl ProfilerPanel {
                 div()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                    .bg(theme::surface())
+                    .text_color(theme::text())
                     .child(Self::render_anomalies(&prof.anomaly_flags)),
             )
     }
@@ -84,26 +88,14 @@ impl ProfilerPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Module/Process")
                     .child("CPU %")
                     .child("Exec Time (ms)")
                     .child("Events"),
             )
             .child(div().flex().flex_col().children(metrics.iter().map(|m| {
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(m.name.clone())
                     .child(format!("{:.1}", m.cpu_percent))
                     .child(format!("{:.1}", m.execution_time_ms))
@@ -120,13 +112,7 @@ impl ProfilerPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Module/Process")
                     .child("Current RSS (MB)")
                     .child("Peak RSS (MB)")
@@ -134,13 +120,7 @@ impl ProfilerPanel {
                     .child("Allocs"),
             )
             .child(div().flex().flex_col().children(metrics.iter().map(|m| {
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(m.name.clone())
                     .child(format!("{:.1}", m.current_rss_mb))
                     .child(format!("{:.1}", m.peak_rss_mb))
@@ -158,13 +138,7 @@ impl ProfilerPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Scheduler/Module")
                     .child("Events")
                     .child("Event Rate")
@@ -173,13 +147,7 @@ impl ProfilerPanel {
                     .child("Wakeups"),
             )
             .child(div().flex().flex_col().children(metrics.iter().map(|m| {
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(m.name.clone())
                     .child(format!("{}", m.event_count))
                     .child(format!("{:.1}", m.event_rate))
@@ -203,8 +171,8 @@ impl ProfilerPanel {
                     .flex_row()
                     .px(px(4.0))
                     .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0xf59e0b))
+                    .bg(theme::card_alt())
+                    .text_color(theme::warn())
                     .child("Anomaly Detection"),
             )
             .child(div().flex().flex_col().children(flags.iter().map(|flag| {
@@ -213,8 +181,9 @@ impl ProfilerPanel {
                     .flex_row()
                     .px(px(4.0))
                     .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xf59e0b))
+                    .bg(theme::surface())
+                    .text_color(theme::warn())
+                    .hover(|style| style.bg(theme::row_hover()))
                     .child(format!("⚠ {}", flag))
             })))
     }

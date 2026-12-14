@@ -1,9 +1,10 @@
 //! Compact live signal-value monitor for the active RTL simulation.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::GuiState;
+use crate::theme;
 
 pub struct SignalMonitorPanel;
 
@@ -14,20 +15,20 @@ impl SignalMonitorPanel {
             .flex_col()
             .w(px(300.0))
             .min_h(px(0.0))
-            .bg(rgb(0x111827))
-            .text_color(rgb(0xe2e8f0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x151b2b))
+                    .bg(theme::card())
                     .child(format!("Signal Monitor · {}", state.signals.len())),
             )
             .child(if state.signals.is_empty() {
                 div()
                     .px(px(12.0))
                     .py(px(10.0))
-                    .text_color(rgb(0x94a3b8))
+                    .text_color(theme::text_muted())
                     .child(if state.design.is_some() {
                         "Run simulation to inspect signal values."
                     } else {
@@ -47,19 +48,20 @@ impl SignalMonitorPanel {
                             .px(px(10.0))
                             .py(px(6.0))
                             .border_b_1()
-                            .border_color(rgb(0x263244))
+                            .border_color(theme::border())
+                            .hover(|style| style.bg(theme::row_hover()))
                             .child(signal.name.clone())
                             .child(
                                 div()
                                     .flex()
                                     .flex_row()
-                                    .text_color(rgb(0x60a5fa))
+                                    .text_color(theme::accent())
                                     .child(format!("{}b · ", signal.width))
                                     .child(signal.value.clone())
                                     .child(
                                         div()
                                             .flex_1()
-                                            .text_color(rgb(0x64748b))
+                                            .text_color(theme::text_dim())
                                             .child(signal.kind.clone()),
                                     ),
                             )

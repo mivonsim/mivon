@@ -2,9 +2,11 @@
 //! (AXI, AXI-Lite, APB, AHB, Wishbone, Avalon, SPI, I2C, UART) dengan drill-down.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::GuiState;
+use crate::theme;
+use crate::ui::table;
 
 pub struct TransactionAnalysisPanel;
 
@@ -17,8 +19,8 @@ impl TransactionAnalysisPanel {
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child("Transaction & Protocol Analysis")
                 .child("Tidak ada data transaksi — jalankan simulasi dulu (F5)");
         }
@@ -27,15 +29,15 @@ impl TransactionAnalysisPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Transaction & Protocol Analysis")
                     .child(div().flex_1().child(""))
                     .child(format!(
@@ -49,8 +51,8 @@ impl TransactionAnalysisPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
                     .child(Self::render_protocol_summary(&tx_result.protocol_counts)),
             )
             .child(
@@ -84,8 +86,8 @@ impl TransactionAnalysisPanel {
                     .flex_row()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                    .bg(theme::surface())
+                    .text_color(theme::text())
                     .child(format!("{}: {}", label, count))
             }))
     }
@@ -95,13 +97,7 @@ impl TransactionAnalysisPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("ID")
                     .child("Protocol")
                     .child("Start (ns)")
@@ -119,17 +115,11 @@ impl TransactionAnalysisPanel {
                     .flex_col()
                     .children(transactions.iter().map(|tx| {
                         let status_color = match tx.status.as_str() {
-                            "Pass" => rgb(0x4ade80),
-                            "Error" => rgb(0xef4444),
-                            _ => rgb(0x94a3b8),
+                            "Pass" => theme::success(),
+                            "Error" => theme::danger(),
+                            _ => theme::text_muted(),
                         };
-                        div()
-                            .flex()
-                            .flex_row()
-                            .px(px(4.0))
-                            .py(px(2.0))
-                            .bg(rgb(0x171717))
-                            .text_color(rgb(0xe0e0e0))
+                        table::body_row()
                             .child(tx.id.clone())
                             .child(format!("{:?}", tx.protocol))
                             .child(format!("{}", tx.start_time))

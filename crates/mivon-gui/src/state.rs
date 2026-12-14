@@ -340,7 +340,7 @@ pub enum GuiEvent {
 }
 
 /// Hasil compile + elaborate.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CompileInfo {
     pub success: bool,
     pub modules: Vec<String>,
@@ -1242,6 +1242,14 @@ pub enum TriggerMode {
     AnyChange,
 }
 
+/// Baris tabel yang sedang dipilih lewat klik.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SelectedRow {
+    Signal(String),
+    CoverageBin(String),
+    Failure(String),
+}
+
 /// State utama GUI.
 #[allow(clippy::new_without_default)]
 pub struct GuiState {
@@ -1287,6 +1295,12 @@ pub struct GuiState {
     // ── Signal Explorer ──
     pub signal_infos: Vec<SignalInfo>,
     pub signal_filter: String,
+
+    /// Baris tabel yang dipilih lewat klik (signal / coverage bin / failure).
+    pub selected_row: Option<SelectedRow>,
+
+    /// Footer (Problems/Console/Signals/...) sedang terbuka.
+    pub bottom_open: bool,
 
     // ── Panels ──
     pub diagnostics: Vec<DiagEntry>,
@@ -1414,6 +1428,8 @@ impl GuiState {
             wave_hidden: HashMap::new(),
             signal_infos: Vec::new(),
             signal_filter: String::new(),
+            selected_row: None,
+            bottom_open: true,
             diagnostics: Vec::new(),
             assertions: Vec::new(),
             coverage: CoverageInfo::default(),

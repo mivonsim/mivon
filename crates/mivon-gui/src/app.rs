@@ -3,11 +3,12 @@
 //! Memproses GuiEvent dari worker thread dan me-render panel yang sesuai.
 
 use gpui::prelude::*;
-use gpui::{actions, div, px, rgb, Context, Render, Window};
+use gpui::{actions, div, px, Context, Render, Window};
 
 use super::panels::{CommandPalette, StatusbarPanel};
 use super::state::{BottomTab, GuiEvent, GuiState, MainTab};
 use super::workspace::WorkspaceShell;
+use super::{theme, ui};
 
 actions!(
     MivonApp,
@@ -49,6 +50,7 @@ impl MivonApp {
         top: Option<String>,
     ) -> Self {
         let mut state = GuiState::new();
+        state.tool_environment = super::derive::tool_environment();
         let mut workspace = WorkspaceShell::new();
         if targets.is_empty() {
             if let Some(saved) = super::state::load_workspace() {
@@ -127,16 +129,22 @@ impl MivonApp {
         }
     }
 
-    /// Poll event dari worker thread dan update state.
-    fn poll_events(&mut self) {
+    /// Poll event dari worker thread dan update state. Mengembalikan jumlah
+    /// event yang diproses (0 = tidak ada perubahan → tidak perlu re-render).
+    fn poll_events(&mut self) -> usize {
         use std::sync::mpsc::TryRecvError;
+        let mut processed = 0;
         loop {
             match self.state.rx.try_recv() {
-                Ok(event) => self.handle_event(event),
+                Ok(event) => {
+                    self.handle_event(event);
+                    processed += 1;
+                }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => break,
             }
         }
+        processed
     }
 
     fn handle_event(&mut self, event: super::state::GuiEvent) {
@@ -144,13 +152,30 @@ impl MivonApp {
         match event {
             GuiEvent::CompileDone(result) => match result {
                 Ok((info, design)) => {
+                    // Derivasi nyata dari hasil compile (struktur, bukan runtime).
+                    self.state.fsm_info = super::derive::fsm(Some(&design));
+                    self.state.signal_infos = super::derive::signal_infos(Some(&info), &[], &[]);
                     self.state.design = Some(design);
                     self.state.compile_info = Some(info);
                     self.state.log("✅ Compile selesai");
                 }
                 Err(diags) => {
-                    self.state.diagnostics.extend(diags);
                     self.state.log("❌ Compile gagal");
+                    for diag in diags.iter().take(20) {
+                        self.state.log(format!(
+                            "{}:{} — {:?}: {}",
+                            diag.file, diag.line, diag.level, diag.message
+                        ));
+                    }
+                    if diags.len() > 20 {
+                        self.state
+                            .log(format!("… {} diagnostik lainnya", diags.len() - 20));
+                    }
+                    self.state.diagnostics.extend(diags);
+                    // Error compile harus langsung terlihat: buka footer dan
+                    // tampilkan tab Problems (bukan menunggu user membuka manual).
+                    self.state.bottom_open = true;
+                    self.workspace.set_bottom_tab(BottomTab::Problems);
                 }
             },
             GuiEvent::SimDone(result) => {
@@ -158,6 +183,33 @@ impl MivonApp {
                 self.state.is_paused = false;
                 match result {
                     Ok(info) => {
+                        // Derivasi data nyata SEBELUM field dipindah ke state.
+                        self.state.events = super::backend::flatten_events(&info.waveform);
+                        self.state.signal_infos = super::derive::signal_infos(
+                            self.state.compile_info.as_ref(),
+                            &info.signals,
+                            &info.waveform,
+                        );
+                        self.state.coverage_bins = super::derive::coverage_bins(&info.coverage);
+                        self.state.failures =
+                            super::derive::failures(&info.assertions, &self.state.diagnostics);
+                        self.state.profiler_result = super::derive::profiler(&info);
+                        self.state.comparison_result =
+                            super::derive::comparison(&self.state.prev_waveform, &info.waveform);
+                        let (tests, matrix) =
+                            super::derive::verification(&info.assertions, &info.coverage);
+                        self.state.test_runs = tests;
+                        self.state.verification_matrix = matrix;
+                        self.state.clock_reset_info =
+                            super::derive::clock_reset(&info.signals, &info.waveform);
+                        self.state.trace_t_max = info
+                            .waveform
+                            .iter()
+                            .filter_map(|w| w.trace.last().map(|(t, _)| *t))
+                            .max()
+                            .unwrap_or(0);
+                        self.state.wave_cursor_b = self.state.trace_t_max;
+
                         self.state.signals = info.signals;
                         self.state.waveform = info.waveform.clone();
                         self.state.cycles = info.cycles;
@@ -179,6 +231,16 @@ impl MivonApp {
             GuiEvent::SimPaused(info) => {
                 self.state.is_running = true;
                 self.state.is_paused = true;
+                self.state.events = super::backend::flatten_events(&info.waveform);
+                self.state.profiler_result = super::derive::profiler(&info);
+                self.state.coverage_bins = super::derive::coverage_bins(&info.coverage);
+                self.state.clock_reset_info =
+                    super::derive::clock_reset(&info.signals, &info.waveform);
+                self.state.signal_infos = super::derive::signal_infos(
+                    self.state.compile_info.as_ref(),
+                    &info.signals,
+                    &info.waveform,
+                );
                 self.state.signals = info.signals.clone();
                 self.state.cycles = info.cycles;
                 self.state.log("⏸ Simulasi dijeda");
@@ -258,7 +320,15 @@ impl MivonApp {
             self.event_poller_started = true;
             cx.spawn(async move |this, cx| loop {
                 gpui::Timer::after(std::time::Duration::from_millis(100)).await;
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                // Hanya minta re-render bila ada event nyata dari worker.
+                // Notify buta tiap 100ms membuat render tree (yang mahal)
+                // dieksekusi terus-menerus → CPU 100% walau idle.
+                let result = this.update(cx, |app, cx| {
+                    if app.poll_events() > 0 {
+                        cx.notify();
+                    }
+                });
+                if result.is_err() {
                     break;
                 }
             })
@@ -272,7 +342,7 @@ impl MivonApp {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x171717))
+            .bg(theme::bg())
             .child(self.render_header(cx))
             .child(self.render_body(window, cx))
             .child(self.render_statusbar())
@@ -280,18 +350,29 @@ impl MivonApp {
     }
 
     fn render_header(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let design_ready = self.state.design.is_some();
+        let project = if self.state.project_name.is_empty() {
+            "-".to_string()
+        } else {
+            self.state.project_name.clone()
+        };
+
+        // Grup navigasi boleh menyusut & scroll; tombol aksi di kanan tidak
+        // boleh menyusut agar tidak pernah terpotong seperti sebelumnya.
+        let nav = div()
+            .id("top-nav")
             .flex()
             .flex_row()
-            .items_center()
-            .gap(px(8.0))
-            .px(px(12.0))
-            .py(px(8.0))
-            .bg(rgb(0x111827))
-            .text_color(rgb(0xffffff))
-            .child(div().px(px(8.0)).py(px(4.0)).bg(rgb(0x312e81)).child("⬡"))
-            .child(div().mr(px(12.0)).child("Mivon"))
-            .child(event_button("Open CWD", GuiEvent::OpenProjectRequested, cx))
+            .flex_1()
+            .min_w(px(0.0))
+            .gap(px(theme::SP1))
+            .overflow_hidden()
+            .child(event_button(
+                "Open",
+                "CWD",
+                GuiEvent::OpenProjectRequested,
+                cx,
+            ))
             .child(
                 top_nav_item("RTL", self.workspace_active(MainTab::Overview)).on_mouse_down(
                     gpui::MouseButton::Left,
@@ -351,42 +432,102 @@ impl MivonApp {
                         cx.notify();
                     }),
                 ),
+            );
+
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(theme::SP2))
+            .h(px(46.0))
+            .px(px(theme::SP3))
+            .bg(theme::surface())
+            .border_b_1()
+            .border_color(theme::border())
+            .text_color(theme::text())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(26.0))
+                    .h(px(26.0))
+                    .rounded_lg()
+                    .bg(theme::accent_soft())
+                    .text_color(theme::accent())
+                    .child("⬡"),
+            )
+            .child(div().text_size(px(theme::FONT_LG)).child("Mivon"))
+            .child(ui::divider())
+            .child(nav)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(theme::SP2))
+                    .px(px(theme::SP2))
+                    .py(px(2.0))
+                    .rounded_lg()
+                    .bg(theme::card())
+                    .border_1()
+                    .border_color(theme::border())
+                    .flex_shrink_0()
+                    .child(ui::status_dot(design_ready))
+                    .child(
+                        div()
+                            .max_w(px(200.0))
+                            .truncate()
+                            .text_color(theme::text_muted())
+                            .text_size(px(theme::FONT_XS))
+                            .child(format!("Project: {}", project)),
+                    ),
             )
             .child(
                 div()
-                    .flex_1()
-                    .child(format!(
-                        "Project: {}",
-                        if self.state.project_name.is_empty() {
-                            "-"
-                        } else {
-                            &self.state.project_name
-                        }
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(theme::SP1))
+                    .flex_shrink_0()
+                    .child(
+                        div()
+                            .text_color(if design_ready {
+                                theme::success()
+                            } else {
+                                theme::text_dim()
+                            })
+                            .text_size(px(theme::FONT_XS))
+                            .child(if design_ready {
+                                "RTL ready"
+                            } else {
+                                "No design"
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(theme::SP1))
+                    .flex_shrink_0()
+                    .child(event_button(
+                        "Compile",
+                        "F7",
+                        GuiEvent::CompileRequested,
+                        cx,
                     ))
-                    .text_color(rgb(0x94a3b8)),
+                    .child(event_button("Run", "F5", GuiEvent::RunRequested, cx))
+                    .child(event_button("Pause", "F8", GuiEvent::PauseRequested, cx))
+                    .child(event_button("Stop", "F9", GuiEvent::StopRequested, cx))
+                    .child(event_button(
+                        "Restart",
+                        "F10",
+                        GuiEvent::RestartRequested,
+                        cx,
+                    )),
             )
-            .child(
-                div()
-                    .text_color(if self.state.design.is_some() {
-                        rgb(0x4ade80)
-                    } else {
-                        rgb(0x94a3b8)
-                    })
-                    .child(if self.state.design.is_some() {
-                        "● RTL ready"
-                    } else {
-                        "○ No design"
-                    }),
-            )
-            .child(event_button("Compile · F7", GuiEvent::CompileRequested, cx))
-            .child(event_button("Run · F5", GuiEvent::RunRequested, cx))
-            .child(event_button("Pause · F8", GuiEvent::PauseRequested, cx))
-            .child(event_button("Stop · F9", GuiEvent::StopRequested, cx))
-            .child(event_button(
-                "Restart · F10",
-                GuiEvent::RestartRequested,
-                cx,
-            ))
     }
 
     fn workspace_active(&self, tab: MainTab) -> bool {
@@ -399,7 +540,7 @@ impl MivonApp {
             .flex_col()
             .flex_1()
             .min_h(px(0.0))
-            .bg(rgb(0x0b1020))
+            .bg(theme::bg())
             .child(self.workspace.render(window, cx, &mut self.state))
     }
 
@@ -422,6 +563,16 @@ impl MivonApp {
     pub(crate) fn log(&mut self, message: String) {
         self.state.log(message);
     }
+
+    /// Pilih baris tabel (signal, coverage bin, atau failure) untuk highlight.
+    pub(crate) fn select_row(&mut self, row: super::state::SelectedRow) {
+        self.state.selected_row = Some(row);
+    }
+
+    /// Buka/tutup footer (Problems/Console/Signals/...).
+    pub(crate) fn toggle_bottom(&mut self) {
+        self.state.bottom_open = !self.state.bottom_open;
+    }
 }
 
 impl Render for MivonApp {
@@ -435,28 +586,52 @@ fn top_nav_item(label: &'static str, selected: bool) -> gpui::Div {
         .flex()
         .flex_row()
         .items_center()
-        .px(px(10.0))
-        .py(px(7.0))
+        .px(px(theme::SP2))
+        .py(px(6.0))
+        .rounded_lg()
         .bg(if selected {
-            rgb(0x1e293b)
+            theme::accent_soft()
         } else {
-            rgb(0x111827)
+            theme::surface()
         })
         .text_color(if selected {
-            rgb(0x60a5fa)
+            theme::accent()
         } else {
-            rgb(0xcbd5e1)
+            theme::text_muted()
         })
+        .text_size(px(theme::FONT_SM))
         .child(label)
 }
 
-fn event_button(label: &'static str, event: GuiEvent, cx: &mut Context<MivonApp>) -> gpui::Div {
+fn event_button(
+    label: &'static str,
+    key: &'static str,
+    event: GuiEvent,
+    cx: &mut Context<MivonApp>,
+) -> gpui::Div {
     div()
-        .px(px(8.0))
-        .py(px(5.0))
-        .bg(rgb(0x1e293b))
-        .text_color(rgb(0xe2e8f0))
-        .child(label)
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(theme::SP1))
+        .px(px(theme::SP2))
+        .py(px(4.0))
+        .rounded_lg()
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::border())
+        .child(
+            div()
+                .text_color(theme::text())
+                .text_size(px(theme::FONT_SM))
+                .child(label),
+        )
+        .child(
+            div()
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_XS))
+                .child(key),
+        )
         .on_mouse_down(
             gpui::MouseButton::Left,
             cx.listener(move |this, _, _, cx| {

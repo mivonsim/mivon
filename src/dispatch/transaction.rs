@@ -20,7 +20,7 @@ pub(crate) fn dispatch_transaction(a: &crate::cli::TransactionArgs) -> ! {
 
                 // Coba parse sebagai TransactionLog JSON object (export_json).
                 // Jika gagal, coba JSON lines (satu transaksi per baris).
-                let log: mivon_emu::transaction::TransactionLog = match serde_json::from_str(&text)
+                let log: mivon_vm::transaction::TransactionLog = match serde_json::from_str(&text)
                 {
                     Ok(log) => log,
                     Err(_) => {
@@ -30,12 +30,12 @@ pub(crate) fn dispatch_transaction(a: &crate::cli::TransactionArgs) -> ! {
                             if line.is_empty() {
                                 continue;
                             }
-                            let t: mivon_emu::transaction::BusTransaction =
+                            let t: mivon_vm::transaction::BusTransaction =
                                 serde_json::from_str(line)
                                     .map_err(|e| format!("parse JSON baris: {}", e))?;
                             transactions.push(t);
                         }
-                        mivon_emu::transaction::TransactionLog { transactions }
+                        mivon_vm::transaction::TransactionLog { transactions }
                     }
                 };
 
@@ -56,8 +56,8 @@ pub(crate) fn dispatch_transaction(a: &crate::cli::TransactionArgs) -> ! {
                     let mut writes = 0u64;
                     for t in &log.transactions {
                         match t.kind {
-                            mivon_emu::transaction::TransactionKind::Read => reads += 1,
-                            mivon_emu::transaction::TransactionKind::Write => writes += 1,
+                            mivon_vm::transaction::TransactionKind::Read => reads += 1,
+                            mivon_vm::transaction::TransactionKind::Write => writes += 1,
                         }
                     }
                     println!("transaction analyze: {}", an.input);
@@ -68,8 +68,8 @@ pub(crate) fn dispatch_transaction(a: &crate::cli::TransactionArgs) -> ! {
                         println!("\n  first 5:");
                         for t in log.transactions.iter().take(5) {
                             let kind = match t.kind {
-                                mivon_emu::transaction::TransactionKind::Read => "R",
-                                mivon_emu::transaction::TransactionKind::Write => "W",
+                                mivon_vm::transaction::TransactionKind::Read => "R",
+                                mivon_vm::transaction::TransactionKind::Write => "W",
                             };
                             println!(
                                 "  [{}] {} @0x{:08x} size={} value=0x{:08x}",

@@ -2,9 +2,10 @@
 //! Mendukung HTML, PDF, JSON, CSV export dan report integrity hash.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{GuiState, ReportFormat, ReportRecord, ReportType};
+use crate::theme;
 
 pub struct ReportsPanel;
 
@@ -17,15 +18,15 @@ impl ReportsPanel {
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child(
                     div()
                         .flex()
                         .flex_row()
                         .px(px(12.0))
                         .py(px(8.0))
-                        .bg(rgb(0x262626))
+                        .bg(theme::border())
                         .child("Reports & Engineering Evidence")
                         .child(div().flex_1().child(""))
                         .child("0 reports")
@@ -45,15 +46,15 @@ impl ReportsPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Reports & Engineering Evidence")
                     .child(div().flex_1().child(""))
                     .child(format!("{} reports", reports.len()))
@@ -73,12 +74,12 @@ impl ReportsPanel {
             .into_iter()
             .map(|report| {
                 let type_color = match report.report_type {
-                    ReportType::Simulation => rgb(0x0ea5e9),
-                    ReportType::Verification => rgb(0x4ade80),
-                    ReportType::FailureInvestigation => rgb(0xef4444),
-                    ReportType::Performance => rgb(0xf59e0b),
-                    ReportType::Regression => rgb(0x8b5cf6),
-                    ReportType::DesignHealth => rgb(0x10b981),
+                    ReportType::Simulation => theme::accent(),
+                    ReportType::Verification => theme::success(),
+                    ReportType::FailureInvestigation => theme::danger(),
+                    ReportType::Performance => theme::warn(),
+                    ReportType::Regression => theme::violet(),
+                    ReportType::DesignHealth => theme::success(),
                 };
                 let format_label = match report.format {
                     ReportFormat::HTML => "HTML",
@@ -90,18 +91,18 @@ impl ReportsPanel {
                 div()
                     .flex()
                     .flex_col()
-                    .bg(rgb(0x171717))
+                    .bg(theme::surface())
                     .border_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child(
                         div()
                             .flex()
                             .flex_row()
                             .px(px(12.0))
                             .py(px(8.0))
-                            .bg(rgb(0x1a1a1a))
+                            .bg(theme::card_alt())
                             .border_b_1()
-                            .border_color(rgb(0x3a3a3a))
+                            .border_color(theme::border_soft())
                             .child(report.id.clone())
                             .child(div().flex_1().child(""))
                             .child(format!("{} · {}", format_label, report.report_type.label()))
@@ -149,9 +150,9 @@ impl ReportsPanel {
                             .flex_row()
                             .px(px(12.0))
                             .py(px(8.0))
-                            .bg(rgb(0x1a1a1a))
+                            .bg(theme::card_alt())
                             .border_t_1()
-                            .border_color(rgb(0x3a3a3a))
+                            .border_color(theme::border_soft())
                             .child("Evidence:")
                             .child(div().flex_1().child(""))
                             .child(format!("{} items", report.evidence_references.len())),
@@ -169,8 +170,8 @@ impl ReportsPanel {
                                         .flex_row()
                                         .px(px(4.0))
                                         .py(px(2.0))
-                                        .bg(rgb(0x0f0f0f))
-                                        .text_color(rgb(0x94a3b8))
+                                        .bg(theme::bg())
+                                        .text_color(theme::text_muted())
                                         .child(format!("• {}", ref_))
                                 }),
                             ))

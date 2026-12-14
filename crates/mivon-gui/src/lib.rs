@@ -10,6 +10,7 @@
 pub mod app;
 pub mod app_cmds;
 pub mod backend;
+pub mod derive;
 pub mod diagnostics;
 pub mod lsp_client;
 pub mod navigation;
@@ -17,6 +18,7 @@ pub mod panels;
 pub mod state;
 pub mod syntax;
 pub mod theme;
+pub mod ui;
 pub mod workspace;
 
 pub use app::MivonApp;

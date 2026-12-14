@@ -2,9 +2,11 @@
 //! trigger navigation, search transitions, dan bus decoder.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::GuiState;
+use crate::theme;
+use crate::ui::table;
 
 pub struct WaveformPanel;
 
@@ -17,26 +19,37 @@ impl WaveformPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
-                    .child(format!("Waveform Analysis ({} signal)", signals.len()))
-                    .child(div().flex_1().child(""))
-                    .child(format!("Zoom: {}x", state.wave_zoom))
-                    .child("Controls: Zoom In/Out · Cursor A/B · Trigger Nav · Search Transitions"),
+                    .bg(theme::border())
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .child(format!("Waveform Analysis ({} signal)", signals.len())),
+                    )
+                    .child(div().flex_1().min_w(px(0.0)).child(""))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .child(format!("Zoom: {}x  ", state.wave_zoom)),
+                    )
+                    .child(div().min_w(px(0.0)).truncate().child(
+                        "Controls: Zoom In/Out · Cursor A/B · Trigger Nav · Search Transitions",
+                    )),
             )
             .child(
                 div()
                     .px(px(8.0))
                     .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x666666))
+                    .bg(theme::surface())
+                    .text_color(theme::text_dim())
                     .child(format!(
                         "Time ruler: t=0 .. t={} ns | Zoom: {}x | Visible window: {} ns",
                         state.trace_t_max,
@@ -55,8 +68,8 @@ impl WaveformPanel {
                 div()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
-                    .text_color(rgb(0x94a3b8))
+                    .bg(theme::border())
+                    .text_color(theme::text_muted())
                     .child(format!(
                         "Zoom: {}x | Cursor A: t={} ns | Cursor B: t={} ns | Δ: {} ns",
                         state.wave_zoom,
@@ -80,7 +93,7 @@ impl WaveformPanel {
     ) -> impl IntoElement {
         if signals.is_empty() {
             return div()
-                .text_color(rgb(0x888888))
+                .text_color(theme::text_dim())
                 .child("Tidak ada waveform — jalankan simulasi dulu (F5)");
         }
 
@@ -88,13 +101,7 @@ impl WaveformPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Signal")
                     .child(div().flex_1().child("Trace"))
                     .child("Value"),
@@ -125,20 +132,19 @@ impl WaveformPanel {
         let current_value = visible_trace.last().map(|(_, v)| v.as_str()).unwrap_or("0");
         let bus_value = Self::decode_bus_value(current_value, signal.width);
 
-        div()
-            .flex()
-            .flex_row()
-            .px(px(4.0))
-            .py(px(2.0))
-            .bg(rgb(0x171717))
-            .text_color(rgb(0xe0e0e0))
-            .child(div().child(signal.name.clone()).text_color(rgb(0x0ea5e9)))
+        table::body_row()
+            .child(div().child(signal.name.clone()).text_color(theme::accent()))
             .child(
                 div()
                     .flex_1()
                     .child(Self::render_trace_zoomed(&visible_trace, zoom, state)),
             )
-            .child(div().px(px(4.0)).child(bus_value).text_color(rgb(0x4ade80)))
+            .child(
+                div()
+                    .px(px(4.0))
+                    .child(bus_value)
+                    .text_color(theme::success()),
+            )
     }
 
     fn render_trace_zoomed(
@@ -202,11 +208,11 @@ impl WaveformPanel {
     /// Warna berdasarkan nilai signal.
     fn value_color(value: &str) -> gpui::Rgba {
         match value {
-            v if v == "1" || v.starts_with('1') => rgb(0x0ea5e9), // High - cyan
-            v if v == "0" || v.starts_with('0') => rgb(0x3a3a3a), // Low - dark gray
-            v if v.contains('x') || v.contains('X') => rgb(0xf59e0b), // Unknown - amber
-            v if v.contains('z') || v.contains('Z') => rgb(0x64748b), // High-Z - slate
-            _ => rgb(0x3a3a3a),
+            v if v == "1" || v.starts_with('1') => theme::accent(), // High - cyan
+            v if v == "0" || v.starts_with('0') => theme::border_soft(), // Low - dark gray
+            v if v.contains('x') || v.contains('X') => theme::warn(), // Unknown - amber
+            v if v.contains('z') || v.contains('Z') => theme::text_dim(), // High-Z - slate
+            _ => theme::border_soft(),
         }
     }
 }

@@ -2,9 +2,10 @@
 //! Dengan search/filter untuk mencari modul dan instance.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{CompileInfo, DesignNode, GuiState};
+use crate::theme;
 
 pub struct DesignExplorerPanel;
 
@@ -25,15 +26,15 @@ impl DesignExplorerPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x171717))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::surface())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Design Explorer")
                     .child(div().flex_1().child(format!(
                                 "Modules: {}",
@@ -52,7 +53,7 @@ impl DesignExplorerPanel {
                         .gap(px(4.0))
                         .child("🔍 ")
                         .child(div().flex_1().child(filter.clone()))
-                        .text_color(rgb(0x94a3b8)),
+                        .text_color(theme::text_muted()),
                 ),
             )
             .child(
@@ -73,7 +74,7 @@ impl DesignExplorerPanel {
                 div()
                     .px(px(4.0))
                     .py(px(2.0))
-                    .text_color(rgb(0x888888))
+                    .text_color(theme::text_dim())
                     .child("Hierarchy (klik modul untuk detail)"),
             )
             .child(Self::render_nodes(nodes, 0))
@@ -135,6 +136,7 @@ impl DesignExplorerPanel {
                     .flex_row()
                     .px(px((8 + indent) as f32))
                     .py(px(4.0))
+                    .hover(|style| style.bg(theme::row_hover()))
                     .child(if node.is_module { "▣" } else { "○" })
                     .child(format!(" {}", node.name))
                     .into_any_element()

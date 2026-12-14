@@ -1,10 +1,11 @@
 //! Simulation Control Center — eksekusi simulasi dengan kontrol terpadu.
-//!
+
 use gpui::prelude::*;
-use gpui::{div, px, rgb, Context, IntoElement, Window};
+use gpui::{div, px, Context, IntoElement, Window};
 
 use crate::app::MivonApp;
 use crate::state::{GuiEvent, GuiState};
+use crate::{theme, ui};
 
 pub struct SimulationPanel;
 
@@ -15,83 +16,80 @@ impl SimulationPanel {
         state: &mut GuiState,
     ) -> impl IntoElement {
         let is_running = state.is_running;
+        let is_paused = state.is_paused;
         let max_time = state.max_time;
+        let state_label = if is_paused {
+            "PAUSED"
+        } else if is_running {
+            "RUNNING"
+        } else {
+            "IDLE"
+        };
 
-        div()
+        let controls = div()
+            .flex()
+            .flex_row()
+            .gap(px(theme::SP2))
+            .child(Self::btn("Compile", "F7", GuiEvent::CompileRequested, cx))
+            .child(Self::btn("Run", "F5", GuiEvent::RunRequested, cx))
+            .child(Self::btn("Pause", "F8", GuiEvent::PauseRequested, cx))
+            .child(Self::btn("Stop", "F9", GuiEvent::StopRequested, cx))
+            .child(Self::btn("Restart", "F10", GuiEvent::RestartRequested, cx));
+
+        let stats = div()
             .flex()
             .flex_col()
-            .size_full()
-            .bg(rgb(0x171717))
-            .text_color(rgb(0xe0e0e0))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .bg(rgb(0x262626))
-                    .child("Simulation Control Center"),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .px(px(16.0))
-                    .py(px(12.0))
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap(px(8.0))
-                            .child(Self::btn("Compile (F7)", GuiEvent::CompileRequested, cx))
-                            .child(Self::btn("Run (F5)", GuiEvent::RunRequested, cx))
-                            .child(Self::btn("Pause (F8)", GuiEvent::PauseRequested, cx))
-                            .child(Self::btn("Stop (F9)", GuiEvent::StopRequested, cx))
-                            .child(Self::btn("Restart (F10)", GuiEvent::RestartRequested, cx)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap(px(8.0))
-                            .child("Max time: ")
-                            .child(format!("{} ns", max_time))
-                            .child(if is_running {
-                                "● Berjalan"
-                            } else {
-                                "○ Siap"
-                            })
-                            .text_color(if is_running {
-                                rgb(0x4ade80)
-                            } else {
-                                rgb(0x94a3b8)
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap(px(8.0))
-                            .child("Cycles: ")
-                            .child(format!("{}", state.cycles))
-                            .child("Sim time: ")
-                            .child(format!("{:.2} ms", state.sim_time_ms)),
-                    ),
-            )
+            .gap(px(theme::SP1))
+            .child(ui::stat_row("State", state_label))
+            .child(ui::stat_row("Max time", format!("{} ns", max_time)))
+            .child(ui::stat_row("Cycles", state.cycles.to_string()))
+            .child(ui::stat_row(
+                "Sim time",
+                format!("{:.2} ms", state.sim_time_ms),
+            ))
+            .child(ui::stat_row("Signals", state.signals.len().to_string()));
+
+        ui::panel(
+            "Simulation Control Center",
+            Some(state_label.to_string()),
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(theme::SP3))
+                .child(controls)
+                .child(stats),
+        )
     }
 
-    fn btn(label: &'static str, event: GuiEvent, cx: &mut Context<MivonApp>) -> gpui::Div {
+    fn btn(
+        label: &'static str,
+        key: &'static str,
+        event: GuiEvent,
+        cx: &mut Context<MivonApp>,
+    ) -> gpui::Div {
         div()
             .flex()
             .flex_row()
             .items_center()
-            .justify_center()
-            .px(px(12.0))
-            .py(px(6.0))
-            .bg(rgb(0x3a3a3a))
-            .text_color(rgb(0xffffff))
-            .child(label)
+            .gap(px(theme::SP1))
+            .px(px(theme::SP3))
+            .py(px(5.0))
+            .rounded_lg()
+            .bg(theme::card())
+            .border_1()
+            .border_color(theme::border())
+            .child(
+                div()
+                    .text_color(theme::text())
+                    .text_size(px(theme::FONT_SM))
+                    .child(label),
+            )
+            .child(
+                div()
+                    .text_color(theme::text_dim())
+                    .text_size(px(theme::FONT_XS))
+                    .child(key),
+            )
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {

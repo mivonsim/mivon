@@ -1,9 +1,10 @@
 //! Investigation Notebook — catatan investigasi untuk failure dan anomaly.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, Div, IntoElement};
+use gpui::{div, px, Div, IntoElement};
 
 use crate::state::{GuiState, InvestigationRecord, InvestigationSeverity, InvestigationStatus};
+use crate::theme;
 
 pub struct InvestigationNotebook;
 
@@ -19,15 +20,15 @@ impl InvestigationNotebook {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Investigation Notebook")
                     .child(div().flex_1().child(""))
                     .child(format!("{} records", records.len()))
@@ -47,15 +48,15 @@ impl InvestigationNotebook {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0x888888))
+            .bg(theme::bg())
+            .text_color(theme::text_dim())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Investigation Notebook")
                     .child(div().flex_1().child(""))
                     .child("0 records")
@@ -81,10 +82,10 @@ impl InvestigationNotebook {
 
     fn render_record(record: InvestigationRecord) -> impl IntoElement {
         let severity_color = match record.severity {
-            InvestigationSeverity::Critical => rgb(0xef4444),
-            InvestigationSeverity::Major => rgb(0xf59e0b),
-            InvestigationSeverity::Minor => rgb(0xeab308),
-            InvestigationSeverity::Info => rgb(0x0ea5e9),
+            InvestigationSeverity::Critical => theme::danger(),
+            InvestigationSeverity::Major => theme::warn(),
+            InvestigationSeverity::Minor => theme::warn(),
+            InvestigationSeverity::Info => theme::accent(),
         };
         let status_text = match record.status {
             InvestigationStatus::Open => "Open",
@@ -96,18 +97,18 @@ impl InvestigationNotebook {
         div()
             .flex()
             .flex_col()
-            .bg(rgb(0x171717))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(0x3a3a3a))
+            .border_color(theme::border_soft())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_b_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child(record.id.clone())
                     .child(div().flex_1().child(""))
                     .child(format!("{} · {}", record.severity_label(), status_text))
@@ -143,9 +144,9 @@ impl InvestigationNotebook {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_t_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child("Evidence:")
                     .child(div().flex_1().child(""))
                     .child(format!("{} items", record.evidence.len())),
@@ -163,8 +164,8 @@ impl InvestigationNotebook {
                                 .flex_row()
                                 .px(px(4.0))
                                 .py(px(2.0))
-                                .bg(rgb(0x0f0f0f))
-                                .text_color(rgb(0x94a3b8))
+                                .bg(theme::bg())
+                                .text_color(theme::text_muted())
                                 .child(format!("• {}: {}", e.evidence_type, e.description))
                         }),
                     ))
@@ -177,8 +178,8 @@ impl InvestigationNotebook {
                                 .flex_row()
                                 .px(px(4.0))
                                 .py(px(2.0))
-                                .bg(rgb(0x0f0f0f))
-                                .text_color(rgb(0x94a3b8))
+                                .bg(theme::bg())
+                                .text_color(theme::text_muted())
                                 .child(format!(
                                     "• {} (seed: {})",
                                     exp.name,

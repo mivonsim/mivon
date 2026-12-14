@@ -1,34 +1,44 @@
 //! Coverage & Metrics — coverage breakdown, bin detail, dan statistik.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, Context, IntoElement};
 
-use crate::state::{CoverageBin, CoverageInfo, GuiState};
+use crate::app::MivonApp;
+use crate::state::{CoverageBin, CoverageInfo, GuiState, SelectedRow};
+use crate::theme;
+use crate::ui::table;
 
 pub struct CoveragePanel;
 
 impl CoveragePanel {
-    pub fn render(state: &GuiState) -> impl IntoElement {
+    pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> impl IntoElement {
         let cov = &state.coverage;
+        let selected_label = match &state.selected_row {
+            Some(SelectedRow::CoverageBin(name)) => name.clone(),
+            _ => "—".to_string(),
+        };
 
         div()
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Coverage & Metrics")
                     .child(div().flex_1().child(""))
-                    .child(format!("Line: {:.1}%", cov.line_percent()))
-                    .child(format!("Branch: {:.1}%", cov.branch_percent))
-                    .child(format!("Toggle: {:.1}%", cov.toggle_percent())),
+                    .child(format!(
+                        "Line: {:.1}%  ·  Branch: {:.1}%  ·  Toggle: {:.1}%",
+                        cov.line_percent(),
+                        cov.branch_percent,
+                        cov.toggle_percent()
+                    )),
             )
             .child(
                 div()
@@ -36,20 +46,18 @@ impl CoveragePanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
                     .child(format!(
-                        "Line items: {} / {}",
-                        cov.line_hits, cov.line_items
-                    ))
-                    .child(format!("Toggle signals: {}", cov.toggle_signals))
-                    .child(format!(
-                        "Branch: {} / {}",
-                        cov.branch_covered, cov.branch_total
-                    ))
-                    .child(format!(
-                        "FSM states: {} / {}",
-                        cov.fsm_states, cov.fsm_signals
+                        "Line items: {} / {}  ·  Toggle signals: {}  ·  Branch: {} / {}  ·  FSM states: {} / {}  ·  Selected: {}",
+                        cov.line_hits,
+                        cov.line_items,
+                        cov.toggle_signals,
+                        cov.branch_covered,
+                        cov.branch_total,
+                        cov.fsm_states,
+                        cov.fsm_signals,
+                        selected_label
                     )),
             )
             .child(
@@ -57,11 +65,19 @@ impl CoveragePanel {
                     .flex_1()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .child(Self::render_bins(&state.coverage_bins)),
+                    .child(Self::render_bins(
+                        &state.coverage_bins,
+                        state.selected_row.as_ref(),
+                        cx,
+                    )),
             )
     }
 
-    fn render_bins(bins: &[CoverageBin]) -> impl IntoElement {
+    fn render_bins(
+        bins: &[CoverageBin],
+        selected_row: Option<&SelectedRow>,
+        cx: &mut Context<MivonApp>,
+    ) -> impl IntoElement {
         if bins.is_empty() {
             return div().child("Tidak ada coverage bin — jalankan simulasi dulu (F5)");
         }
@@ -70,44 +86,75 @@ impl CoveragePanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
-                    .child("Bin Name")
-                    .child("Type")
-                    .child("Covered")
-                    .child("Total")
-                    .child("Hit Count")
-                    .child("Status"),
+                table::header_row()
+                    .child(div().flex_1().min_w(px(0.0)).child("Bin Name"))
+                    .child(div().w(px(84.0)).flex_shrink_0().child("Type"))
+                    .child(div().w(px(64.0)).flex_shrink_0().child("Covered"))
+                    .child(div().w(px(56.0)).flex_shrink_0().child("Total"))
+                    .child(div().w(px(72.0)).flex_shrink_0().child("Hit Count"))
+                    .child(div().w(px(88.0)).flex_shrink_0().child("Status")),
             )
             .child(div().flex().flex_col().children(bins.iter().map(|bin| {
                 let color = if bin.is_covered {
-                    rgb(0x4ade80)
+                    theme::success()
                 } else {
-                    rgb(0xef4444)
+                    theme::danger()
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
-                    .child(bin.name.clone())
-                    .child(bin.cover_type.clone())
-                    .child(format!("{}", bin.covered))
-                    .child(format!("{}", bin.total))
-                    .child(format!("{}", bin.hit_count))
-                    .child(if bin.is_covered {
+                let selected = matches!(
+                    selected_row,
+                    Some(SelectedRow::CoverageBin(name)) if name == &bin.name
+                );
+                let base = if selected {
+                    table::selected_row()
+                } else {
+                    table::body_row()
+                };
+                let bin_name = bin.name.clone();
+                base.on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.select_row(SelectedRow::CoverageBin(bin_name.clone()));
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(bin.name.clone()),
+                )
+                .child(
+                    div()
+                        .w(px(84.0))
+                        .flex_shrink_0()
+                        .child(bin.cover_type.clone()),
+                )
+                .child(
+                    div()
+                        .w(px(64.0))
+                        .flex_shrink_0()
+                        .child(format!("{}", bin.covered)),
+                )
+                .child(
+                    div()
+                        .w(px(56.0))
+                        .flex_shrink_0()
+                        .child(format!("{}", bin.total)),
+                )
+                .child(
+                    div()
+                        .w(px(72.0))
+                        .flex_shrink_0()
+                        .child(format!("{}", bin.hit_count)),
+                )
+                .child(div().w(px(88.0)).flex_shrink_0().text_color(color).child(
+                    if bin.is_covered {
                         "Covered"
                     } else {
                         "Uncovered"
-                    })
-                    .text_color(color)
+                    },
+                ))
             })))
     }
 }

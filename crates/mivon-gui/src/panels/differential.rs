@@ -2,9 +2,11 @@
 //! Mendeteksi regresi, improvement, behavioral change, dan unchanged.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{GuiState, RegressionType, SignalDiff};
+use crate::theme;
+use crate::ui::table;
 
 pub struct DifferentialPanel;
 
@@ -17,8 +19,8 @@ impl DifferentialPanel {
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child("Differential Analysis")
                 .child("Tidak ada perbandingan run — jalankan dua simulasi dan bandingkan");
         }
@@ -27,15 +29,15 @@ impl DifferentialPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Differential Analysis")
                     .child(div().flex_1().child(""))
                     .child(format!(
@@ -49,16 +51,16 @@ impl DifferentialPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
-                    .child(format!("Regression: {}", comparison.regression_count))
-                    .child(format!("Improvement: {}", comparison.improvement_count))
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
                     .child(format!(
-                        "Behavioral Change: {}",
-                        comparison.behavioral_change_count
-                    ))
-                    .child(format!("Unchanged: {}", comparison.unchanged_count))
-                    .child(format!("Coverage Delta: {:.1}%", comparison.coverage_delta)),
+                        "Regression: {}  ·  Improvement: {}  ·  Behavioral Change: {}  ·  Unchanged: {}  ·  Coverage Delta: {:.1}%",
+                        comparison.regression_count,
+                        comparison.improvement_count,
+                        comparison.behavioral_change_count,
+                        comparison.unchanged_count,
+                        comparison.coverage_delta
+                    )),
             )
             .child(
                 div()
@@ -71,8 +73,8 @@ impl DifferentialPanel {
                 div()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
-                    .text_color(rgb(0x94a3b8))
+                    .bg(theme::border())
+                    .text_color(theme::text_muted())
                     .child(format!(
                         "Timing Deltas: {} | Assertion Diffs: {}",
                         comparison.timing_deltas.len(),
@@ -90,13 +92,7 @@ impl DifferentialPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Signal")
                     .child("Value A")
                     .child("Value B")
@@ -105,19 +101,13 @@ impl DifferentialPanel {
             )
             .child(div().flex().flex_col().children(diffs.iter().map(|diff| {
                 let color = match diff.regression_type {
-                    RegressionType::Regression => rgb(0xef4444),
-                    RegressionType::NewFailure => rgb(0xf59e0b),
-                    RegressionType::Improvement => rgb(0x4ade80),
-                    RegressionType::BehavioralChange => rgb(0x0ea5e9),
-                    RegressionType::Unchanged => rgb(0x94a3b8),
+                    RegressionType::Regression => theme::danger(),
+                    RegressionType::NewFailure => theme::warn(),
+                    RegressionType::Improvement => theme::success(),
+                    RegressionType::BehavioralChange => theme::accent(),
+                    RegressionType::Unchanged => theme::text_muted(),
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(diff.name.clone())
                     .child(diff.value_a.clone())
                     .child(diff.value_b.clone())

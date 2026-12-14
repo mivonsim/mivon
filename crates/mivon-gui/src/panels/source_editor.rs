@@ -1,7 +1,8 @@
 //! Source editor panel — tampilan read-only untuk file sumber RTL aktif.
 
+use crate::theme;
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 use std::path::Path;
 
 pub struct SourceEditorPanel;
@@ -22,20 +23,20 @@ impl SourceEditorPanel {
             .flex_col()
             .flex_1()
             .min_h(px(0.0))
-            .bg(rgb(0x0f172a))
-            .text_color(rgb(0xe2e8f0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x151b2b))
+                    .bg(theme::card())
                     .child(title),
             )
             .child(if let Some(error) = source_error {
                 div()
                     .px(px(12.0))
                     .py(px(10.0))
-                    .text_color(rgb(0xf87171))
+                    .text_color(theme::danger())
                     .child(error.to_string())
                     .into_any_element()
             } else if let Some(text) = source_text {
@@ -52,7 +53,7 @@ impl SourceEditorPanel {
                 div()
                     .px(px(12.0))
                     .py(px(10.0))
-                    .text_color(rgb(0x94a3b8))
+                    .text_color(theme::text_muted())
                     .child("Select a source file to view its contents.")
                     .into_any_element()
             })

@@ -3,9 +3,11 @@
 //! dan clock domain.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{GuiState, TraceEvent};
+use crate::theme;
+use crate::ui::table;
 
 pub struct EventTracePanel;
 
@@ -27,8 +29,8 @@ impl EventTracePanel {
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child("Tidak ada event trace — jalankan simulasi dulu (F5)");
         }
 
@@ -36,15 +38,15 @@ impl EventTracePanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Event Trace")
                     .child(div().flex_1().child(format!("Events: {}", events.len()))),
             )
@@ -56,7 +58,7 @@ impl EventTracePanel {
                         .gap(px(4.0))
                         .child("🔍 ")
                         .child(div().flex_1().child(filter.clone()))
-                        .text_color(rgb(0x94a3b8)),
+                        .text_color(theme::text_muted()),
                 ),
             )
             .child(
@@ -73,13 +75,7 @@ impl EventTracePanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Time")
                     .child("Component")
                     .child("Event")
@@ -87,13 +83,7 @@ impl EventTracePanel {
                     .child("Type"),
             )
             .child(div().flex().flex_col().children(events.iter().map(|event| {
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(format!("{} ns", event.t))
                     .child("Component")
                     .child(event.name.clone())

@@ -3,9 +3,11 @@
 //! causality.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{CausalEdge, EdgeType, GuiState};
+use crate::theme;
+use crate::ui::table;
 
 pub struct CausalGraphPanel;
 
@@ -18,8 +20,8 @@ impl CausalGraphPanel {
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child("Causal Dependency Graph")
                 .child("Tidak ada causal graph — jalankan simulasi dulu (F5)");
         }
@@ -31,15 +33,15 @@ impl CausalGraphPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Causal Dependency Graph")
                     .child(div().flex_1().child(format!(
                         "Nodes: {} | Edges: {} (observed: {}, inferred: {})",
@@ -70,14 +72,7 @@ impl CausalGraphPanel {
             .flex_col()
             .child("Nodes:")
             .child(div().flex().flex_col().children(nodes.iter().map(|node| {
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
-                    .child(format!("{} [{}]", node.label, node.node_type))
+                table::body_row().child(format!("{} [{}]", node.label, node.node_type))
             })))
     }
 
@@ -88,9 +83,9 @@ impl CausalGraphPanel {
             .child("Edges:")
             .child(div().flex().flex_col().children(edges.iter().map(|edge| {
                 let _color = if edge.observed {
-                    rgb(0x0ea5e9) // cyan for observed
+                    theme::accent() // cyan for observed
                 } else {
-                    rgb(0xf59e0b) // amber for inferred
+                    theme::warn() // amber for inferred
                 };
                 let type_label = match edge.edge_type {
                     EdgeType::Combinational => "Comb",
@@ -98,13 +93,7 @@ impl CausalGraphPanel {
                     EdgeType::Clock => "Clk",
                     EdgeType::Reset => "Rst",
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(format!("{} → {} [{}]", edge.from, edge.to, type_label))
                     .child(if edge.observed {
                         "observed"
@@ -112,9 +101,9 @@ impl CausalGraphPanel {
                         "inferred"
                     })
                     .text_color(if edge.observed {
-                        rgb(0x4ade80)
+                        theme::success()
                     } else {
-                        rgb(0xf59e0b)
+                        theme::warn()
                     })
             })))
     }

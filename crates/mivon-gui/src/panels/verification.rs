@@ -2,9 +2,11 @@
 //! dan verification matrix per subsystem.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{GuiState, TestResult, VerificationMatrixRow, VerificationStatus};
+use crate::theme;
+use crate::ui::table;
 
 pub struct VerificationPanel;
 
@@ -28,15 +30,15 @@ impl VerificationPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Verification Center")
                     .child(div().flex_1().child(""))
                     .child(format!("Tests: {} / {}", passed_tests, total_tests)),
@@ -47,11 +49,13 @@ impl VerificationPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
-                    .child(format!("Assertions: {pass} pass, {fail} fail"))
-                    .child(format!("Checker Results: {}", state.checker_results.len()))
-                    .child(format!("Test Runs: {}", total_tests)),
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
+                    .child(format!(
+                        "Assertions: {pass} pass, {fail} fail  ·  Checker Results: {}  ·  Test Runs: {}",
+                        state.checker_results.len(),
+                        total_tests
+                    )),
             )
             .child(
                 div()
@@ -71,13 +75,7 @@ impl VerificationPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Subsystem")
                     .child("Tests")
                     .child("Pass")
@@ -87,16 +85,10 @@ impl VerificationPanel {
             )
             .child(div().flex().flex_col().children(matrix.iter().map(|row| {
                 let status_color = match row.status {
-                    VerificationStatus::Pass => rgb(0x4ade80),
-                    VerificationStatus::Fail => rgb(0xef4444),
+                    VerificationStatus::Pass => theme::success(),
+                    VerificationStatus::Fail => theme::danger(),
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(row.subsystem.clone())
                     .child(format!("{}", row.tests))
                     .child(format!("{}", row.pass))

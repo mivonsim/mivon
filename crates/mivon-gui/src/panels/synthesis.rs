@@ -1,52 +1,61 @@
-//! Synthesis Panel — SYN check, utilization, timing, area report.
+//! Synthesis Panel — menampilkan laporan sintesis nyata (`state.synth_report`).
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::GuiState;
+use crate::{theme, ui};
 
 pub struct SynthesisPanel;
 
 impl SynthesisPanel {
     pub fn render(state: &GuiState) -> impl IntoElement {
-        let _ = state;
+        let body = match &state.synth_report {
+            Some(rep) => div()
+                .id("synth-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(px(0.0))
+                .gap(px(theme::SP2))
+                .overflow_y_scroll()
+                .child(ui::stat_row("Status", if rep.ok { "OK" } else { "FAIL" }))
+                .child(block("SYN Check", &rep.syn_check))
+                .child(block("Utilization", &rep.util))
+                .child(block("FSM", &rep.fsm))
+                .child(block("Timing", &rep.timing))
+                .child(block("Area", &rep.area))
+                .into_any_element(),
+            None => div()
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_SM))
+                .child("Belum dijalankan — compile lalu jalankan sintesis.")
+                .into_any_element(),
+        };
 
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .bg(rgb(0x262626))
-                    .child("Synthesis")
-                    .child(div().flex_1().child(""))
-                    .child("SYN Check · Utilization · Timing · Area"),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .px(px(16.0))
-                    .py(px(12.0))
-                    .child("SYN Check: Not run")
-                    .child("Utilization: N/A")
-                    .child("Timing: N/A ns")
-                    .child("Area: N/A mm²")
-                    .child("")
-                    .child("SYN-1: Combinational logic check")
-                    .child("SYN-2: Sequential logic check")
-                    .child("SYN-3: Clock domain check")
-                    .child("SYN-4: Reset domain check")
-                    .child("SYN-5: FSM check")
-                    .child("SYN-6: Memory check")
-                    .child("SYN-7: IO check")
-                    .child("SYN-8: Power check")
-                    .child("SYN-9: Formal equivalence check"),
-            )
+        ui::panel(
+            "Synthesis",
+            Some("SYN check · utilization · timing".to_string()),
+            body,
+        )
     }
+}
+
+fn block(title: &str, text: &str) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(theme::SP1))
+        .child(
+            div()
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_XS))
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .text_color(theme::text())
+                .text_size(px(theme::FONT_SM))
+                .child(text.to_string()),
+        )
 }

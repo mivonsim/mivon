@@ -3,9 +3,10 @@
 //! dan Review.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{GuiState, WorkspacePreset};
+use crate::theme;
 
 pub struct WorkspacePresetsPanel;
 
@@ -17,15 +18,15 @@ impl WorkspacePresetsPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Workspace Presets")
                     .child(div().flex_1().child(""))
                     .child(format!("Current: {:?}", current_preset)),
@@ -83,19 +84,19 @@ impl WorkspacePresetsPanel {
         is_active: bool,
     ) -> impl IntoElement {
         let bg_color = if is_active {
-            rgb(0x3a3a3a)
+            theme::border_soft()
         } else {
-            rgb(0x171717)
+            theme::surface()
         };
         let border_color = if is_active {
-            rgb(0x0ea5e9)
+            theme::accent()
         } else {
-            rgb(0x3a3a3a)
+            theme::border_soft()
         };
         let text_color = if is_active {
-            rgb(0x0ea5e9)
+            theme::accent()
         } else {
-            rgb(0xe0e0e0)
+            theme::text()
         };
 
         div()
@@ -110,9 +111,9 @@ impl WorkspacePresetsPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_b_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child(title.to_string())
                     .child(div().flex_1().child(""))
                     .child(if is_active { "Active" } else { "Select" })

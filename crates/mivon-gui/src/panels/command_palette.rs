@@ -1,9 +1,10 @@
 //! Command Palette — akses cepat ke semua aksi GUI melalui pencarian fuzzy.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, AnyElement, IntoElement};
+use gpui::{div, px, AnyElement, IntoElement};
 
 use crate::state::GuiState;
+use crate::theme;
 
 pub struct CommandPalette {
     open: bool,
@@ -81,14 +82,14 @@ impl CommandPalette {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x171717))
+            .bg(theme::surface())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Command Palette")
                     .child(div().flex_1().child(""))
                     .child("Esc to close"),
@@ -108,23 +109,26 @@ impl CommandPalette {
                     .flex_col()
                     .children(filtered.iter().enumerate().map(|(i, action)| {
                         let is_selected = i == self.selected;
-                        div()
+                        let mut row = div()
                             .flex()
                             .flex_row()
                             .px(px(8.0))
                             .py(px(4.0))
                             .bg(if is_selected {
-                                rgb(0x3a3a3a)
+                                theme::border_soft()
                             } else {
-                                rgb(0x171717)
+                                theme::surface()
                             })
                             .text_color(if is_selected {
-                                rgb(0x0ea5e9)
+                                theme::accent()
                             } else {
-                                rgb(0xe0e0e0)
+                                theme::text()
                             })
-                            .child(format!("{}. {}", i + 1, action))
-                            .into_any_element()
+                            .child(format!("{}. {}", i + 1, action));
+                        if !is_selected {
+                            row = row.hover(|style| style.bg(theme::row_hover()));
+                        }
+                        row.into_any_element()
                     })),
             )
             .into_any_element()

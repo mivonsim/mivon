@@ -1,49 +1,77 @@
-//! Formal Panel — BMC, property checking, connectivity verification.
+//! Formal Panel — menampilkan hasil BMC nyata (`state.formal_report`).
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::GuiState;
+use crate::{theme, ui};
 
 pub struct FormalPanel;
 
 impl FormalPanel {
     pub fn render(state: &GuiState) -> impl IntoElement {
-        let _ = state;
+        let body = match &state.formal_report {
+            Some(rep) => {
+                let results = rep.results.iter().map(|(name, status)| {
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(theme::SP2))
+                        .py(px(1.0))
+                        .text_size(px(theme::FONT_SM))
+                        .child(
+                            div()
+                                .text_color(theme::text())
+                                .w(px(200.0))
+                                .truncate()
+                                .child(name.clone()),
+                        )
+                        .child(div().text_color(theme::text_muted()).child(status.clone()))
+                });
 
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
-            .child(
+                let connectivity = rep.connectivity.iter().map(|(a, b, status)| {
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(theme::SP2))
+                        .py(px(1.0))
+                        .text_size(px(theme::FONT_SM))
+                        .child(
+                            div()
+                                .text_color(theme::text())
+                                .child(format!("{} → {}", a, b)),
+                        )
+                        .child(div().text_color(theme::text_muted()).child(status.clone()))
+                });
+
                 div()
+                    .id("formal-scroll")
                     .flex()
-                    .flex_row()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .bg(rgb(0x262626))
-                    .child("Formal Verification")
-                    .child(div().flex_1().child(""))
-                    .child("BMC · Property · Connectivity"),
-            )
-            .child(
-                div()
+                    .flex_col()
                     .flex_1()
-                    .px(px(16.0))
-                    .py(px(12.0))
-                    .child("BMC Depth: N/A")
-                    .child("Properties: N/A")
-                    .child("Passed: N/A")
-                    .child("Failed: N/A")
-                    .child("")
-                    .child("Formal checks:")
-                    .child("• Property verification (ENT-24)")
-                    .child("• Connectivity check")
-                    .child("• Deadlock detection")
-                    .child("• Livelock detection")
-                    .child("• Reachability analysis"),
-            )
+                    .min_h(px(0.0))
+                    .gap(px(theme::SP1))
+                    .overflow_y_scroll()
+                    .child(ui::stat_row("Status", if rep.ok { "OK" } else { "FAIL" }))
+                    .child(ui::stat_row(
+                        "Passed",
+                        format!("{} / {}", rep.passed, rep.total),
+                    ))
+                    .children(results)
+                    .children(connectivity)
+                    .into_any_element()
+            }
+            None => div()
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_SM))
+                .child("Belum dijalankan — compile lalu jalankan formal verification.")
+                .into_any_element(),
+        };
+
+        ui::panel(
+            "Formal Verification",
+            Some("BMC · property · connectivity".to_string()),
+            body,
+        )
     }
 }

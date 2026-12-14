@@ -1,9 +1,11 @@
 //! Tool & Environment Manager panel — melihat semua dependency dalam simulation workflow.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::GuiState;
+use crate::theme;
+use crate::ui::table;
 
 pub struct ToolEnvironmentPanel;
 
@@ -15,15 +17,15 @@ impl ToolEnvironmentPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Tool & Environment Manager")
                     .child(div().flex_1().child(""))
                     .child(format!("Simulator: {}", env.simulator.version)),
@@ -48,13 +50,7 @@ impl ToolEnvironmentPanel {
                             .flex_col()
                             .gap(px(2.0))
                             .children(env.analysis.iter().map(|t| {
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .px(px(4.0))
-                                    .py(px(2.0))
-                                    .bg(rgb(0x171717))
-                                    .text_color(rgb(0xe0e0e0))
+                                table::body_row()
                                     .child(format!("• {} v{}", t.name, t.version))
                                     .child(div().flex_1().child(""))
                                     .child(format!("{} capabilities", t.capabilities.len()))
@@ -64,13 +60,7 @@ impl ToolEnvironmentPanel {
                     .child("Integrations:")
                     .child(div().flex().flex_col().gap(px(2.0)).children(
                         env.integrations.iter().map(|i| {
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
+                            table::body_row()
                                 .child(format!("• {} ({})", i.name, i.supported_formats.join(", ")))
                                 .child(div().flex_1().child(""))
                                 .child(if i.enabled { "Enabled" } else { "Disabled" })
@@ -93,13 +83,7 @@ impl ToolEnvironmentPanel {
                     .child("Environment:")
                     .child(div().flex().flex_col().gap(px(2.0)).children(
                         env.environment.iter().map(|e| {
-                            div()
-                                .flex()
-                                .flex_row()
-                                .px(px(4.0))
-                                .py(px(2.0))
-                                .bg(rgb(0x171717))
-                                .text_color(rgb(0xe0e0e0))
+                            table::body_row()
                                 .child(format!("• {} v{} ({})", e.name, e.version, e.build_id))
                         }),
                     )),

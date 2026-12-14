@@ -2,12 +2,13 @@
 //! selective signal recording, disk usage monitoring.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{
     DataTraceManagement, SelectiveSignalRecording, SignalRecordingProfile, TraceStorageConfig,
     TraceStorageStats,
 };
+use crate::theme;
 
 pub struct DataTraceManagementPanel;
 
@@ -19,15 +20,15 @@ impl DataTraceManagementPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Data & Trace Management")
                     .child(div().flex_1().child(""))
                     .child(format!("Usage: {:.1}%", dtm.storage_stats.usage_percent))
@@ -37,9 +38,9 @@ impl DataTraceManagementPanel {
                         "OK".to_string()
                     })
                     .text_color(if dtm.storage_stats.is_over_quota {
-                        rgb(0xef4444)
+                        theme::danger()
                     } else {
-                        rgb(0x4ade80)
+                        theme::success()
                     }),
             )
             .child(
@@ -63,20 +64,20 @@ impl DataTraceManagementPanel {
         div()
             .flex()
             .flex_col()
-            .bg(rgb(0x171717))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(0x3a3a3a))
+            .border_color(theme::border_soft())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_b_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child("Trace Storage Config")
-                    .text_color(rgb(0xe0e0e0)),
+                    .text_color(theme::text()),
             )
             .child(
                 div()
@@ -114,20 +115,20 @@ impl DataTraceManagementPanel {
         div()
             .flex()
             .flex_col()
-            .bg(rgb(0x171717))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(0x3a3a3a))
+            .border_color(theme::border_soft())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_b_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child("Storage Stats")
-                    .text_color(rgb(0xe0e0e0)),
+                    .text_color(theme::text()),
             )
             .child(
                 div()
@@ -147,9 +148,9 @@ impl DataTraceManagementPanel {
                         if stats.is_over_quota { "Yes" } else { "No" }
                     ))
                     .text_color(if stats.is_over_quota {
-                        rgb(0xef4444)
+                        theme::danger()
                     } else {
-                        rgb(0xe0e0e0)
+                        theme::text()
                     }),
             )
     }
@@ -158,20 +159,20 @@ impl DataTraceManagementPanel {
         div()
             .flex()
             .flex_col()
-            .bg(rgb(0x171717))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(0x3a3a3a))
+            .border_color(theme::border_soft())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_b_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child("Recording Profile")
-                    .text_color(rgb(0xe0e0e0)),
+                    .text_color(theme::text()),
             )
             .child(
                 div()
@@ -192,20 +193,20 @@ impl DataTraceManagementPanel {
         div()
             .flex()
             .flex_col()
-            .bg(rgb(0x171717))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(0x3a3a3a))
+            .border_color(theme::border_soft())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_b_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child("Selective Signal Recording")
-                    .text_color(rgb(0xe0e0e0)),
+                    .text_color(theme::text()),
             )
             .child(
                 div()
@@ -253,20 +254,20 @@ impl DataTraceManagementPanel {
         div()
             .flex()
             .flex_col()
-            .bg(rgb(0x171717))
+            .bg(theme::surface())
             .border_1()
-            .border_color(rgb(0x3a3a3a))
+            .border_color(theme::border_soft())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x1a1a1a))
+                    .bg(theme::card_alt())
                     .border_b_1()
-                    .border_color(rgb(0x3a3a3a))
+                    .border_color(theme::border_soft())
                     .child("Storage Controls")
-                    .text_color(rgb(0xe0e0e0)),
+                    .text_color(theme::text()),
             )
             .child(
                 div()

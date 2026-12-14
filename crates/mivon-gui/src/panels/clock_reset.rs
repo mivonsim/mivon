@@ -1,9 +1,11 @@
 //! Clock, Reset & Timing Investigation — clock domain, reset, dan CDC analysis.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, IntoElement};
 
 use crate::state::{CdcInfo, ClockInfo, GuiState, ResetInfo};
+use crate::theme;
+use crate::ui::table;
 
 pub struct ClockResetPanel;
 
@@ -15,24 +17,23 @@ impl ClockResetPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Clock, Reset & Timing Investigation")
                     .child(div().flex_1().child(""))
                     .child(format!(
-                        "Clocks: {} | Resets: {}",
-                        info.total_clocks, info.total_resets
-                    ))
-                    .child(format!(
-                        "Unstable: {} | Asserted: {}",
-                        info.unstable_clocks, info.asserted_resets
+                        "Clocks: {}  ·  Resets: {}  ·  Unstable: {}  ·  Asserted: {}",
+                        info.total_clocks,
+                        info.total_resets,
+                        info.unstable_clocks,
+                        info.asserted_resets
                     )),
             )
             .child(
@@ -65,13 +66,7 @@ impl ClockResetPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Name")
                     .child("Path")
                     .child("Freq (MHz)")
@@ -84,17 +79,11 @@ impl ClockResetPanel {
             )
             .child(div().flex().flex_col().children(clocks.iter().map(|c| {
                 let stable_color = if c.is_stable {
-                    rgb(0x4ade80)
+                    theme::success()
                 } else {
-                    rgb(0xef4444)
+                    theme::danger()
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(c.name.clone())
                     .child(c.path.clone())
                     .child(format!("{:.1}", c.frequency_mhz))
@@ -121,13 +110,7 @@ impl ClockResetPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Name")
                     .child("Path")
                     .child("Polarity")
@@ -138,17 +121,11 @@ impl ClockResetPanel {
             )
             .child(div().flex().flex_col().children(resets.iter().map(|r| {
                 let asserted_color = if r.is_asserted {
-                    rgb(0xef4444)
+                    theme::danger()
                 } else {
-                    rgb(0x4ade80)
+                    theme::success()
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(r.name.clone())
                     .child(r.path.clone())
                     .child(r.polarity.clone())
@@ -169,13 +146,7 @@ impl ClockResetPanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("Source Domain")
                     .child("Dest Domain")
                     .child("Crossing Path")
@@ -184,17 +155,11 @@ impl ClockResetPanel {
             )
             .child(div().flex().flex_col().children(cdc_paths.iter().map(|c| {
                 let risk_color = match c.risk_level.as_str() {
-                    "high" => rgb(0xef4444),
-                    "medium" => rgb(0xf59e0b),
-                    _ => rgb(0x4ade80),
+                    "high" => theme::danger(),
+                    "medium" => theme::warn(),
+                    _ => theme::success(),
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
+                table::body_row()
                     .child(c.source_domain.clone())
                     .child(c.dest_domain.clone())
                     .child(c.crossing_path.clone())

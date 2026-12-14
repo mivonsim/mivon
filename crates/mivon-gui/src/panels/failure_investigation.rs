@@ -2,23 +2,30 @@
 //! subsystem dengan klasifikasi failure dan konteks investigasi lengkap.
 
 use gpui::prelude::*;
-use gpui::{div, px, rgb, IntoElement};
+use gpui::{div, px, Context, IntoElement};
 
-use crate::state::{FailureCategory, FailureInfo, FailureSeverity, GuiState};
+use crate::app::MivonApp;
+use crate::state::{FailureCategory, FailureInfo, FailureSeverity, GuiState, SelectedRow};
+use crate::theme;
+use crate::ui::table;
 
 pub struct FailureInvestigationPanel;
 
 impl FailureInvestigationPanel {
-    pub fn render(state: &GuiState) -> impl IntoElement {
+    pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> impl IntoElement {
         let failures = &state.failures;
+        let selected_label = match &state.selected_row {
+            Some(SelectedRow::Failure(id)) => id.clone(),
+            _ => "—".to_string(),
+        };
 
         if failures.is_empty() {
             return div()
                 .flex()
                 .flex_col()
                 .size_full()
-                .bg(rgb(0x0f0f0f))
-                .text_color(rgb(0x888888))
+                .bg(theme::bg())
+                .text_color(theme::text_dim())
                 .child("Failure Investigation Center")
                 .child("Tidak ada failure yang tercatat");
         }
@@ -40,21 +47,21 @@ impl FailureInvestigationPanel {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(0x0f0f0f))
-            .text_color(rgb(0xe0e0e0))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .px(px(12.0))
                     .py(px(8.0))
-                    .bg(rgb(0x262626))
+                    .bg(theme::border())
                     .child("Failure Investigation Center")
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(format!("Failures: {}", failures.len())),
-                    ),
+                    .child(div().flex_1().child(format!(
+                        "Failures: {}  ·  Selected: {}",
+                        failures.len(),
+                        selected_label
+                    ))),
             )
             .child(
                 div()
@@ -62,33 +69,36 @@ impl FailureInvestigationPanel {
                     .flex_row()
                     .px(px(12.0))
                     .py(px(4.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0x94a3b8))
-                    .child(format!("Critical: {}", critical_count))
-                    .child(format!("Major: {}", major_count))
-                    .child(format!("Minor: {}", minor_count)),
+                    .bg(theme::surface())
+                    .text_color(theme::text_muted())
+                    .child(format!(
+                        "Critical: {}  ·  Major: {}  ·  Minor: {}",
+                        critical_count, major_count, minor_count
+                    )),
             )
             .child(
                 div()
                     .flex_1()
                     .px(px(8.0))
                     .py(px(4.0))
-                    .child(Self::render_failure_table(failures)),
+                    .child(Self::render_failure_table(
+                        failures,
+                        state.selected_row.as_ref(),
+                        cx,
+                    )),
             )
     }
 
-    fn render_failure_table(failures: &[FailureInfo]) -> impl IntoElement {
+    fn render_failure_table(
+        failures: &[FailureInfo],
+        selected_row: Option<&SelectedRow>,
+        cx: &mut Context<MivonApp>,
+    ) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x1a1a1a))
-                    .text_color(rgb(0x666666))
+                table::header_row()
                     .child("ID")
                     .child("Category")
                     .child("Severity")
@@ -99,26 +109,36 @@ impl FailureInvestigationPanel {
             )
             .child(div().flex().flex_col().children(failures.iter().map(|f| {
                 let severity_color = match f.severity {
-                    FailureSeverity::Critical => rgb(0xef4444),
-                    FailureSeverity::Major => rgb(0xf59e0b),
-                    FailureSeverity::Minor => rgb(0xeab308),
-                    FailureSeverity::Info => rgb(0x0ea5e9),
+                    FailureSeverity::Critical => theme::danger(),
+                    FailureSeverity::Major => theme::warn(),
+                    FailureSeverity::Minor => theme::warn(),
+                    FailureSeverity::Info => theme::accent(),
                 };
-                div()
-                    .flex()
-                    .flex_row()
-                    .px(px(4.0))
-                    .py(px(2.0))
-                    .bg(rgb(0x171717))
-                    .text_color(rgb(0xe0e0e0))
-                    .child(f.id.clone())
-                    .child(Self::cat_label(f.category))
-                    .child(Self::severity_str(f.severity))
-                    .text_color(severity_color)
-                    .child(f.module.clone())
-                    .child(f.instance.clone())
-                    .child(f.status.clone())
-                    .child(format!("{} ns", f.sim_time))
+                let selected = matches!(
+                    selected_row,
+                    Some(SelectedRow::Failure(id)) if id == &f.id
+                );
+                let base = if selected {
+                    table::selected_row()
+                } else {
+                    table::body_row()
+                };
+                let failure_id = f.id.clone();
+                base.on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.select_row(SelectedRow::Failure(failure_id.clone()));
+                        cx.notify();
+                    }),
+                )
+                .child(f.id.clone())
+                .child(Self::cat_label(f.category))
+                .child(Self::severity_str(f.severity))
+                .text_color(severity_color)
+                .child(f.module.clone())
+                .child(f.instance.clone())
+                .child(f.status.clone())
+                .child(format!("{} ns", f.sim_time))
             })))
     }
 
