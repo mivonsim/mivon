@@ -119,14 +119,15 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 
 | Perintah | Status |
 | --- | --- |
-| `machine create <name> [--arch] [--profile] [--config]` | ✅ |
-| `machine list [--json]` | ✅ |
-| `machine inspect <name> [--json]` | ✅ |
-| `machine start <name> [--load-elf] [--boot-iso] [--max-steps] [--serial] [--record-transactions]` | ✅ (RV32 ELF, x86 ISO) |
-| `machine stop <name>` / `machine reset <name>` | ✅ (status lifecycle) |
-| `machine snapshot <name> [--output] [--at-steps N]` | ✅ (`MIVSNAP1`) |
-| `machine restore <name> --input <path>` | ✅ |
-| `machine clone/export/import` | ✅ |
+| `vm` (emulasi langsung) `[--targets] [--run] [--load-elf] [--boot-iso] [...]` | ✅ |
+| `vm create <name> [--arch] [--profile] [--config]` | ✅ |
+| `vm list [--json]` | ✅ |
+| `vm inspect <name> [--json]` | ✅ |
+| `vm start <name> [--load-elf] [--boot-iso] [--max-steps] [--serial] [--record-transactions]` | ✅ (RV32 ELF, x86 ISO) |
+| `vm stop <name>` / `vm reset <name>` | ✅ (status lifecycle) |
+| `vm snapshot <name> [--output] [--at-steps N]` | ✅ (`MIVSNAP1`) |
+| `vm restore <name> --input <path>` | ✅ |
+| `vm clone/export/import` | ✅ |
 | `rtl inspect/validate` | ✅ |
 | `trace record/replay` | ✅ |
 | `debug attach` | ✅ |
@@ -146,16 +147,16 @@ lalu `stopped` setelah selesai atau gagal. Media boot saat ini:
 - `--load-elf <elf>` — interpreter RV32 sampai `ebreak`/trap.
 - `--boot-iso <iso>` — x86 real-mode El Torito (atau `iso = "..."` di TOML).
 
-`machine stop` bersifat idempoten dan menandai status `stopped`; ia belum
-menghentikan proses background (start masih foreground). `machine reset`
+`vm stop` bersifat idempoten dan menandai status `stopped`; ia belum
+menghentikan proses background (start masih foreground). `vm reset`
 mengembalikan status ke `stopped` tanpa mengubah konfigurasi.
 
-`machine snapshot` menjalankan machine sampai `--at-steps` lalu menyimpan
+`vm snapshot` menjalankan machine sampai `--at-steps` lalu menyimpan
 checkpoint `MIVSNAP1` (CPU + memori sparse + counter). Default output:
-`<machine>/snapshots/snapshot.mivsnap`. `machine restore` memuat checkpoint,
+`<machine>/snapshots/snapshot.mivsnap`. `vm restore` memuat checkpoint,
 memvalidasi memory map (nama/base/size harus sama), lalu melanjutkan eksekusi;
 `--load-elf`/`--boot-iso` harus sama dengan saat snapshot dibuat.
-`machine start` juga menerima `--snapshot-load`/`--snapshot-save` untuk alur
+`vm start` juga menerima `--snapshot-load`/`--snapshot-save` untuk alur
 yang sama tanpa perintah terpisah.
 
 E2E: `tests/machine_cli.rs` (create → list JSON → inspect JSON, duplikat,
@@ -166,7 +167,7 @@ media, stop/reset idempoten, snapshot → restore → lanjut sampai ebreak).
 
 | Perintah | Fungsi |
 | --- | --- |
-| `rtl inspect <target> [--top] [--memory-map]` | Dump MHIR / memory map (jalur yang sama dengan `emu --dump-mhir`) |
+| `rtl inspect <target> [--top] [--memory-map]` | Dump MHIR / memory map (jalur yang sama dengan `vm --dump-mhir`) |
 | `rtl validate <target> [--top] [--json]` | Parse + elaborate saja; laporan `valid/top/modules` |
 
 Keduanya menerima `-I`/`-D` dan target file/direktori/file list. E2E:
