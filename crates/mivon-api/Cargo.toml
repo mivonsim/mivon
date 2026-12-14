@@ -14,7 +14,7 @@ mivon-simulator = { path = "../mivon-simulator" }
 mivon-mv = { path = "../mivon-mv" }
 mivon-env = { path = "../mivon-env" }
 mivon-tools = { path = "../mivon-tools" }
-mivon-emu = { path = "../mivon-emu" }
+mivon-vm = { path = "../mivon-vm" }
 mivon-formal = { path = "../mivon-formal", optional = true }
 mivon-gui = { path = "../mivon-gui" }
 
@@ -23,5 +23,5 @@ mivon-gui = { path = "../mivon-gui" }
 lsp = ["mivon-env/lsp"]
 # Formal verification (Z3 SMT solver + BMC engine)
 formal = ["dep:mivon-formal", "mivon-formal/formal"]
-# Window display emulator (minifb framebuffer) — mivon emu --window
-window = ["mivon-emu/window"]
+# Window display emulator (minifb framebuffer) — mivon vm --window
+window = ["mivon-vm/window"]

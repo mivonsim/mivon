@@ -18,7 +18,7 @@ struct Sandbox {
 impl Sandbox {
     fn new(tag: &str) -> Self {
         let dir = std::env::temp_dir().join(format!(
-            "mivon_machine_it_{}_{}_{:?}",
+            "mivon_vm_it_{}_{}_{:?}",
             tag,
             std::process::id(),
             std::thread::current().id()

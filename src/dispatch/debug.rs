@@ -17,7 +17,7 @@ pub(crate) fn dispatch_debug(a: &crate::cli::DebugArgs) -> ! {
             .clone()
             .or_else(|| std::env::var("MIVON_MACHINES_DIR").ok())
             .unwrap_or_else(|| "machines".to_string());
-        let mgr = mivon_machine::Manager::new(&root);
+        let mgr = mivon_vm::Manager::new(&root);
 
         match &a.cmd {
             DebugCmd::Attach(att) => {
@@ -33,9 +33,9 @@ pub(crate) fn dispatch_debug(a: &crate::cli::DebugArgs) -> ! {
                     (None, None) => Some(10_000),
                 };
 
-                let outcome = mivon_machine::runner::run(
+                let outcome = mivon_vm::runner::run(
                     &dir,
-                    &mivon_machine::RunOptions {
+                    &mivon_vm::RunOptions {
                         load_elf: att.load_elf.as_deref().map(PathBuf::from),
                         boot_iso: att.boot_iso.as_deref().map(PathBuf::from),
                         max_steps,

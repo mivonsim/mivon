@@ -3852,11 +3852,9 @@ dependencies = [
  "mivon-core",
  "mivon-diag",
  "mivon-elaboration",
- "mivon-emu",
  "mivon-env",
  "mivon-gui",
  "mivon-ir",
- "mivon-machine",
  "mivon-mv",
  "mivon-parser",
  "mivon-simulator",
@@ -3867,6 +3865,7 @@ dependencies = [
  "mivon-timing",
  "mivon-tools",
  "mivon-vhdl",
+ "mivon-vm",
  "num_cpus",
  "parking_lot",
  "rand 0.8.6",
@@ -3887,7 +3886,6 @@ dependencies = [
  "mivon-compiler",
  "mivon-core",
  "mivon-elaboration",
- "mivon-emu",
  "mivon-env",
  "mivon-formal",
  "mivon-gui",
@@ -3896,6 +3894,7 @@ dependencies = [
  "mivon-parser",
  "mivon-simulator",
  "mivon-tools",
+ "mivon-vm",
 ]
 
 [[package]]
@@ -3975,22 +3974,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mivon-emu"
-version = "0.1.0"
-dependencies = [
- "memmap2",
- "minifb",
- "mivon-core",
- "mivon-elaboration",
- "mivon-ir",
- "mivon-parser",
- "mivon-simulator",
- "serde",
- "serde_json",
- "toml 0.8.23",
-]
-
-[[package]]
 name = "mivon-env"
 version = "0.3.0"
 dependencies = [
@@ -4065,16 +4048,6 @@ dependencies = [
  "mivon-ast",
  "mivon-core",
  "serde",
-]
-
-[[package]]
-name = "mivon-machine"
-version = "0.1.0"
-dependencies = [
- "mivon-core",
- "mivon-emu",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -4233,6 +4206,22 @@ name = "mivon-vhdl"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "mivon-vm"
+version = "0.1.0"
+dependencies = [
+ "memmap2",
+ "minifb",
+ "mivon-core",
+ "mivon-elaboration",
+ "mivon-ir",
+ "mivon-parser",
+ "mivon-simulator",
+ "serde",
+ "serde_json",
+ "toml 0.8.23",
 ]
 
 [[package]]

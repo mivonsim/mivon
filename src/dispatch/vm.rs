@@ -9,13 +9,9 @@ use std::path::PathBuf;
 use mivon_core::diagnostics::DiagCode;
 use mivon_core::error::SimError;
 
-use crate::cli::VmCmd;
-
 use super::exit_tool;
 
 pub(crate) fn dispatch_vm(a: &crate::cli::VmArgs) -> ! {
-    use crate::cli::VmCmd;
-
     let result: Result<(), SimError> = (|| {
         match &a.cmd {
             None => dispatch_emu_mode(a),
@@ -31,11 +27,11 @@ pub(crate) fn dispatch_vm(a: &crate::cli::VmArgs) -> ! {
 // ═════════════════════════════════════════════════════════════════════════════
 
 fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
-    use mivon_api::emu::config::EmuConfig;
-    use mivon_api::emu::cpu::{CpuCore, RtlLinkedCpu};
-    use mivon_api::emu::machine::Machine;
-    use mivon_api::emu::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
-    use mivon_api::emu::mhir::types::AddressRegion;
+    use mivon_api::vm::config::EmuConfig;
+    use mivon_api::vm::cpu::{CpuCore, RtlLinkedCpu};
+    use mivon_api::vm::machine::Machine;
+    use mivon_api::vm::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
+    use mivon_api::vm::mhir::types::AddressRegion;
     use mivon_core::intern::Symbol;
     use mivon_elaboration::elaborator::ElaborateMode;
 
@@ -89,7 +85,7 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             let mut f = std::fs::File::open(iso_path).map_err(|e| {
                 SimError::with_diag(DiagCode::IoError, format!("{}: {}", iso_path, e))
             })?;
-            let eltorito = mivon_api::emu::iso::parse_eltorito(&mut f)
+            let eltorito = mivon_api::vm::iso::parse_eltorito(&mut f)
                 .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
             if eltorito.entry.media_type != 0 {
                 return Err(SimError::with_diag(
@@ -100,7 +96,7 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                     ),
                 ));
             }
-            mivon_api::emu::iso::read_boot_image(&mut f, &eltorito.entry, 0x10000)
+            mivon_api::vm::iso::read_boot_image(&mut f, &eltorito.entry, 0x10000)
                 .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?
         };
         if bytes.len() < 512 {
@@ -109,10 +105,10 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                 "ISO terlalu kecil (min 512 byte)",
             ));
         }
-        let mut cpu = mivon_api::emu::cpu::x86::X86Cpu::new();
+        let mut cpu = mivon_api::vm::cpu::x86::X86Cpu::new();
         cpu.set_serial_stdio(serial_stdio);
         cpu.disk = Some(Box::new(
-            mivon_api::emu::cpu::x86::FileDisk::open(iso_path)
+            mivon_api::vm::cpu::x86::FileDisk::open(iso_path)
                 .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?,
         ));
         cpu.load_boot_image(&mut memmap, &bytes, 0xE0)
@@ -160,9 +156,9 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             out_push(&mut out, &line);
         }
         if let Some(ref win_arg) = a.window {
-            let cfg = mivon_api::emu::display::DisplayConfig::from_wh(win_arg)
+            let cfg = mivon_api::vm::display::DisplayConfig::from_wh(win_arg)
                 .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
-            let mut disp = mivon_api::emu::display::VgaDisplay::new(cfg);
+            let mut disp = mivon_api::vm::display::VgaDisplay::new(cfg);
             disp.open_window()
                 .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
             let console_str = String::from_utf8_lossy(&result.console);
@@ -235,7 +231,7 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             top,
             ElaborateMode::StrictSimulation,
         )?;
-        let mut m = mivon_api::emu::mhir::extract(&ir);
+        let mut m = mivon_api::vm::mhir::extract(&ir);
         let mut entries: Vec<(Symbol, AddressRegion)> = Vec::new();
         for s in &a.addr {
             let Some((name, rest)) = s.split_once('=') else {
@@ -260,14 +256,14 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                 entries.push((Symbol::intern(name), AddressRegion { base, size }));
             }
         }
-        mivon_api::emu::mhir::extract::apply_address_map(&mut m, &entries);
+        mivon_api::vm::mhir::extract::apply_address_map(&mut m, &entries);
         Some(m)
     };
 
     let mut out = String::new();
     if let Some(mhir) = &mhir {
         if a.dump_memory_map {
-            out_push(&mut out, &mivon_api::emu::dump::dump_memory_map(mhir));
+            out_push(&mut out, &mivon_api::vm::dump::dump_memory_map(mhir));
             if !memmap.regions.is_empty() {
                 out_push(&mut out, "\nMemory regions (host):\n");
                 for r in &memmap.regions {
@@ -290,7 +286,7 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             }
         }
         if a.dump_mhir || !a.dump_memory_map {
-            out_push(&mut out, &mivon_api::emu::dump::dump_mhir(mhir));
+            out_push(&mut out, &mivon_api::vm::dump::dump_mhir(mhir));
         }
     }
 
@@ -306,10 +302,10 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         }
         let bytes = std::fs::read(path)
             .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("{}: {}", path, e)))?;
-        let (hdr, _) = mivon_api::emu::elf::parse_elf(&bytes).map_err(|e| {
+        let (hdr, _) = mivon_api::vm::elf::parse_elf(&bytes).map_err(|e| {
             SimError::with_diag(DiagCode::InvalidSyntax, format!("ELF '{}': {}", path, e))
         })?;
-        let entry = mivon_api::emu::elf::load_elf(&bytes, &mut memmap).map_err(|e| {
+        let entry = mivon_api::vm::elf::load_elf(&bytes, &mut memmap).map_err(|e| {
             SimError::with_diag(DiagCode::InvalidSyntax, format!("ELF '{}': {}", path, e))
         })?;
         elf_entry = Some(entry);
@@ -341,9 +337,9 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         match machine.run() {
             Ok(result) => {
                 if let Some(ref win_arg) = a.window {
-                    let cfg = mivon_api::emu::display::DisplayConfig::from_wh(win_arg)
+                    let cfg = mivon_api::vm::display::DisplayConfig::from_wh(win_arg)
                         .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
-                    let mut disp = mivon_api::emu::display::VgaDisplay::new(cfg);
+                    let mut disp = mivon_api::vm::display::VgaDisplay::new(cfg);
                     disp.open_window()
                         .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
                     let summary = result.summary();
@@ -425,7 +421,7 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                 "--run butuh region RAM",
             ));
         }
-        let mut cpu = mivon_api::emu::cpu::Rv32Cpu::new();
+        let mut cpu = mivon_api::vm::cpu::Rv32Cpu::new();
         cpu.set_pc(entry);
         let max_steps = a.max_steps.unwrap_or(1_000_000);
         let mut machine = Machine::new(Box::new(cpu), memmap, max_steps);
@@ -529,7 +525,7 @@ fn out_push(out: &mut String, s: &str) {
 
 fn emu_snapshot_preflight(
     a: &crate::cli::VmArgs,
-    machine: &mivon_api::emu::machine::Machine,
+    machine: &mivon_api::vm::machine::Machine,
 ) -> Result<(), SimError> {
     if a.snapshot_save.is_some() {
         machine.cpu.snapshot().map_err(|e| {
@@ -541,12 +537,12 @@ fn emu_snapshot_preflight(
 
 fn emu_snapshot_load(
     a: &crate::cli::VmArgs,
-    machine: &mut mivon_api::emu::machine::Machine,
+    machine: &mut mivon_api::vm::machine::Machine,
 ) -> Result<Option<String>, SimError> {
     let Some(path) = a.snapshot_load.as_deref() else {
         return Ok(None);
     };
-    let snap = mivon_api::emu::snapshot::MachineSnapshot::load_file(std::path::Path::new(path))
+    let snap = mivon_api::vm::snapshot::MachineSnapshot::load_file(std::path::Path::new(path))
         .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
     machine.restore(&snap).map_err(|e| {
         SimError::with_diag(DiagCode::InvalidSyntax, format!("--snapshot-load: {}", e))
@@ -559,7 +555,7 @@ fn emu_snapshot_load(
 
 fn emu_snapshot_save(
     a: &crate::cli::VmArgs,
-    machine: &mivon_api::emu::machine::Machine,
+    machine: &mivon_api::vm::machine::Machine,
 ) -> Result<Option<String>, SimError> {
     let Some(path) = a.snapshot_save.as_deref() else {
         return Ok(None);
@@ -576,7 +572,7 @@ fn emu_snapshot_save(
     )))
 }
 
-fn emu_append_serial(out: &mut String, result: &mivon_api::emu::machine::MachineResult) {
+fn emu_append_serial(out: &mut String, result: &mivon_api::vm::machine::MachineResult) {
     if result.console.is_empty() && result.serial.is_empty() {
         return;
     }
@@ -590,13 +586,14 @@ fn emu_append_serial(out: &mut String, result: &mivon_api::emu::machine::Machine
 // ═════════════════════════════════════════════════════════════════════════════
 
 fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Result<(), SimError> {
+    use crate::cli::VmCmd;
     // Root: --root > MIVON_MACHINES_DIR > ./machines.
     let root = a
         .root
         .clone()
         .or_else(|| std::env::var("MIVON_MACHINES_DIR").ok())
         .unwrap_or_else(|| "machines".to_string());
-    let mgr = mivon_machine::Manager::new(&root);
+    let mgr = mivon_vm::Manager::new(&root);
 
     match cmd {
         VmCmd::Create(c) => {
@@ -672,7 +669,7 @@ fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Resu
             }
         }
         VmCmd::Start(s) => {
-            let opts = mivon_machine::RunOptions {
+            let opts = mivon_vm::RunOptions {
                 load_elf: s.load_elf.as_deref().map(PathBuf::from),
                 boot_iso: s.boot_iso.as_deref().map(PathBuf::from),
                 max_steps: s.max_steps,
@@ -689,7 +686,7 @@ fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Resu
         }
         VmCmd::Stop(s) => {
             let state = mgr
-                .set_status(&s.name, mivon_machine::MachineStatus::Stopped)
+                .set_status(&s.name, mivon_vm::MachineStatus::Stopped)
                 .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
             println!(
                 "machine '{}' dihentikan (status: {})",
@@ -699,7 +696,7 @@ fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Resu
         }
         VmCmd::Reset(s) => {
             let state = mgr
-                .set_status(&s.name, mivon_machine::MachineStatus::Stopped)
+                .set_status(&s.name, mivon_vm::MachineStatus::Stopped)
                 .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
             println!(
                 "machine '{}' di-reset (status: {})",
@@ -716,20 +713,20 @@ fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Resu
                 .clone()
                 .map(PathBuf::from)
                 .unwrap_or_else(|| dir.join("snapshots").join("snapshot.mivsnap"));
-            let opts = mivon_machine::RunOptions {
+            let opts = mivon_vm::RunOptions {
                 load_elf: s.load_elf.as_deref().map(PathBuf::from),
                 boot_iso: s.boot_iso.as_deref().map(PathBuf::from),
                 max_steps: Some(s.at_steps),
                 snapshot_save: Some(output.clone()),
                 ..Default::default()
             };
-            let outcome = mivon_machine::runner::run(&dir, &opts)
+            let outcome = mivon_vm::runner::run(&dir, &opts)
                 .map_err(|e| SimError::with_diag(DiagCode::SimulationError, e))?;
             println!("snapshot '{}' disimpan: {}", s.name, output.display());
             println!("  step: {} / cycle: {}", outcome.steps, outcome.cycles);
         }
         VmCmd::Restore(s) => {
-            let opts = mivon_machine::RunOptions {
+            let opts = mivon_vm::RunOptions {
                 load_elf: s.load_elf.as_deref().map(PathBuf::from),
                 boot_iso: s.boot_iso.as_deref().map(PathBuf::from),
                 max_steps: s.max_steps,
@@ -772,19 +769,19 @@ fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Resu
 }
 
 fn run_machine(
-    mgr: &mivon_machine::Manager,
+    mgr: &mivon_vm::Manager,
     name: &str,
-    opts: mivon_machine::RunOptions,
-) -> Result<mivon_machine::RunOutcome, SimError> {
+    opts: mivon_vm::RunOptions,
+) -> Result<mivon_vm::RunOutcome, SimError> {
     let dir = mgr.machine_dir(name);
-    mgr.set_status(name, mivon_machine::MachineStatus::Running)
+    mgr.set_status(name, mivon_vm::MachineStatus::Running)
         .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
-    let outcome = mivon_machine::runner::run(&dir, &opts);
-    let _ = mgr.set_status(name, mivon_machine::MachineStatus::Stopped);
+    let outcome = mivon_vm::runner::run(&dir, &opts);
+    let _ = mgr.set_status(name, mivon_vm::MachineStatus::Stopped);
     outcome.map_err(|e| SimError::with_diag(DiagCode::SimulationError, e))
 }
 
-fn print_outcome(name: &str, outcome: &mivon_machine::RunOutcome, serial: bool) {
+fn print_outcome(name: &str, outcome: &mivon_vm::RunOutcome, serial: bool) {
     println!("\n{}", outcome.summary);
     if serial {
         let mut text = String::new();

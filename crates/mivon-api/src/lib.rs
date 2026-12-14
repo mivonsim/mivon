@@ -41,8 +41,8 @@ pub use mivon_simulator::{debugger, foreign, pli, scheduler, simulator, vhpi, vp
 pub use mivon_mv as mv;
 
 // ── Emulator (EMULATOR.md) — Hardware-Software Emulator; R0: MHIR ──
-// `mivon::emu::mhir::*` di main.rs tetap valid via re-export.
-pub use mivon_emu as emu;
+// `mivon::vm::mhir::*` di main.rs tetap valid via re-export.
+pub use mivon_vm as vm;
 
 // ── New Module Structure ──
 // frontend/cache/micd/hir/mir/profiling + scheduler(task cluster) →

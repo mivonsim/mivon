@@ -17,7 +17,7 @@ pub(crate) fn dispatch_trace(a: &crate::cli::TraceArgs) -> ! {
             .clone()
             .or_else(|| std::env::var("MIVON_MACHINES_DIR").ok())
             .unwrap_or_else(|| "machines".to_string());
-        let mgr = mivon_machine::Manager::new(&root);
+        let mgr = mivon_vm::Manager::new(&root);
 
         match &a.cmd {
             TraceCmd::Record(r) => {
@@ -26,7 +26,7 @@ pub(crate) fn dispatch_trace(a: &crate::cli::TraceArgs) -> ! {
                     .clone()
                     .map(PathBuf::from)
                     .unwrap_or_else(|| mgr.machine_dir(&r.name).join("traces").join("trace"));
-                let meta = mivon_machine::trace::record(
+                let meta = mivon_vm::trace::record(
                     &mgr,
                     &r.name,
                     &output,
@@ -47,7 +47,7 @@ pub(crate) fn dispatch_trace(a: &crate::cli::TraceArgs) -> ! {
             }
             TraceCmd::Replay(r) => {
                 let input = PathBuf::from(&r.input);
-                let outcome = mivon_machine::trace::replay(
+                let outcome = mivon_vm::trace::replay(
                     &mgr,
                     &r.name,
                     &input,
