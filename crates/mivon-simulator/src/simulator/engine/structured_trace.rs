@@ -50,6 +50,25 @@ pub struct TraceEvent {
     pub metadata: HashMap<String, String>,
 }
 
+/// Escape string untuk JSON string literal.
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 impl TraceEvent {
     pub fn signal(cycle: u64, sim_time: u64, name: &str, before: Option<u64>, after: Option<u64>) -> Self {
         Self {
@@ -142,15 +161,16 @@ impl StructuredTrace {
                 exec_mode: exec_mode.to_string(),
                 seed,
                 start_time: 0,
-                created_at: std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs(),
+                created_at: 0, // Deterministik: 0 = belum diketahui/diisi oleh caller
             },
             events: Vec::new(),
             start: Instant::now(),
         }
     }
+
+    /// Aktifkan pencatatan trace (selalu aktif setelah konstruksi; method ini
+    /// disediakan untuk konsistensi API dengan SystemProfiler).
+    pub fn enable(&mut self) {}
 
     pub fn record(&mut self, event: TraceEvent) {
         self.events.push(event);
@@ -174,15 +194,15 @@ impl StructuredTrace {
         ));
         s.push_str(&format!(
             "  \"machine\": \"{}\",\n",
-            self.header.machine
+            json_escape(&self.header.machine)
         ));
         s.push_str(&format!(
             "  \"architecture\": \"{}\",\n",
-            self.header.architecture
+            json_escape(&self.header.architecture)
         ));
         s.push_str(&format!(
             "  \"exec_mode\": \"{}\",\n",
-            self.header.exec_mode
+            json_escape(&self.header.exec_mode)
         ));
         if let Some(seed) = self.header.seed {
             s.push_str(&format!("  \"seed\": {},\n", seed));
@@ -215,7 +235,10 @@ impl StructuredTrace {
                     TraceEventKind::Input => "input",
                 }
             ));
-            s.push_str(&format!("      \"name\": \"{}\",\n", ev.name));
+            s.push_str(&format!(
+                "      \"name\": \"{}\",\n",
+                json_escape(&ev.name)
+            ));
             if let Some(vb) = ev.value_before {
                 s.push_str(&format!("      \"value_before\": {},\n", vb));
             } else {
@@ -237,11 +260,28 @@ impl StructuredTrace {
                 s.push_str("      \"size\": null,\n");
             }
             if let Some(bp) = &ev.backptr {
-                s.push_str(&format!("      \"backptr\": \"{}\",\n", bp));
+                s.push_str(&format!(
+                    "      \"backptr\": \"{}\",\n",
+                    json_escape(bp)
+                ));
             } else {
                 s.push_str("      \"backptr\": null,\n");
             }
-            s.push_str("      \"metadata\": {}\n");
+            // Metadata serialization
+            s.push_str("      \"metadata\": {");
+            let mut first = true;
+            for (k, v) in &ev.metadata {
+                if !first {
+                    s.push_str(",");
+                }
+                first = false;
+                s.push_str(&format!(
+                    "\"{}\": \"{}\"",
+                    json_escape(k),
+                    json_escape(v)
+                ));
+            }
+            s.push_str("}\n");
             s.push_str("    }");
         }
         s.push_str("\n  ]\n");
@@ -255,12 +295,6 @@ impl StructuredTrace {
             .iter()
             .rev()
             .find(|e| e.kind == TraceEventKind::Checkpoint && e.cycle <= cycle)
-    }
-}
-
-impl Default for StructuredTrace {
-    fn default() -> Self {
-        Self::new("unknown", "unknown", "functional", None)
     }
 }
 

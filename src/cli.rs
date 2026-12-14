@@ -1287,6 +1287,11 @@ pub struct Cli {
     #[arg(long = "system-profiler")]
     pub system_profiler: bool,
 
+    /// Rekam structured trace (event-based dengan back-pointer ke source RTL)
+    /// ke file JSON. Diaktifkan lewat `--structured-trace <path>`.
+    #[arg(long = "structured-trace", value_name = "PATH")]
+    pub structured_trace: Option<String>,
+
     /// Force full recompile (ignore cache)
     #[arg(long = "recompile")]
     pub recompile: bool,

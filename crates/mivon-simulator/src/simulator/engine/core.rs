@@ -975,6 +975,24 @@ impl SimulationEngine {
         self.system_profiler
             .add_hot_path(HotPathPart::Execute, events.len() as u64);
 
+        // Structured trace: record process execution events
+        if let Some(ref mut trace) = self.structured_trace {
+            for re in &events {
+                let pid = match re.event {
+                    EventKind::EvalProcess(pid) => pid as u64,
+                    _ => 0,
+                };
+                trace.record(
+                    crate::simulator::engine::structured_trace::TraceEvent::cpu(
+                        self.state.time as u64,
+                        self.state.time,
+                        "process",
+                        pid,
+                    ),
+                );
+            }
+        }
+
         // If parallel_regions not enabled or not enough events, process sequentially
         if !self.parallel_config.parallel_regions
             || !self.parallel_config.use_signal_cells

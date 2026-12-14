@@ -2007,6 +2007,22 @@ pub(crate) fn run(cli: Cli, env: &mut mivon_api::env::GlobalEnv) -> Result<(), S
         engine.system_profiler.enable();
     }
 
+    // Structured trace setup (10-observability.md)
+    let structured_trace_path = if let Some(trace_path) = &cli.structured_trace {
+        engine.structured_trace = Some(
+            mivon_simulator::simulator::engine::structured_trace::StructuredTrace::new(
+                "top",
+                "rv32",
+                "functional",
+                None,
+            ),
+        );
+        engine.structured_trace.as_mut().unwrap().enable();
+        Some(trace_path.clone())
+    } else {
+        None
+    };
+
     // ── Simulation ──
     let mut debugger = Debugger::new(engine);
 
@@ -2076,6 +2092,16 @@ pub(crate) fn run(cli: Cli, env: &mut mivon_api::env::GlobalEnv) -> Result<(), S
             .system_profiler
             .build_report(debugger.engine.state.time);
         report.print();
+    }
+
+    // ── Structured Trace export (10-observability.md) ──
+    if let Some(trace_path) = &structured_trace_path {
+        if let Some(trace) = &debugger.engine.structured_trace {
+            let json = trace.to_json();
+            std::fs::write(trace_path, &json)
+                .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("tulis trace: {}", e)))?;
+            eprintln!("structured trace diekspor: {}", trace_path);
+        }
     }
 
     if debug_mode != DebugMode::Normal && !cli.quiet {
