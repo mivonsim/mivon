@@ -133,6 +133,7 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `debug attach` | ✅ |
 | `benchmark run` | ✅ |
 | `transaction analyze <file>` | ✅ |
+| `vm --structured-trace <file>` | ✅ (event-based trace JSON) |
 
 Root direktori: `--root DIR` > `MIVON_MACHINES_DIR` > `./machines`.
 
