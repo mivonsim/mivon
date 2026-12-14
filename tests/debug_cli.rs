@@ -97,7 +97,7 @@ fn debug_attach_runs_rv32_elf_and_halts() {
     .unwrap();
 
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",
@@ -143,7 +143,7 @@ fn debug_attach_break_cycle_stops_early() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",

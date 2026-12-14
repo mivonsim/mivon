@@ -54,16 +54,12 @@ pub enum MivonCmd {
     #[command(alias = "mupdate")]
     Update(UpdateArgs),
 
-    // ── Emulator (EMULATOR.md) — Hardware-Software Emulator ──
-    /// emu — Mivon emulator; R0: MHIR extraction (device/register/clock/
-    /// reset/memory + back-pointer) dan memory map dump
-    #[command(name = "emu")]
-    Emu(EmuArgs),
-
-    // ── Virtualization manager (doc/emulator/09-cli.md) ──
-    /// machine — lifecycle VM: create/list/inspect (tahap awal)
-    #[command(name = "machine")]
-    Machine(MachineArgs),
+    // ── Virtualization / Emulator (doc/emulator/09-cli.md, EMULATOR.md) ──
+    /// vm — unified VM lifecycle + emulator: create/list/inspect/start/stop/
+    /// reset/snapshot/restore/clone/export/import, atau run emulasi langsung
+    /// (mode `emu` lama) bila tanpa subcommand.
+    #[command(name = "vm")]
+    Vm(VmArgs),
 
     /// rtl — operasi RTL platform: inspect (MHIR) / validate (elaborasi)
     #[command(name = "rtl")]
@@ -823,9 +819,14 @@ pub enum UpdateCmd {
     Update,
 }
 
-/// emu — Mivon emulator (EMULATOR.md). R0: MHIR extraction + memory map dump.
+/// ── vm: unified VM lifecycle + emulator ──
 #[derive(clap::Args, Clone, Default)]
-pub struct EmuArgs {
+pub struct VmArgs {
+    /// Direktori root machine (default: `./machines`, atau `MIVON_MACHINES_DIR`).
+    #[arg(long, global = true, value_name = "DIR")]
+    pub root: Option<String>,
+
+    // ── Emulator flags (mode `emu` lama, aktif bila tanpa subcommand) ──
     /// Target input: file .sv, direktori, atau file list (.f/.mivon)
     /// (opsional bila `--boot-iso` dipakai — boot ISO tidak butuh RTL)
     pub targets: Vec<String>,
@@ -929,6 +930,167 @@ pub struct EmuArgs {
     /// cocok dengan CPU yang dipakai).
     #[arg(long = "snapshot-load", value_name = "PATH")]
     pub snapshot_load: Option<String>,
+
+    // ── Machine lifecycle subcommand (opsional) ──
+    /// Subcommand manajemen machine lifecycle (create/list/inspect/start/...
+    /// bila di-omisi, jalankan emulasi langsung sesuai flags di atas).
+    #[command(subcommand)]
+    pub cmd: Option<VmCmd>,
+}
+
+#[derive(clap::Subcommand, Clone)]
+pub enum VmCmd {
+    /// Buat machine baru (machine.toml + state.json).
+    Create(VmCreateArgs),
+    /// Daftar seluruh machine.
+    List(VmListArgs),
+    /// Periksa konfigurasi satu machine.
+    Inspect(VmInspectArgs),
+    /// Jalankan machine (foreground) sampai trap / batas langkah.
+    Start(VmStartArgs),
+    /// Hentikan machine (menandai status stopped; idempoten).
+    Stop(VmStopArgs),
+    /// Reset state machine (status stopped, konfigurasi tetap).
+    Reset(VmStopArgs),
+    /// Ambil checkpoint state machine (setelah N langkah).
+    Snapshot(VmSnapshotArgs),
+    /// Pulihkan checkpoint lalu lanjutkan eksekusi.
+    Restore(VmRestoreArgs),
+    /// Gandakan machine.
+    Clone(VmCloneArgs),
+    /// Ekspor direktori machine.
+    Export(VmExportArgs),
+    /// Impor direktori machine.
+    Import(VmImportArgs),
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmCreateArgs {
+    /// Nama machine (ASCII alfanumerik, '-', '_', '.').
+    pub name: String,
+    /// Arsitektur (mis. riscv64, aarch64, x86_64).
+    #[arg(long)]
+    pub arch: Option<String>,
+    /// Machine profile (mis. linux, android).
+    #[arg(long)]
+    pub profile: Option<String>,
+    /// Salin file konfigurasi TOML yang ada sebagai machine.toml.
+    #[arg(long, value_name = "PATH")]
+    pub config: Option<String>,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmListArgs {
+    /// Output JSON (bisa dibaca mesin).
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmInspectArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Output JSON (bisa dibaca mesin).
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmStartArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Muat kernel/bare-metal ELF (interpreter RV32) sebelum run.
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO x86 real-mode (El Torito) — menimpa `iso` di machine.toml.
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Batas langkah instruksi (default: 1_000_000 ELF, 50_000 ISO).
+    #[arg(long = "max-steps", value_name = "N")]
+    pub max_steps: Option<u64>,
+    /// Stream console UART/BIOS ke stdout (jalur x86).
+    #[arg(long)]
+    pub serial: bool,
+    /// Restore checkpoint sebelum run.
+    #[arg(long = "snapshot-load", value_name = "PATH")]
+    pub snapshot_load: Option<String>,
+    /// Simpan checkpoint setelah run.
+    #[arg(long = "snapshot-save", value_name = "PATH")]
+    pub snapshot_save: Option<String>,
+    /// Rekam transaksi bus ke file JSON setelah run.
+    #[arg(long = "record-transactions", value_name = "PATH")]
+    pub record_transactions: Option<String>,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmStopArgs {
+    /// Nama machine.
+    pub name: String,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmSnapshotArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Path output (default: `<machine>/snapshots/snapshot.mivsnap`).
+    #[arg(long, value_name = "PATH")]
+    pub output: Option<String>,
+    /// Muat ELF (interpreter RV32) sebelum snapshot.
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO x86 sebelum snapshot.
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Jalankan N langkah sebelum snapshot (default 0 = state awal).
+    #[arg(long = "at-steps", default_value_t = 0)]
+    pub at_steps: u64,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmRestoreArgs {
+    /// Nama machine.
+    pub name: String,
+    /// Path snapshot yang dipulihkan.
+    #[arg(long, value_name = "PATH")]
+    pub input: String,
+    /// Muat ELF sebelum restore (harus sama dengan saat snapshot).
+    #[arg(long, value_name = "PATH")]
+    pub load_elf: Option<String>,
+    /// Boot ISO sebelum restore (harus sama dengan saat snapshot).
+    #[arg(long, value_name = "PATH")]
+    pub boot_iso: Option<String>,
+    /// Batas langkah setelah restore.
+    #[arg(long = "max-steps", value_name = "N")]
+    pub max_steps: Option<u64>,
+    /// Stream console UART/BIOS ke stdout (jalur x86).
+    #[arg(long)]
+    pub serial: bool,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmCloneArgs {
+    /// Nama machine sumber.
+    pub source: String,
+    /// Nama machine hasil clone.
+    pub destination: String,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmExportArgs {
+    /// Nama machine yang diekspor.
+    pub name: String,
+    /// Direktori tujuan (harus belum ada).
+    #[arg(long, value_name = "PATH")]
+    pub output: String,
+}
+
+#[derive(clap::Args, Clone)]
+pub struct VmImportArgs {
+    /// Direktori hasil ekspor.
+    pub path: String,
+    /// Nama machine baru.
+    #[arg(long, value_name = "NAME")]
+    pub name: String,
 }
 
 #[derive(ClapParser, Clone)]
@@ -2320,172 +2482,6 @@ pub struct MscArgs {
 }
 
 // ── Virtualization manager (doc/emulator/09-cli.md) ──
-
-/// `mivon machine` — lifecycle virtual machine.
-#[derive(clap::Args, Clone)]
-pub struct MachineArgs {
-    #[command(subcommand)]
-    pub cmd: MachineCmd,
-
-    /// Direktori root machine (default: `./machines`, atau `MIVON_MACHINES_DIR`).
-    #[arg(long, global = true, value_name = "DIR")]
-    pub root: Option<String>,
-}
-
-#[derive(clap::Subcommand, Clone)]
-pub enum MachineCmd {
-    /// Buat machine baru (machine.toml + state.json).
-    Create(MachineCreateArgs),
-    /// Daftar seluruh machine.
-    List(MachineListArgs),
-    /// Periksa konfigurasi satu machine.
-    Inspect(MachineInspectArgs),
-    /// Jalankan machine (foreground) sampai trap / batas langkah.
-    Start(MachineStartArgs),
-    /// Hentikan machine (menandai status stopped; idempoten).
-    Stop(MachineStopArgs),
-    /// Reset state machine (status stopped, konfigurasi tetap).
-    Reset(MachineStopArgs),
-    /// Ambil checkpoint state machine (setelah N langkah).
-    Snapshot(MachineSnapshotArgs),
-    /// Pulihkan checkpoint lalu lanjutkan eksekusi.
-    Restore(MachineRestoreArgs),
-    /// Gandakan machine.
-    Clone(MachineCloneArgs),
-    /// Ekspor direktori machine.
-    Export(MachineExportArgs),
-    /// Impor direktori machine.
-    Import(MachineImportArgs),
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineCreateArgs {
-    /// Nama machine (ASCII alfanumerik, '-', '_', '.').
-    pub name: String,
-    /// Arsitektur (mis. riscv64, aarch64, x86_64).
-    #[arg(long)]
-    pub arch: Option<String>,
-    /// Machine profile (mis. linux, android).
-    #[arg(long)]
-    pub profile: Option<String>,
-    /// Salin file konfigurasi TOML yang ada sebagai machine.toml.
-    #[arg(long, value_name = "PATH")]
-    pub config: Option<String>,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineListArgs {
-    /// Output JSON (bisa dibaca mesin).
-    #[arg(long)]
-    pub json: bool,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineInspectArgs {
-    /// Nama machine.
-    pub name: String,
-    /// Output JSON (bisa dibaca mesin).
-    #[arg(long)]
-    pub json: bool,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineStartArgs {
-    /// Nama machine.
-    pub name: String,
-    /// Muat kernel/bare-metal ELF (interpreter RV32) sebelum run.
-    #[arg(long, value_name = "PATH")]
-    pub load_elf: Option<String>,
-    /// Boot ISO x86 real-mode (El Torito) — menimpa `iso` di machine.toml.
-    #[arg(long, value_name = "PATH")]
-    pub boot_iso: Option<String>,
-    /// Batas langkah instruksi (default: 1_000_000 ELF, 50_000 ISO).
-    #[arg(long = "max-steps", value_name = "N")]
-    pub max_steps: Option<u64>,
-    /// Stream console UART/BIOS ke stdout (jalur x86).
-    #[arg(long)]
-    pub serial: bool,
-    /// Restore checkpoint sebelum run.
-    #[arg(long = "snapshot-load", value_name = "PATH")]
-    pub snapshot_load: Option<String>,
-    /// Simpan checkpoint setelah run.
-    #[arg(long = "snapshot-save", value_name = "PATH")]
-    pub snapshot_save: Option<String>,
-    /// Rekam transaksi bus ke file JSON setelah run.
-    #[arg(long = "record-transactions", value_name = "PATH")]
-    pub record_transactions: Option<String>,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineStopArgs {
-    /// Nama machine.
-    pub name: String,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineSnapshotArgs {
-    /// Nama machine.
-    pub name: String,
-    /// Path output (default: `<machine>/snapshots/snapshot.mivsnap`).
-    #[arg(long, value_name = "PATH")]
-    pub output: Option<String>,
-    /// Muat ELF (interpreter RV32) sebelum snapshot.
-    #[arg(long, value_name = "PATH")]
-    pub load_elf: Option<String>,
-    /// Boot ISO x86 sebelum snapshot.
-    #[arg(long, value_name = "PATH")]
-    pub boot_iso: Option<String>,
-    /// Jalankan N langkah sebelum snapshot (default 0 = state awal).
-    #[arg(long = "at-steps", default_value_t = 0)]
-    pub at_steps: u64,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineRestoreArgs {
-    /// Nama machine.
-    pub name: String,
-    /// Path snapshot yang dipulihkan.
-    #[arg(long, value_name = "PATH")]
-    pub input: String,
-    /// Muat ELF sebelum restore (harus sama dengan saat snapshot).
-    #[arg(long, value_name = "PATH")]
-    pub load_elf: Option<String>,
-    /// Boot ISO sebelum restore (harus sama dengan saat snapshot).
-    #[arg(long, value_name = "PATH")]
-    pub boot_iso: Option<String>,
-    /// Batas langkah setelah restore.
-    #[arg(long = "max-steps", value_name = "N")]
-    pub max_steps: Option<u64>,
-    /// Stream console UART/BIOS ke stdout (jalur x86).
-    #[arg(long)]
-    pub serial: bool,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineCloneArgs {
-    /// Nama machine sumber.
-    pub source: String,
-    /// Nama machine hasil clone.
-    pub destination: String,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineExportArgs {
-    /// Nama machine yang diekspor.
-    pub name: String,
-    /// Direktori tujuan (harus belum ada).
-    #[arg(long, value_name = "PATH")]
-    pub output: String,
-}
-
-#[derive(clap::Args, Clone)]
-pub struct MachineImportArgs {
-    /// Direktori hasil ekspor.
-    pub path: String,
-    /// Nama machine baru.
-    #[arg(long, value_name = "NAME")]
-    pub name: String,
-}
 
 // ── RTL platform (doc/emulator/09-cli.md) ──
 

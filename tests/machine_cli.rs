@@ -65,7 +65,7 @@ fn create_list_inspect_roundtrip() {
     let root = root_s(sb.root());
 
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "vm1",
         "--arch",
@@ -80,7 +80,7 @@ fn create_list_inspect_roundtrip() {
     assert!(sb.root().join("vm1/machine.toml").is_file());
     assert!(sb.root().join("vm1/state.json").is_file());
 
-    let (code, out) = sb.run(&["machine", "list", "--json", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "list", "--json", "--root", &root]);
     assert_eq!(code, 0, "list gagal:\n{}", out);
     let list: serde_json::Value = serde_json::from_str(&out).expect("list JSON valid");
     let arr = list.as_array().expect("array");
@@ -90,7 +90,7 @@ fn create_list_inspect_roundtrip() {
     assert_eq!(arr[0]["architecture"], "riscv64");
     assert_eq!(arr[0]["profile"], "linux");
 
-    let (code, out) = sb.run(&["machine", "inspect", "vm1", "--json", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "inspect", "vm1", "--json", "--root", &root]);
     assert_eq!(code, 0, "inspect gagal:\n{}", out);
     let v: serde_json::Value = serde_json::from_str(&out).expect("inspect JSON valid");
     assert_eq!(v["name"], "vm1");
@@ -102,14 +102,14 @@ fn create_duplicate_and_invalid_name_fail() {
     let sb = Sandbox::new("errors");
     let root = root_s(sb.root());
 
-    let (code, _) = sb.run(&["machine", "create", "vm1", "--root", &root]);
+    let (code, _) = sb.run(&["vm", "create", "vm1", "--root", &root]);
     assert_eq!(code, 0);
 
-    let (code, out) = sb.run(&["machine", "create", "vm1", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "create", "vm1", "--root", &root]);
     assert_ne!(code, 0, "duplikat harus gagal:\n{}", out);
     assert!(out.contains("sudah ada"), "pesan:\n{}", out);
 
-    let (code, out) = sb.run(&["machine", "create", "../evil", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "create", "../evil", "--root", &root]);
     assert_ne!(code, 0, "nama tidak valid harus gagal:\n{}", out);
     assert!(
         out.contains("hanya boleh") || out.contains("titik"),
@@ -122,7 +122,7 @@ fn create_duplicate_and_invalid_name_fail() {
 fn inspect_missing_machine_fails() {
     let sb = Sandbox::new("missing");
     let root = root_s(sb.root());
-    let (code, out) = sb.run(&["machine", "inspect", "tidak-ada", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "inspect", "tidak-ada", "--root", &root]);
     assert_ne!(code, 0, "harus gagal:\n{}", out);
     assert!(out.contains("tidak ditemukan"), "pesan:\n{}", out);
 }
@@ -139,7 +139,7 @@ fn create_from_config_copies_and_resolves() {
     .expect("tulis config");
 
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "arm",
         "--config",
@@ -150,7 +150,7 @@ fn create_from_config_copies_and_resolves() {
     assert_eq!(code, 0, "create --config gagal:\n{}", out);
     assert!(sb.root().join("arm/machine.toml").is_file());
 
-    let (code, out) = sb.run(&["machine", "inspect", "arm", "--json", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "inspect", "arm", "--json", "--root", &root]);
     assert_eq!(code, 0, "inspect gagal:\n{}", out);
     let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
     assert_eq!(v["architecture"], "aarch64");
@@ -205,7 +205,7 @@ fn start_runs_rv32_elf_and_returns_stopped() {
     )
     .expect("tulis config");
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",
@@ -220,7 +220,7 @@ fn start_runs_rv32_elf_and_returns_stopped() {
     std::fs::write(&elf, rv32_elf(0x8000_0000, 0x0010_0073)).expect("tulis elf");
 
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "start",
         "rv",
         "--load-elf",
@@ -234,7 +234,7 @@ fn start_runs_rv32_elf_and_returns_stopped() {
     assert!(out.contains("halted"), "harus berhenti di ebreak:\n{}", out);
     assert!(out.contains("selesai"), "ringkasan run:\n{}", out);
 
-    let (code, out) = sb.run(&["machine", "inspect", "rv", "--json", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "inspect", "rv", "--json", "--root", &root]);
     assert_eq!(code, 0);
     let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
     assert_eq!(v["status"], "stopped", "status setelah run:\n{}", out);
@@ -251,7 +251,7 @@ fn start_without_media_fails_but_restores_status() {
     )
     .expect("tulis config");
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "vm",
         "--config",
@@ -261,11 +261,11 @@ fn start_without_media_fails_but_restores_status() {
     ]);
     assert_eq!(code, 0, "create gagal:\n{}", out);
 
-    let (code, out) = sb.run(&["machine", "start", "vm", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "start", "vm", "--root", &root]);
     assert_ne!(code, 0, "start tanpa media harus gagal:\n{}", out);
     assert!(out.contains("tidak ada media boot"), "pesan:\n{}", out);
 
-    let (code, out) = sb.run(&["machine", "inspect", "vm", "--json", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "inspect", "vm", "--json", "--root", &root]);
     assert_eq!(code, 0);
     let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
     assert_eq!(v["status"], "stopped", "status harus pulih:\n{}", out);
@@ -275,17 +275,17 @@ fn start_without_media_fails_but_restores_status() {
 fn stop_and_reset_are_idempotent() {
     let sb = Sandbox::new("stop");
     let root = root_s(sb.root());
-    let (code, _) = sb.run(&["machine", "create", "vm", "--root", &root]);
+    let (code, _) = sb.run(&["vm", "create", "vm", "--root", &root]);
     assert_eq!(code, 0);
 
-    let (code, out) = sb.run(&["machine", "stop", "vm", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "stop", "vm", "--root", &root]);
     assert_eq!(code, 0, "stop gagal:\n{}", out);
     assert!(out.contains("stopped"), "output stop:\n{}", out);
 
-    let (code, out) = sb.run(&["machine", "stop", "vm", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "stop", "vm", "--root", &root]);
     assert_eq!(code, 0, "stop kedua harus idempoten:\n{}", out);
 
-    let (code, out) = sb.run(&["machine", "reset", "vm", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "reset", "vm", "--root", &root]);
     assert_eq!(code, 0, "reset gagal:\n{}", out);
     assert!(out.contains("di-reset"), "output reset:\n{}", out);
 }
@@ -301,7 +301,7 @@ fn snapshot_then_restore_resumes_from_checkpoint() {
     )
     .expect("tulis config");
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "snapvm",
         "--config",
@@ -321,7 +321,7 @@ fn snapshot_then_restore_resumes_from_checkpoint() {
     let snap = sb.dir.join("one.mivsnap");
 
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "snapshot",
         "snapvm",
         "--load-elf",
@@ -338,7 +338,7 @@ fn snapshot_then_restore_resumes_from_checkpoint() {
     assert!(snap.is_file(), "file snapshot harus ada");
 
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "restore",
         "snapvm",
         "--input",
@@ -358,7 +358,7 @@ fn snapshot_then_restore_resumes_from_checkpoint() {
         out
     );
 
-    let (code, out) = sb.run(&["machine", "inspect", "snapvm", "--json", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "inspect", "snapvm", "--json", "--root", &root]);
     assert_eq!(code, 0);
     let v: serde_json::Value = serde_json::from_str(&out).expect("JSON");
     assert_eq!(v["status"], "stopped");
@@ -377,7 +377,7 @@ fn machine_clone_export_import_roundtrip() {
 
     // create
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "vm1",
         "--config",
@@ -388,13 +388,13 @@ fn machine_clone_export_import_roundtrip() {
     assert_eq!(code, 0, "create gagal:\n{}", out);
 
     // clone
-    let (code, out) = sb.run(&["machine", "clone", "vm1", "vm2", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "clone", "vm1", "vm2", "--root", &root]);
     assert_eq!(code, 0, "clone gagal:\n{}", out);
 
     // export
     let export_dir = sb.dir.join("exported");
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "export",
         "vm1",
         "--output",
@@ -407,7 +407,7 @@ fn machine_clone_export_import_roundtrip() {
 
     // import
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "import",
         &export_dir.to_string_lossy(),
         "--name",
@@ -418,14 +418,14 @@ fn machine_clone_export_import_roundtrip() {
     assert_eq!(code, 0, "import gagal:\n{}", out);
 
     // list: vm1, vm2, vm3
-    let (code, out) = sb.run(&["machine", "list", "--json", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "list", "--json", "--root", &root]);
     assert_eq!(code, 0, "list gagal:\n{}", out);
     let list: serde_json::Value = serde_json::from_str(&out).expect("list JSON valid");
     let arr = list.as_array().expect("array");
     assert_eq!(arr.len(), 3, "harus ada 3 machine:\n{}", out);
 
     // duplicate clone rejected
-    let (code, _) = sb.run(&["machine", "clone", "vm1", "vm2", "--root", &root]);
+    let (code, _) = sb.run(&["vm", "clone", "vm1", "vm2", "--root", &root]);
     assert_ne!(code, 0, "clone duplikat harus gagal");
 }
 
@@ -434,7 +434,7 @@ fn machine_clone_missing_source_errors() {
     let sb = Sandbox::new("clone_missing");
     let root = root_s(sb.root());
 
-    let (code, out) = sb.run(&["machine", "clone", "tidak-ada", "baru", "--root", &root]);
+    let (code, out) = sb.run(&["vm", "clone", "tidak-ada", "baru", "--root", &root]);
     assert_ne!(code, 0, "clone sumber tidak ada harus gagal:\n{}", out);
     assert!(out.contains("tidak ditemukan"), "pesan:\n{}", out);
 }

@@ -96,7 +96,7 @@ fn transaction_record_and_analyze() {
     .unwrap();
 
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",
@@ -118,7 +118,7 @@ fn transaction_record_and_analyze() {
 
     // Start dengan --record-transactions
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "start",
         "rv",
         "--root",
@@ -175,7 +175,7 @@ fn transaction_analyze_json_output() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",
@@ -190,7 +190,7 @@ fn transaction_analyze_json_output() {
 
     let txn_file = sb.dir.join("txn.json");
     let (code, _) = sb.run(&[
-        "machine",
+        "vm",
         "start",
         "rv",
         "--root",
@@ -238,7 +238,7 @@ fn machine_start_without_record_transactions_no_file() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",
@@ -253,7 +253,7 @@ fn machine_start_without_record_transactions_no_file() {
 
     // Tanpa --record-transactions, tidak ada file transaksi
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "start",
         "rv",
         "--root",

@@ -18,15 +18,15 @@ mod source_io;
 use clap::Parser as ClapParser;
 use cli::Cli;
 use dispatch::{
-    dispatch_batch, dispatch_bench, dispatch_benchmark, dispatch_bugtrack, dispatch_check,
-    dispatch_cov, dispatch_cov_closure, dispatch_debug, dispatch_design_repo, dispatch_eco,
-    dispatch_elab, dispatch_emu, dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui,
-    dispatch_inspect, dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_machine,
-    dispatch_mcdb, dispatch_mdb, dispatch_memcheck, dispatch_mfarm, dispatch_msc, dispatch_mvhdl,
-    dispatch_prof, dispatch_project, dispatch_regression, dispatch_requirements, dispatch_rtl,
-    dispatch_sdc, dispatch_sim, dispatch_synth, dispatch_tbgen, dispatch_tcl, dispatch_trace,
-    dispatch_transaction, dispatch_update, dispatch_vault, dispatch_verif_dashboard,
-    dispatch_waiver, dispatch_wave, dispatch_web_dashboard,
+    dispatch_batch, dispatch_bench, dispatch_benchmark, dispatch_bugtrack, dispatch_check, dispatch_cov,
+    dispatch_cov_closure, dispatch_debug, dispatch_design_repo, dispatch_eco, dispatch_elab,
+    dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui, dispatch_inspect,
+    dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_mcdb,
+    dispatch_mdb, dispatch_memcheck, dispatch_mfarm, dispatch_msc, dispatch_mvhdl, dispatch_prof,
+    dispatch_project, dispatch_regression, dispatch_requirements, dispatch_rtl, dispatch_sdc,
+    dispatch_sim, dispatch_synth, dispatch_tbgen, dispatch_tcl, dispatch_trace, dispatch_transaction,
+    dispatch_update, dispatch_vault, dispatch_verif_dashboard, dispatch_waiver, dispatch_vm,
+    dispatch_wave, dispatch_web_dashboard,
 };
 use run_legacy::run;
 use std::process;
@@ -528,13 +528,12 @@ fn real_main() {
             crate::cli::MivonCmd::Bench(a) => dispatch_bench(a),
             crate::cli::MivonCmd::Synth(a) => dispatch_synth(a),
             crate::cli::MivonCmd::Update(a) => dispatch_update(a),
-            crate::cli::MivonCmd::Emu(a) => dispatch_emu(a),
-            crate::cli::MivonCmd::Machine(a) => dispatch_machine(a),
             crate::cli::MivonCmd::Rtl(a) => dispatch_rtl(a),
             crate::cli::MivonCmd::Trace(a) => dispatch_trace(a),
             crate::cli::MivonCmd::Debug(a) => dispatch_debug(a),
             crate::cli::MivonCmd::Benchmark(a) => dispatch_benchmark(a),
             crate::cli::MivonCmd::Transaction(a) => dispatch_transaction(a),
+            crate::cli::MivonCmd::Vm(a) => dispatch_vm(a),
             crate::cli::MivonCmd::Batch(a) => dispatch_batch(a),
             crate::cli::MivonCmd::Memcheck(a) => dispatch_memcheck(a),
             crate::cli::MivonCmd::Tbgen(a) => dispatch_tbgen(a),
@@ -1025,14 +1024,14 @@ mod tests {
     }
 
     /// Refactor stage: dispatch_emu + helper snapshot pindah ke
-    /// `dispatch/emu.rs` — argumen CLI-nya harus tetap ter-parse ke field
+    /// `dispatch/vm.rs` — argumen CLI-nya harus tetap ter-parse ke field
     /// yang dipakai adaptor (config/run/snapshot).
     #[test]
     fn dispatch_emu_args_still_parse() {
         use clap::Parser;
         let cli = crate::cli::Cli::try_parse_from([
             "mivon",
-            "emu",
+            "vm",
             "--config",
             "mesin.meu",
             "--run",
@@ -1040,15 +1039,16 @@ mod tests {
             "snap.bin",
             "top.sv",
         ])
-        .expect("emu harus parse");
+        .expect("vm harus parse");
         match cli.cmd {
-            Some(crate::cli::MivonCmd::Emu(a)) => {
+            Some(crate::cli::MivonCmd::Vm(a)) => {
                 assert_eq!(a.config.as_deref(), Some("mesin.meu"));
                 assert!(a.run, "--run harus terbaca");
                 assert_eq!(a.snapshot_save.as_deref(), Some("snap.bin"));
                 assert_eq!(a.targets, vec!["top.sv".to_string()]);
+                assert!(a.cmd.is_none(), "tanpa subcommand → emulasi langsung");
             }
-            _ => panic!("bukan Emu"),
+            _ => panic!("bukan Vm"),
         }
     }
 
@@ -1059,48 +1059,48 @@ mod tests {
         use clap::Parser;
         let cli = crate::cli::Cli::try_parse_from([
             "mivon",
-            "emu",
+            "vm",
             "--serial",
             "--boot-iso",
             "ubuntu.iso",
         ])
         .expect("--serial tanpa nilai harus parse");
         match cli.cmd {
-            Some(crate::cli::MivonCmd::Emu(a)) => {
+            Some(crate::cli::MivonCmd::Vm(a)) => {
                 assert_eq!(a.serial.as_deref(), Some("stdio"));
                 assert_eq!(a.boot_iso.as_deref(), Some("ubuntu.iso"));
             }
-            _ => panic!("bukan Emu"),
+            _ => panic!("bukan Vm"),
         }
 
         let cli = crate::cli::Cli::try_parse_from([
             "mivon",
-            "emu",
+            "vm",
             "--serial=mon:stdio",
             "--boot-iso",
             "ubuntu.iso",
         ])
         .expect("--serial=mon:stdio harus parse");
         match cli.cmd {
-            Some(crate::cli::MivonCmd::Emu(a)) => {
+            Some(crate::cli::MivonCmd::Vm(a)) => {
                 assert_eq!(a.serial.as_deref(), Some("mon:stdio"));
             }
-            _ => panic!("bukan Emu"),
+            _ => panic!("bukan Vm"),
         }
 
         // `--serial` tanpa '=' tidak boleh menelan positional berikutnya.
-        let cli = crate::cli::Cli::try_parse_from(["mivon", "emu", "--serial", "top.sv"])
+        let cli = crate::cli::Cli::try_parse_from(["mivon", "vm", "--serial", "top.sv"])
             .expect("--serial + target harus parse");
         match cli.cmd {
-            Some(crate::cli::MivonCmd::Emu(a)) => {
+            Some(crate::cli::MivonCmd::Vm(a)) => {
                 assert_eq!(a.serial.as_deref(), Some("stdio"));
                 assert_eq!(a.targets, vec!["top.sv".to_string()]);
             }
-            _ => panic!("bukan Emu"),
+            _ => panic!("bukan Vm"),
         }
 
         assert!(
-            crate::cli::Cli::try_parse_from(["mivon", "emu", "--serial", "--window", "80x25",])
+            crate::cli::Cli::try_parse_from(["mivon", "vm", "--serial", "--window", "80x25",])
                 .is_err(),
             "--serial dan --window harus saling eksklusif"
         );

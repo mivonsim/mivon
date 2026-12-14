@@ -287,6 +287,7 @@ impl SimulationEngine {
             use_timing_wheel: false,
             sim_perf: mivon_compiler::profiling::PerfDashboard::new(),
             system_profiler: SystemProfiler::new(),
+            structured_trace: None,
 
             cosim_state: None,
             cosim_signals: Vec::new(),

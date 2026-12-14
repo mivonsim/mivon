@@ -99,7 +99,7 @@ fn trace_record_and_replay() {
 
     // create
     let (code, out) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",
@@ -172,7 +172,7 @@ fn trace_replay_from_last_checkpoint() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",
@@ -233,7 +233,7 @@ fn trace_replay_missing_checkpoint_errors() {
     .unwrap();
 
     let (code, _) = sb.run(&[
-        "machine",
+        "vm",
         "create",
         "rv",
         "--config",

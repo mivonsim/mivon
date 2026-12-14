@@ -82,7 +82,7 @@ ram = "4MiB"
 "#,
     );
 
-    let (code, out) = sb.run(&["emu", "--config", &cfg, "--dump-memory-map", &top]);
+    let (code, out) = sb.run(&["vm", "--config", &cfg, "--dump-memory-map", &top]);
     assert_eq!(code, 0, "output:\n{}", out);
     // RISCV default base 0x8000_0000, 4 MiB = 0x0040_0000.
     assert!(
@@ -110,7 +110,7 @@ ram = "4MiB"
 
     // TOML = riscv64 (0x80000000); env menimpa ke aarch64 (0x40000000).
     let (code, out) = sb.run_env(
-        &["emu", "--config", &cfg, "--dump-memory-map", &top],
+        &["vm", "--config", &cfg, "--dump-memory-map", &top],
         &[("MIVON_ARCH", "aarch64")],
     );
     assert_eq!(code, 0, "output:\n{}", out);
@@ -141,7 +141,7 @@ size = 0x2000
 "#,
     );
 
-    let (code, out) = sb.run(&["emu", "--config", &cfg, "--dump-memory-map", &top]);
+    let (code, out) = sb.run(&["vm", "--config", &cfg, "--dump-memory-map", &top]);
     assert_eq!(code, 0, "output:\n{}", out);
     assert!(
         out.contains("0x90000000-0x90001fff"),
@@ -162,7 +162,7 @@ ram = "banyak"
 "#,
     );
 
-    let (code, out) = sb.run(&["emu", "--config", &cfg, "--dump-memory-map", &top]);
+    let (code, out) = sb.run(&["vm", "--config", &cfg, "--dump-memory-map", &top]);
     assert_ne!(code, 0, "ukuran tidak valid harus gagal:\n{}", out);
     assert!(
         out.contains("tidak valid") || out.contains("suffix"),

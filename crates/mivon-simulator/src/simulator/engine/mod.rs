@@ -8,6 +8,7 @@ pub mod mir;
 pub mod profiler;
 pub mod scheduler;
 pub mod sequence;
+pub mod structured_trace;
 pub mod uvm;
 pub mod waveform;
 
@@ -646,6 +647,11 @@ pub struct SimulationEngine {
     /// akses memori, utilisasi device, hot path. Diaktifkan lewat
     /// CLI --system-profiler.
     pub system_profiler: crate::simulator::engine::profiler::SystemProfiler,
+
+    /// Trace terstruktur native (10-observability.md): event-based recording
+    /// dengan versioned format, back-pointer ke source RTL, dan checkpoint
+    /// untuk replay deterministik.
+    pub structured_trace: Option<crate::simulator::engine::structured_trace::StructuredTrace>,
 
     /// Par-02 tahap 6 (R191): jumlah kali jalur batch AlwaysWithDelay
     /// (`always #N` pada delta yang sama) benar-benar dipakai. Dipakai test
