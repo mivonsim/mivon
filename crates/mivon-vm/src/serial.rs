@@ -201,6 +201,21 @@ impl Serial16550 {
         Ok(())
     }
 
+    /// Cek apakah IRQ pending (DR bit di LSR = 1 artinya ada data RX).
+    pub fn irq_pending(&self) -> bool {
+        self.rx_pending()
+    }
+
+    /// Dapatkan semua byte output console UART.
+    pub fn console_output(&self) -> Vec<u8> {
+        self.out.clone()
+    }
+
+    /// Reset output console.
+    pub fn clear_output(&mut self) {
+        self.out.clear();
+    }
+
     fn emit(&mut self, byte: u8) {
         self.out.push(byte);
         if self.stdio {

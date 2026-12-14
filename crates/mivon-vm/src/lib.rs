@@ -23,6 +23,9 @@
 //! - `runner`  — eksekusi machine (delegasi ke CPU/device di emulator).
 //! - `trace`   — record/replay eksekusi machine (checkpoint).
 
+pub mod block;
+pub mod bus;
+pub mod clint;
 pub mod config;
 pub mod cpu;
 pub mod display;
@@ -34,9 +37,14 @@ pub mod mem;
 pub mod mhir;
 pub mod pic;
 pub mod pit;
+pub mod plic;
 pub mod serial;
+pub mod soc;
 pub mod snapshot;
 pub mod transaction;
+pub mod dts;
+pub mod opensbi;
+pub mod gdb;
 pub mod manager;
 pub mod runner;
 pub mod state;
