@@ -217,6 +217,37 @@ perubahan dokumen/arsitektur. 2 test JIT hanya aktif dengan feature `jit`.
 Target ini adalah **gambaran arah**, bukan hasil terukur. Angka final harus
 datang dari benchmark di `benchmarks/` dengan konfigurasi yang dicatat.
 
+## Demo ISO: ubuntu-26.04.1-live-server-amd64.iso
+
+Diundang uji coba langsung pada file ISO yang tersimpan di root repo
+(`ubuntu-26.04.1-live-server-amd64.iso`, ~2,9 GB) lewat
+`mivon vm --boot-iso <iso> --config <meu> --max-steps N --serial stdio`.
+
+Hasil (2026-12-15):
+
+| Konfigurasi | Hasil |
+|-------------|-------|
+| RAM 256 MiB, 5 juta instr | max-steps tercapai, pc=0x8b76, belum halt |
+| RAM 256 MiB, 30 juta instr | fault `write32 0x424fffd8 unmapped` @ pc=0x57416 (0xE018) |
+| RAM 1 GiB, 30 juta instr | fault sama @ pc=0x57416 — **bukan masalah kapasitas RAM** |
+
+Interpretasi:
+
+- ISO berhasil dibaca: parser El Torito (no-emulation boot image) OK, boot image dimuat ke segmen 0xE000.
+- CPU x86 interpreter mulai mengeksekusi boot image (pc mencapai 0xE018, sudah melewati MBR).
+- Tidak sampai kernel long mode: **instruksi x86-64 belum lengkap** (hanya subset mov reg/imm, push/pop, jmp/call/ret, syscall/sysret, swapgs, cpuid, rdmsr/wrmsr, lgdt/lidt, paging dasar). GRUB stage2 + kernel Linux butuh banyak opcode lebih lanjut.
+- Fault @ 0x424fffd8 di luar area RAM yang di-load → alamat dihasilkan oleh instruksi yang belum di-decode dengan benar, atau paging/GDT long mode dari ISO belum terkonstruksi.
+
+Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada"):
+
+- Decode x86-64 lengkap: REX.R/X/B, operand-size 64, register r8–r15, RIP-relative, imm64, movzx/movsx, shift/rotate, imul/div, inc/dec, setcc, loop, bsr/bsf, cmpxchg, xadd, cmpxchg8b/cmpxchg16b.
+- Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level dari ISO, EFER.LME + CR4.PAE + CR0.PG.
+- APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot.
+- TLB / softmmu — paging lambat (walk per akses).
+- JIT / compiled execution — performa interpreter terlalu rendah untuk boot OS interaktif.
+
+Target Phase 1 (Linux minimal boot sampai userspace pada machine RTL) **belum tercapai** untuk x86-64; benchmark berikutnya: boot kernel Linux minimal (vmlinux+initrd) < 30 s functional.
+
 ## Strategi migrasi dari kode sekarang
 
 1. Dokumentasi (file ini dan seluruh `doc/emulator/`) menjadi acuan.
