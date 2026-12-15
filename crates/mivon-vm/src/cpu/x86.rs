@@ -579,8 +579,11 @@ impl X86Cpu {
         }
         if write
             && self.cr[0] & 0x1_0000 != 0
-            && (e0 & 0x02 == 0 || e1 & 0x02 == 0 || e2 & 0x02 == 0)
+            && e2 & 0x02 == 0
         {
+            // PAE 4-KB page: write-protect ditentukan oleh leaf PTE (e2) saja.
+            // PDPT (e0) / PD (e1) hanya pointer present — RW-nya tidak dipakai
+            // untuk WP (bukan sebagaimana 32-bit klasik yang memeriksa PDE+PTE).
             return Err(self.page_fault(la, write, true));
         }
         Ok((e2 & 0x000F_FFFF_FFFF_F000) + (la32 & 0xFFF))
