@@ -40,7 +40,7 @@ fn main() {
     }
     println!("code @pc: {}", line);
     println!("console_bytes: {:02x?}", cpu.out.to_vec());
-    println!("VGA text:\n{}", cpu.vga_text());
+    println!("VGA text:\n{}", cpu.vga_text_output());
     // Dump string yang dikonsumsi loop printf 0xd1df (ebx/0x424fe55d).
     {
         let base = 0x424fe540u64;

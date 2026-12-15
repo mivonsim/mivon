@@ -54,7 +54,7 @@ fn main() {
                 pc,
                 rel,
                 cpu.out.len(),
-                cpu.vga_text().len(),
+                cpu.vga_text_output().len(),
                 cpu.cs,
                 cpu.pmode
             );
@@ -78,7 +78,7 @@ fn main() {
     }
     println!("INT13 summary: {:?}", int13);
     println!("INT10 count: {}", int10n);
-    let txt = cpu.vga_text();
+    let txt = cpu.vga_text_output();
     if !txt.is_empty() {
         println!("VGA text:\n{}", txt);
     }
