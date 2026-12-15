@@ -69,13 +69,15 @@ pub const VGA_TEXT_SIZE: usize = 0x4000;
 
 /// Versi blob snapshot CPU x86 (`CpuCore::snapshot`) — bump bila layout
 /// field berubah.
-const X86_SNAPSHOT_VER: u8 = 5;
+const X86_SNAPSHOT_VER: u8 = 6;
 
 /// Interpreter x86 real-mode. Register internal 64-bit (16/32-bit view sesuai
 /// prefix 66). Memori dipinjam dari pemanggil via `MemoryPort`.
 pub struct X86Cpu {
-    /// 8 register umum: AX,CX,DX,BX,SP,BP,SI,DI (nilai penuh 32-bit).
-    pub gpr: [u32; 8],
+    /// 16 register umum 64-bit: RAX..R15. x86 klasik lihat low 32/16/8 bit
+    /// (AL..BL = gpr[0..3], AH..BH = high byte gpr[0..3]). REX.B membuka
+    /// indeks 8..15 (R8..R15) dalam long mode.
+    pub gpr: [u64; 16],
     /// Segmen (16-bit).
     pub cs: u16,
     pub ds: u16,
@@ -128,6 +130,10 @@ pub struct X86Cpu {
     pub cr: [u64; 8],
     /// True setelah far jump protected-mode (mode 32-bit aktif).
     pub pmode: bool,
+    /// Prefix REX terakhir yang ditangkap (bit: W=8,R=4,X=2,B=1). Direset tiap
+    /// instruksi di exec_loop; hanya berlaku untuk instruksi yang langsung
+    /// mengikuti prefix REX.
+    pub rex: u8,
     /// Mirror VGA text buffer (0xB8000+) — setiap sel 2 byte (char+attr).
     /// Diisi oleh write8/16/32 saat alamat masuk region VGA. Dipakai console
     /// pasca-pmode (GRUB/kernel menulis langsung ke VRAM, bukan via INT 10h).
@@ -149,7 +155,7 @@ pub struct X86Cpu {
 impl X86Cpu {
     pub fn new() -> Self {
         Self {
-            gpr: [0; 8],
+            gpr: [0; 16],
             cs: 0,
             ds: 0,
             es: 0,
@@ -180,6 +186,7 @@ impl X86Cpu {
             gdt_cache: Vec::new(),
             cr: [0; 8],
             pmode: false,
+            rex: 0,
             vga: [0; VGA_TEXT_SIZE],
             cd_drive: None,
             pf_valid: false,
@@ -270,14 +277,18 @@ impl X86Cpu {
         s
     }
 
-    // ── Akses register 8-bit. Indeks x86: 0=AL 1=CL 2=DL 3=BL 4=AH 5=CH 6=DH 7=BH.
-    // AL..BL = low byte gpr[0..3]; AH..BH = high byte gpr[0..3].
+    // ── Akses register 8-bit.
+    // Indeks 0-3: AL,CL,DL,BL = low byte gpr[0..3].
+    // Indeks 4-7: AH,CH,DH,BH = high byte gpr[0..3].
+    // Indeks 8-15: R8B..R15B = low byte gpr[8..15] (REX.B).
     #[inline]
     pub fn r8(&self, i: usize) -> u8 {
         if i < 4 {
             (self.gpr[i] & 0xff) as u8
-        } else {
+        } else if i < 8 {
             ((self.gpr[i - 4] >> 8) & 0xff) as u8
+        } else {
+            (self.gpr[i] & 0xff) as u8
         }
     }
     #[inline]
@@ -287,9 +298,11 @@ impl X86Cpu {
     #[inline]
     pub fn r8_set(&mut self, i: usize, v: u8) {
         if i < 4 {
-            self.gpr[i] = (self.gpr[i] & !0xff) | v as u32;
+            self.gpr[i] = (self.gpr[i] & !0xff) | v as u64;
+        } else if i < 8 {
+            self.gpr[i - 4] = (self.gpr[i - 4] & !0xff00) | ((v as u64) << 8);
         } else {
-            self.gpr[i - 4] = (self.gpr[i - 4] & !0xff00) | ((v as u32) << 8);
+            self.gpr[i] = (self.gpr[i] & !0xff) | v as u64;
         }
     }
     #[inline]
@@ -302,15 +315,35 @@ impl X86Cpu {
     }
     #[inline]
     pub fn r16_set(&mut self, i: usize, v: u16) {
-        self.gpr[i] = (self.gpr[i] & !0xffff) | v as u32;
+        self.gpr[i] = (self.gpr[i] & !0xffff) | v as u64;
     }
     #[inline]
     pub fn r32(&self, i: usize) -> u32 {
-        self.gpr[i]
+        self.gpr[i] as u32
     }
     #[inline]
     pub fn r32_set(&mut self, i: usize, v: u32) {
+        self.gpr[i] = (self.gpr[i] & !0xffff_ffff) | v as u64;
+    }
+    /// Akses register 64-bit penuh (REX.W + indeks 0-15).
+    #[inline]
+    pub fn r64(&self, i: usize) -> u64 {
+        self.gpr[i]
+    }
+    #[inline]
+    pub fn r64_set(&mut self, i: usize, v: u64) {
         self.gpr[i] = v;
+    }
+
+    /// Register indeks dengan koreksi REX.R (reg field, bit 2 → +8).
+    #[inline]
+    fn rex_reg(&self, r: usize) -> usize {
+        r + if self.rex & 0x4 != 0 { 8 } else { 0 }
+    }
+    /// Register indeks dengan koreksi REX.B (rm field / base, bit 0 → +8).
+    #[inline]
+    fn rex_rm(&self, rm: usize) -> usize {
+        rm + if self.rex & 0x1 != 0 { 8 } else { 0 }
     }
 
     // ── Akses register khusus (SP=4, CX=1, SI=6, DI=7) ──
@@ -815,50 +848,72 @@ impl X86Cpu {
         }
     }
 
+    /// Baca 8 byte dari alamat linier (seg:off) — untuk operand memori 64-bit
+    /// (REX.W) di long mode.
+    fn read64(&self, mem: &mut dyn MemoryPort, seg: u16, off: u32) -> Result<u64, CpuFault> {
+        let a = self.translate(self.lin(seg, off), false, mem)?;
+        let mut b = [0u8; 8];
+        mem.read_exact(a, &mut b)
+            .map(|_| u64::from_le_bytes(b))
+            .map_err(|e| self.fault(format!("read64 0x{:x}: {}", a, e)))
+    }
+    /// Tulis 8 byte ke alamat linier (seg:off).
+    fn write64(
+        &mut self,
+        mem: &mut dyn MemoryPort,
+        seg: u16,
+        off: u32,
+        val: u64,
+    ) -> Result<(), CpuFault> {
+        let a = self.translate(self.lin(seg, off), true, mem)?;
+        mem.write_exact(a, &val.to_le_bytes())
+            .map_err(|e| self.fault(format!("write64 0x{:x}: {}", a, e)))
+    }
+
     /// Push/pop stack. Real mode: SP 16-bit (wrap 64K); protected mode:
     /// ESP 32-bit penuh. BUG FIX: sebelumnya push32/pop32 memakai sp() (view
     /// 16-bit) → di pmode dgn ESP > 64K (mis. 0x7fff0 GRUB) ret/stack salah.
     fn push16(&mut self, mem: &mut dyn MemoryPort, v: u16) -> Result<(), CpuFault> {
         if self.pmode {
             self.gpr[4] = self.gpr[4].wrapping_sub(2);
-            self.write16(mem, self.ss, self.gpr[4], v)
+            self.write16(mem, self.ss, self.gpr[4] as u32, v)
         } else {
             let sp = (self.gpr[4] as u16).wrapping_sub(2);
-            self.gpr[4] = sp as u32;
+            self.gpr[4] = sp as u64;
             self.write16(mem, self.ss, sp as u32, v)
         }
     }
     fn pop16(&mut self, mem: &mut dyn MemoryPort) -> Result<u16, CpuFault> {
         if self.pmode {
-            let v = self.read16(mem, self.ss, self.gpr[4])?;
+            let v = self.read16(mem, self.ss, self.gpr[4] as u32)?;
             self.gpr[4] = self.gpr[4].wrapping_add(2);
             Ok(v)
         } else {
             let sp = self.gpr[4] as u16;
             let v = self.read16(mem, self.ss, sp as u32)?;
-            self.gpr[4] = sp.wrapping_add(2) as u32;
+            self.gpr[4] = sp.wrapping_add(2) as u64;
             Ok(v)
         }
     }
     fn push32(&mut self, mem: &mut dyn MemoryPort, v: u32) -> Result<(), CpuFault> {
         if self.pmode {
             self.gpr[4] = self.gpr[4].wrapping_sub(4);
-            self.write32(mem, self.ss, self.gpr[4], v)
+            self.write32(mem, self.ss, self.gpr[4] as u32, v)
         } else {
             let sp = (self.gpr[4] as u16).wrapping_sub(4);
-            self.gpr[4] = sp as u32;
+            self.gpr[4] = sp as u64;
             self.write32(mem, self.ss, sp as u32, v)
         }
     }
     fn pop32(&mut self, mem: &mut dyn MemoryPort) -> Result<u32, CpuFault> {
         if self.pmode {
-            let v = self.read32(mem, self.ss, self.gpr[4])?;
+            let v = self.read32(mem, self.ss, self.gpr[4] as u32)?;
             self.gpr[4] = self.gpr[4].wrapping_add(4);
             Ok(v)
         } else {
             let sp = self.gpr[4] as u16;
             let v = self.read32(mem, self.ss, sp as u32)?;
-            self.gpr[4] = sp.wrapping_add(4) as u32;
+            self.gpr[4] = sp.wrapping_add(4) as u64;
             Ok(v)
         }
     }
@@ -1057,11 +1112,13 @@ impl X86Cpu {
         wide: bool,
     ) -> Result<u64, CpuFault> {
         if ea.is_reg {
-            let i = ea.reg as usize;
+            let i = self.rex_rm(ea.reg as usize);
             return Ok(if !wide {
                 self.r8(i) as u64
             } else if opsz == 32 {
                 self.r32(i) as u64
+            } else if opsz == 64 {
+                self.r64(i)
             } else {
                 self.r16(i) as u64
             });
@@ -1070,6 +1127,8 @@ impl X86Cpu {
             self.read8(mem, ea.seg, ea.off)? as u64
         } else if opsz == 32 {
             self.read32(mem, ea.seg, ea.off)? as u64
+        } else if opsz == 64 {
+            self.read64(mem, ea.seg, ea.off)?
         } else {
             self.read16(mem, ea.seg, ea.off)? as u64
         })
@@ -1085,11 +1144,13 @@ impl X86Cpu {
         wide: bool,
     ) -> Result<(), CpuFault> {
         if ea.is_reg {
-            let i = ea.reg as usize;
+            let i = self.rex_rm(ea.reg as usize);
             if !wide {
                 self.r8_set(i, val as u8);
             } else if opsz == 32 {
                 self.r32_set(i, val as u32);
+            } else if opsz == 64 {
+                self.r64_set(i, val);
             } else {
                 self.r16_set(i, val as u16);
             }
@@ -1099,6 +1160,8 @@ impl X86Cpu {
             self.write8(mem, ea.seg, ea.off, val as u8)
         } else if opsz == 32 {
             self.write32(mem, ea.seg, ea.off, val as u32)
+        } else if opsz == 64 {
+            self.write64(mem, ea.seg, ea.off, val)
         } else {
             self.write16(mem, ea.seg, ea.off, val as u16)
         }
@@ -1113,6 +1176,7 @@ impl X86Cpu {
         let mut opsz = if self.pmode { 32u8 } else { 16u8 };
         let mut seg_ov: Option<u16> = None;
         let mut rep = false;
+        self.rex = 0;
         loop {
             let op = self.fetch8(mem)?;
             match op {
@@ -1150,6 +1214,12 @@ impl X86Cpu {
                     continue;
                 }
                 0xf0 => continue, // lock: abaikan
+                0x40..=0x4f if self.long_mode_active() => {
+                    // REX prefix (hanya valid di long mode). Simpan bit W/R/X/B
+                    // untuk instruksi berikutnya; direset tiap instruksi.
+                    self.rex = op;
+                    continue;
+                }
                 _ => {
                     let a = self.lin(self.cs, self.ip);
                     if (0xc7e0..=0xc7f8).contains(&a) && std::env::var("MIVON_X86_TRACE").is_ok() {
@@ -1175,26 +1245,14 @@ impl X86Cpu {
     ) -> Result<(), CpuFault> {
         let _wide = opsz == 32 || (op & 1) == 1; // default lebar dari bit LSB opcode
         match op {
-            // ── mov r/m, r8/16/32 (88/89) ──
+            // ── mov r/m, r8/16/32/64 (88/89) ──
             0x88 | 0x89 => {
-                let mr = self.fetch8(mem)?;
-                let m = ModRm {
-                    m: mr >> 6,
-                    r: (mr >> 3) & 7,
-                    rm: mr & 7,
-                };
-                let ea = self.ea16(mem, m, seg_ov)?;
-                let src = if op == 0x88 {
-                    self.r8(m.r as usize) as u64
-                } else if opsz == 32 {
-                    self.r32(m.r as usize) as u64
+                let wide = op == 0x89;
+                let opsz = if wide && (self.rex & 0x8) != 0 {
+                    64
                 } else {
-                    self.r16(m.r as usize) as u64
+                    opsz
                 };
-                self.write_op(mem, &ea, src, opsz, op == 0x89)?;
-            }
-            // ── mov r8/16/32, r/m (8a/8b) ──
-            0x8a | 0x8b => {
                 let mr = self.fetch8(mem)?;
                 let m = ModRm {
                     m: mr >> 6,
@@ -1202,10 +1260,39 @@ impl X86Cpu {
                     rm: mr & 7,
                 };
                 let ea = self.ea16(mem, m, seg_ov)?;
-                let v = self.read_op(mem, &ea, opsz, op == 0x8b)?;
-                let r = m.r as usize;
+                let reg_idx = self.rex_reg(m.r as usize);
+                let src = if op == 0x88 {
+                    self.r8(reg_idx) as u64
+                } else if opsz == 64 {
+                    self.r64(reg_idx)
+                } else if opsz == 32 {
+                    self.r32(reg_idx) as u64
+                } else {
+                    self.r16(reg_idx) as u64
+                };
+                self.write_op(mem, &ea, src, opsz, wide)?;
+            }
+            // ── mov r8/16/32/64, r/m (8a/8b) ──
+            0x8a | 0x8b => {
+                let wide = op == 0x8b;
+                let opsz = if wide && (self.rex & 0x8) != 0 {
+                    64
+                } else {
+                    opsz
+                };
+                let mr = self.fetch8(mem)?;
+                let m = ModRm {
+                    m: mr >> 6,
+                    r: (mr >> 3) & 7,
+                    rm: mr & 7,
+                };
+                let ea = self.ea16(mem, m, seg_ov)?;
+                let v = self.read_op(mem, &ea, opsz, wide)?;
+                let r = self.rex_reg(m.r as usize);
                 if op == 0x8a {
                     self.r8_set(r, v as u8);
+                } else if opsz == 64 {
+                    self.r64_set(r, v);
                 } else if opsz == 32 {
                     self.r32_set(r, v as u32);
                 } else {
@@ -1461,11 +1548,11 @@ impl X86Cpu {
                 if opsz == 32 {
                     let esp_save = self.gpr[4];
                     for r in [0, 1, 2, 3] {
-                        self.push32(mem, self.gpr[r])?;
+                        self.push32(mem, self.gpr[r] as u32)?;
                     }
-                    self.push32(mem, esp_save)?;
+                    self.push32(mem, esp_save as u32)?;
                     for r in [5, 6, 7] {
-                        self.push32(mem, self.gpr[r])?;
+                        self.push32(mem, self.gpr[r] as u32)?;
                     }
                 } else {
                     let sp_save = self.sp();
@@ -2055,8 +2142,10 @@ impl X86Cpu {
         mem: &mut dyn MemoryPort,
     ) -> Result<(), CpuFault> {
         // Bit0 opcode menentukan lebar: 0 = 8-bit SELALU, 1 = 16/32-bit
-        // mengikuti opsz. Jangan tambahkan `opsz == 32` di sini.
+        // mengikuti opsz. REX.W (long mode) naikkan ke 64-bit untuk instruksi
+        // wide; instruksi 8-bit dengan REX.W diabaikan (tetap 8-bit).
         let wide = (op & 1) == 1;
+        let opsz = if wide && (self.rex & 0x8) != 0 { 64 } else { opsz };
         let mr = self.fetch8(mem)?;
         let m = ModRm {
             m: mr >> 6,
@@ -2068,11 +2157,13 @@ impl X86Cpu {
         let ea = self.ea16(mem, m, seg_ov)?;
         let ea_val = self.read_op(mem, &ea, opsz, wide)?;
         let reg_val = if !wide {
-            self.r8(m.r as usize) as u64
+            self.r8(self.rex_reg(m.r as usize)) as u64
+        } else if opsz == 64 {
+            self.r64(self.rex_reg(m.r as usize))
         } else if opsz == 32 {
-            self.r32(m.r as usize) as u64
+            self.r32(self.rex_reg(m.r as usize)) as u64
         } else {
-            self.r16(m.r as usize) as u64
+            self.r16(self.rex_reg(m.r as usize)) as u64
         };
         // a = operand sisi dest, b = sumber
         let (a, b) = if dst_reg {
@@ -2080,12 +2171,14 @@ impl X86Cpu {
         } else {
             (ea_val, reg_val)
         };
-        let dst = if dst_reg { m.r as usize } else { m.rm as usize };
+        let dst = if dst_reg { self.rex_reg(m.r as usize) } else { self.rex_rm(m.rm as usize) };
         let r = self.arith_apply(opc, a, b, opsz, wide);
         if opc != 7 {
             if dst_reg {
                 if !wide {
                     self.r8_set(dst, r as u8);
+                } else if opsz == 64 {
+                    self.r64_set(dst, r);
                 } else if opsz == 32 {
                     self.r32_set(dst, r as u32);
                 } else {
@@ -2102,19 +2195,25 @@ impl X86Cpu {
     fn arith_apply(&mut self, opc: u8, a: u64, b: u64, opsz: u8, wide: bool) -> u64 {
         let bits = if !wide {
             8
+        } else if opsz == 64 {
+            64
         } else if opsz == 32 {
             32
         } else {
             16
         };
-        let mask = if bits == 32 {
+        let mask = if bits == 64 {
+            u64::MAX
+        } else if bits == 32 {
             0xffff_ffffu64
         } else if bits == 16 {
             0xffff
         } else {
             0xff
         };
-        let sign_bit = if bits == 32 {
+        let sign_bit = if bits == 64 {
+            0x8000_0000_0000_0000u64
+        } else if bits == 32 {
             0x8000_0000u64
         } else if bits == 16 {
             0x8000
@@ -4274,7 +4373,7 @@ impl CpuCore for X86Cpu {
         let mut w = crate::snapshot::Writer::new();
         w.u8(X86_SNAPSHOT_VER);
         for g in &self.gpr {
-            w.u32(*g);
+            w.u32(*g as u32);
         }
         for s in [self.cs, self.ds, self.es, self.ss, self.fs, self.gs] {
             w.u16(s);
@@ -4326,9 +4425,9 @@ impl CpuCore for X86Cpu {
             ));
         }
         // Baca SEMUA dulu → state hanya berubah bila blob lengkap.
-        let mut gpr = [0u32; 8];
+        let mut gpr = [0u64; 16];
         for slot in gpr.iter_mut() {
-            *slot = r.u32()?;
+            *slot = r.u32()? as u64;
         }
         let cs = r.u16()?;
         let ds = r.u16()?;
@@ -6297,6 +6396,72 @@ mod tests {
         m.write(0x3000, 8, 0x8000_0000 | 0x87).unwrap(); // PD[0] PS 2MB
         let pa = cpu.translate(0x4000_2345, false, &m).unwrap();
         assert_eq!(pa, 0x8000_2345, "offset 2MB page ikut");
+    }
+
+    // ── REX prefix + register 64-bit (r8..r15) ──
+    fn rex_cpu(m: &mut MemoryMap) -> X86Cpu {
+        let mut cpu = long_mode_cpu(m);
+        // Identity-map 4KB pertama (PML4→PDPT→PD→PT) agar instruksi di
+        // cs:ip (lin 0) bisa di-fetch melewati paging 4-level.
+        m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD 0x3000
+        m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0]  → PT 0x4000
+        m.write(0x4000, 8, 3).unwrap();          // PT[0]  → 0x0 present
+        cpu
+    }
+
+    #[test]
+    fn test_rex_w_mov_r64_reg_to_reg() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = rex_cpu(&mut m);
+        cpu.r64_set(0, 0x1122_3344_5566_7788); // rax
+        cpu.r64_set(3, 0); // rbx
+        // [0x48, 0x89, 0xC3] = mov rbx, rax  (REX.W, mod=3, reg=rax=0, rm=rbx=3)
+        for (i, &b) in [0x48u8, 0x89, 0xC3].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(3), 0x1122_3344_5566_7788, "mov rbx, rax via REX.W");
+    }
+
+    #[test]
+    fn test_rex_w_b_mov_r12() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = rex_cpu(&mut m);
+        cpu.r64_set(0, 0xAA); // rax
+        // [0x49, 0x89, 0xC4] = mov r12, rax  (REX.W+B, mod=3, reg=rax=0, rm field=4+B → r12=12)
+        for (i, &b) in [0x49u8, 0x89, 0xC4].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(12), 0xAA, "mov r12, rax via REX.W+B");
+    }
+
+    #[test]
+    fn test_rex_w_add_r64() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = rex_cpu(&mut m);
+        cpu.r64_set(0, 5);  // rax
+        cpu.r64_set(1, 7);  // rcx
+        // [0x48, 0x01, 0xC8] = add rax, rcx  (REX.W, add r/m64, r64; mod=3, reg=rcx=1, rm=rax=0)
+        for (i, &b) in [0x48u8, 0x01, 0xC8].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(0), 12, "add rax, rcx = 12 via REX.W");
+    }
+
+    #[test]
+    fn test_rex_ignored_outside_long_mode() {
+        // Di non-long mode, 0x48 = dec eax (bukan REX); rex harus tetap 0.
+        let mut m = mem_sized(0x1000);
+        let mut cpu = X86Cpu::new();
+        cpu.pmode = true;
+        cpu.r32_set(0, 5);
+        // [0x48] = dec eax → eax = 4
+        m.write(0, 1, 0x48).unwrap();
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r32(0), 4, "0x48 = dec eax di non-long mode");
+        assert_eq!(cpu.rex, 0);
     }
 
     #[test]
