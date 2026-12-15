@@ -862,9 +862,8 @@ impl X86Cpu {
     /// (REX.W) di long mode.
     fn read64(&self, mem: &mut dyn MemoryPort, seg: u16, off: u32) -> Result<u64, CpuFault> {
         let a = self.translate(self.lin(seg, off), false, mem)?;
-        let mut b = [0u8; 8];
-        mem.read_exact(a, &mut b)
-            .map(|_| u64::from_le_bytes(b))
+        mem.read(a, 8)
+            .map(|v| v)
             .map_err(|e| self.fault(format!("read64 0x{:x}: {}", a, e)))
     }
     /// Tulis 8 byte ke alamat linier (seg:off).
@@ -876,7 +875,7 @@ impl X86Cpu {
         val: u64,
     ) -> Result<(), CpuFault> {
         let a = self.translate(self.lin(seg, off), true, mem)?;
-        mem.write_exact(a, &val.to_le_bytes())
+        mem.write(a, 8, val)
             .map_err(|e| self.fault(format!("write64 0x{:x}: {}", a, e)))
     }
 
@@ -926,6 +925,17 @@ impl X86Cpu {
             self.gpr[4] = sp.wrapping_add(4) as u64;
             Ok(v)
         }
+    }
+
+    /// Push/pop 64-bit (long mode). RSP 64-bit (tidak wrap 64K).
+    fn push64(&mut self, mem: &mut dyn MemoryPort, v: u64) -> Result<(), CpuFault> {
+        self.gpr[4] = self.gpr[4].wrapping_sub(8);
+        self.write64(mem, self.ss, self.gpr[4] as u32, v)
+    }
+    fn pop64(&mut self, mem: &mut dyn MemoryPort) -> Result<u64, CpuFault> {
+        let v = self.read64(mem, self.ss, self.gpr[4] as u32)?;
+        self.gpr[4] = self.gpr[4].wrapping_add(8);
+        Ok(v)
     }
 
     /// Hentikan CPU (hlt / INT tak dikenal / jmp ke protected mode).
@@ -1484,16 +1494,23 @@ impl X86Cpu {
             }
             // ── push/pop reg (50-5f) ──
             0x50..=0x57 => {
-                let r = (op & 7) as usize;
-                if opsz == 32 {
+                let r = self.rex_rm((op & 7) as usize);
+                let wide64 = (self.rex & 0x8) != 0;
+                if wide64 {
+                    self.push64(mem, self.r64(r))?;
+                } else if opsz == 32 {
                     self.push32(mem, self.r32(r))?;
                 } else {
                     self.push16(mem, self.r16(r))?;
                 }
             }
             0x58..=0x5f => {
-                let r = (op & 7) as usize;
-                if opsz == 32 {
+                let r = self.rex_rm((op & 7) as usize);
+                let wide64 = (self.rex & 0x8) != 0;
+                if wide64 {
+                    let v = self.pop64(mem)?;
+                    self.r64_set(r, v);
+                } else if opsz == 32 {
                     let v = self.pop32(mem)?;
                     self.r32_set(r, v);
                 } else {
@@ -1502,8 +1519,12 @@ impl X86Cpu {
                 }
             }
             0x68 => {
-                // push imm16 (real mode) / imm32 (pmode opsz 32)
-                if opsz == 32 {
+                // push imm16 (real mode) / imm32 (pmode opsz 32) / imm64 (REX.W long mode)
+                let wide64 = (self.rex & 0x8) != 0;
+                if wide64 {
+                    let v = self.fetch32(mem)? as i32 as i64 as u64;
+                    self.push64(mem, v)?;
+                } else if opsz == 32 {
                     let v = self.fetch32(mem)?;
                     self.push32(mem, v)?;
                 } else {
@@ -1514,7 +1535,10 @@ impl X86Cpu {
             0x6a => {
                 // push imm8 sign-extended; lebar push mengikuti opsz
                 let v = sign8(self.fetch8(mem)?);
-                if opsz == 32 {
+                let wide64 = (self.rex & 0x8) != 0;
+                if wide64 {
+                    self.push64(mem, v as u64)?;
+                } else if opsz == 32 {
                     self.push32(mem, v as u32)?;
                 } else {
                     self.push16(mem, v as u16)?;
@@ -2881,6 +2905,30 @@ impl X86Cpu {
     fn exec_0f_group(&mut self, opsz: u8, mem: &mut dyn MemoryPort) -> Result<(), CpuFault> {
         let op = self.fetch8(mem)?;
         match op {
+            0x05 => {
+                // SYSCALL (long mode): RCX = next RIP, R11 = RFLAGS.IF,
+                // RIP = LSTAR (MSR 0xC0000080), CS = sel from MSR (demo: 0).
+                if !self.long_mode_active() {
+                    return Err(self.fault("syscall di luar long mode".into()));
+                }
+                self.r64_set(9, self.ip as u64); // RCX = return RIP
+                let mut rflags = 0u64;
+                if self.flag(FLAG_IF) { rflags |= 1 << 9; }
+                self.r64_set(11, rflags);
+                let lstar = *self.msr.get(&0xC000_0081).unwrap_or(&0) as u32;
+                self.ip = lstar;
+                self.cs = 0; // demo: segment selector dari GDT, bukan MSR
+                self.cs64 = true;
+            }
+            0x07 => {
+                // SYSRET: RIP = RCX, RFLAGS = R11 (bit IF), CS64 dipertahankan.
+                if !self.long_mode_active() {
+                    return Err(self.fault("sysret di luar long mode".into()));
+                }
+                self.ip = self.r64(9) as u32; // RCX
+                let rflags = self.r64(11);
+                self.set_flag(FLAG_IF, rflags & (1 << 9) != 0);
+            }
             0x80..=0x8f => {
                 let disp = if opsz == 32 {
                     sign32(self.fetch32(mem)?)
@@ -3066,6 +3114,13 @@ impl X86Cpu {
                                 self.read_op(mem, &ea, 16, true)? as u16
                             };
                             self.cr[0] = v as u64;
+                        }
+                        7 => {
+                            // SWAPGS: tukar GS dengan MSR 0xC0000101 (kernel↔user GS).
+                            let msr_gs = *self.msr.get(&0xC000_0101).unwrap_or(&0);
+                            let gs_lama = self.gs as u64;
+                            self.gs = msr_gs as u16;
+                            self.msr.insert(0xC000_0101, gs_lama);
                         }
                         _ => return Err(self.fault(format!("0f 01 /{} mod11 tak didukung", m.r))),
                     }
@@ -6752,5 +6807,96 @@ mod tests {
         }
         cpu.step(&mut m).unwrap();
         assert_eq!(cpu.r32(0), 0xDEAD_BEEF);
+    }
+
+    // ── push64 / pop64 (REX.W) + syscall/sysret/swapgs ──
+
+    #[test]
+    fn test_push64_pop64_rex_b() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        cpu.r64_set(4, 0x800);
+        cpu.r64_set(12, 0x1122_3344_5566_7788); // r12
+        // [0x49, 0x54] = push r12 (REX.W+B).
+        for (i, &b) in [0x49u8, 0x54].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.ip = 0;
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(4), 0x7f8, "RSP turun 8");
+        assert_eq!(m.read(0x7f8, 8).unwrap(), 0x1122_3344_5566_7788, "mem[0x7f8] tersimpan");
+        // [0x49, 0x5c] = pop r13 (REX.W+B, rm=5+8=13).
+        for (i, &b) in [0x49u8, 0x5c].iter().enumerate() {
+            m.write((2 + i) as u64, 1, b as u64).unwrap();
+        }
+        cpu.ip = 2;
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(12), 0x1122_3344_5566_7788, "pop r12");
+        assert_eq!(cpu.r64(4), 0x800, "RSP kembali 0x800");
+    }
+
+    #[test]
+    fn test_push64_imm() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        cpu.r64_set(4, 0x800);
+        // [0x48, 0x6a, 0x2a] = push imm8 0x2a sign-extended (REX.W)
+        for (i, &b) in [0x48u8, 0x6a, 0x2a].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.ip = 0;
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(4), 0x7f8);
+        assert_eq!(m.read(0x7f8, 8).unwrap(), 0x2a, "mem[0x7f8] tersimpan oleh push64 imm");
+        // [0x48, 0x58] = pop rax (REX.W, rm=0 → rax).
+        for (i, &b) in [0x48u8, 0x58].iter().enumerate() {
+            m.write((3 + i) as u64, 1, b as u64).unwrap();
+        }
+        cpu.ip = 3;
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(0), 0x2a, "pop rax = 0x2a (sign-extended imm8)");
+        assert_eq!(cpu.r64(4), 0x800);
+    }
+
+    #[test]
+    fn test_syscall_sysret() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        cpu.ip = 0;
+        cpu.r64_set(9, 0x1234); // RCX dummy
+        // LSTAR = 0x800 (MSR 0xC0000081); EFER.LME sudah nyala dari long_mode_cpu.
+        cpu.msr.insert(0xC000_0081, 0x800);
+        // [0x0f, 0x05] = syscall di 0x0.
+        m.write(0x0, 1, 0x0f).unwrap();
+        m.write(0x1, 1, 0x05).unwrap();
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x800, "syscall → LSTAR");
+        assert_eq!(cpu.r64(9), 0x2, "RCX = return RIP");
+        // RFLAGS.IF = 1 (default cpu).
+        assert_eq!(cpu.r64(11) & (1 << 9), 1 << 9, "R11.IF");
+        // [0x0f, 0x07] = sysret di 0x800 → RIP = RCX = 0x2.
+        m.write(0x800, 1, 0x0f).unwrap();
+        m.write(0x801, 1, 0x07).unwrap();
+        cpu.ip = 0x800;
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.ip, 0x2, "sysret → RCX");
+    }
+
+    #[test]
+    fn test_swapgs() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        cpu.r64_set(4, 0x7000);
+        cpu.ip = 0;
+        cpu.gs = 0;
+        // MSR 0xC0000101 = 0x42.
+        cpu.msr.insert(0xC000_0101, 0x42);
+        // [0x0f, 0x01, 0xf8] = swapgs.
+        for (i, &b) in [0x0fu8, 0x01, 0xf8].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.gs, 0x42, "GS = MSR 0xC0000101");
+        assert_eq!(cpu.msr.get(&0xC000_0101).copied(), Some(0), "MSR = GS lama");
     }
 }
