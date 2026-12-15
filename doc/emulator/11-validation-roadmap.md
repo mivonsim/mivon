@@ -160,6 +160,9 @@ cek leaf PTE).
 |   | test `test_pae_write_protect_4kb` lulus; commit `740cae8` | | |
 | 7 | Fix x86 long mode default operand size: cs64 -> 64-bit (pmode 32, real | `cpu::x86` 98/0, full mivon-vm 255/0 | 2026-12-15 |
 |   | mode 16); far jump set cs64 sudah ada; commit `5fc5df9` | | |
+| 8 | Demo e2E kedua ISO: amd64 200M instr → max-steps pc=0x9117 (GRUB belum | interpreter terlalu lambat; butuh JIT ≥5–10× | 2026-12-15 |
+|   | long mode/kernel — konsisten doc 11 gap); riscv64 ISO gagal `write8 | IPC vs interpreter; riscv64 butuh RV64 interpreter + OpenSBI/DTB | |
+|   | 0x7c00: access fault @0x7c00: unmapped` — ISO bukan x86-bootable | (Phase 2 multi-arch) | |
 
 ### Yang sudah ada
 
