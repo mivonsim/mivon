@@ -134,8 +134,8 @@ independen.
 
 | Metrik | Nilai |
 |--------|-------|
-| Test di crate (`#[test]`) | 246 |
-| Lulus (default features) | 241 |
+| Test di crate (`#[test]`) | 250 |
+| Lulus (default features) | 245 |
 | Gagal | 1 (pre-existing) |
 | Ignored | 4 |
 | Gagal pre-existing | `cpu::x86::tests::test_pae_write_protect_4kb` — `page fault @0x7ffc (write)` |
