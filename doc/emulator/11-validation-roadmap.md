@@ -135,13 +135,16 @@ independen.
 | Metrik | Nilai |
 |--------|-------|
 | Test di crate (`#[test]`) | 259 |
-| Lulus (default features) | 254 |
-| Gagal | 1 (pre-existing) |
+| Lulus (default features) | 255 |
+| Gagal | 0 |
 | Ignored | 4 |
-| Gagal pre-existing | `cpu::x86::tests::test_pae_write_protect_4kb` — `page fault @0x7ffc (write)` |
+| Catatan | `cpu::x86::tests::test_pae_write_protect_4kb` (PAE 4-KB WP) sekarang lulus |
+|         | setelah fix `translate_pae` hanya cek leaf PTE (e2). 2 test JIT hanya aktif |
+|         | dengan feature `jit`. |
 
-Kegagalan PAE tersebut sudah ada sebelum redesign dan **bukan** regresi dari
-perubahan dokumen/arsitektur. 2 test JIT hanya aktif dengan feature `jit`.
+Status `cargo test -p mivon-vm --lib`: **255 passed, 0 failed, 4 ignored**.
+Perbaikan PAE di-commit `740cae8` (fix(vm): x86 PAE 4KB write-protect hanya
+cek leaf PTE).
 
 ### Log tahap redesign
 
@@ -153,6 +156,8 @@ perubahan dokumen/arsitektur. 2 test JIT hanya aktif dengan feature `jit`.
 | 3 | `mivon machine start/stop/reset`: runner RV32 ELF + x86 ISO, transisi status running→stopped | 9 unit + 7 e2e (`tests/machine_cli.rs`) | 2026-12-13 |
 | 4 | `machine snapshot/restore` + `--snapshot-load/--snapshot-save` (`MIVSNAP1`, resume deterministik) | 10 unit + 8 e2e (`tests/machine_cli.rs`) | 2026-12-13 |
 | 5 | `mivon rtl inspect/validate` (alias MHIR + validasi elaborasi, `--json`) | 3 e2e (`tests/rtl_cli.rs`) | 2026-12-13 |
+| 6 | Fix x86 PAE 4-KB write-protect (`translate_pae` hanya cek leaf PTE e2); | `cargo test -p mivon-vm --lib` 255/0 (dulu 254/1) | 2026-12-15 |
+|   | test `test_pae_write_protect_4kb` lulus; commit `740cae8` | | |
 
 ### Yang sudah ada
 
