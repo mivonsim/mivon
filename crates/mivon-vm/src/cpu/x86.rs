@@ -3021,6 +3021,89 @@ impl X86Cpu {
                     self.r16_set(r, signed as u16);
                 }
             }
+            // ── bsf r16/32/64, r/m16/32/64 (0f bc) / bsr (0f bd) ──
+            0xbc | 0xbd => {
+                let wide64 = (self.rex & 0x8) != 0;
+                let mr = self.fetch8(mem)?;
+                let m = ModRm {
+                    m: mr >> 6,
+                    r: (mr >> 3) & 7,
+                    rm: mr & 7,
+                };
+                let ea = self.ea16(mem, m, None)?;
+                let src = self.read_op(mem, &ea, opsz, true)?;
+                let r = self.rex_reg(m.r as usize);
+                if src == 0 {
+                    self.set_flag(FLAG_ZF, true);
+                } else {
+                    self.set_flag(FLAG_ZF, false);
+                    let mask = if wide64 { u64::MAX } else if opsz == 32 { 0xffff_ffff } else { 0xffff };
+                    let v = src & mask;
+                    let bit = if op == 0xbc {
+                        v.trailing_zeros() as u64
+                    } else {
+                        (63 - v.leading_zeros()) as u64
+                    };
+                    if wide64 {
+                        self.r64_set(r, bit);
+                    } else if opsz == 32 {
+                        self.r32_set(r, bit as u32);
+                    } else {
+                        self.r16_set(r, bit as u16);
+                    }
+                }
+            }
+            // ── cmpxchg r/m8, r8 (0f b0) / r/m16/32/64, r16/32/64 (0f b1) ──
+            0xb0 | 0xb1 => {
+                let wide = op == 0xb1;
+                let opsz = if wide && (self.rex & 0x8) != 0 { 64 } else { opsz };
+                let mr = self.fetch8(mem)?;
+                let m = ModRm {
+                    m: mr >> 6,
+                    r: (mr >> 3) & 7,
+                    rm: mr & 7,
+                };
+                let ea = self.ea16(mem, m, None)?;
+                let dest = self.read_op(mem, &ea, opsz, wide)?;
+                let r = self.rex_reg(m.r as usize);
+                let comp = if !wide { self.r8(r) as u64 } else if opsz == 64 { self.r64(r) } else if opsz == 32 { self.r32(r) as u64 } else { self.r16(r) as u64 };
+                if dest == comp {
+                    self.set_flag(FLAG_ZF, true);
+                    self.write_op(mem, &ea, comp, opsz, wide)?;
+                } else {
+                    self.set_flag(FLAG_ZF, false);
+                    if !wide { self.r8_set(r, dest as u8); }
+                    else if opsz == 64 { self.r64_set(r, dest); }
+                    else if opsz == 32 { self.r32_set(r, dest as u32); }
+                    else { self.r16_set(r, dest as u16); }
+                }
+                self.set_logic_flags(dest.wrapping_sub(comp), if wide && opsz == 64 { 64 } else if opsz == 32 { 32 } else if opsz == 16 { 16 } else { 8 });
+            }
+            // ── xadd r/m8, r8 (0f c0) / r/m16/32/64, r16/32/64 (0f c1) ──
+            0xc0 | 0xc1 => {
+                let wide = op == 0xc1;
+                let opsz = if wide && (self.rex & 0x8) != 0 { 64 } else { opsz };
+                let mr = self.fetch8(mem)?;
+                let m = ModRm {
+                    m: mr >> 6,
+                    r: (mr >> 3) & 7,
+                    rm: mr & 7,
+                };
+                let ea = self.ea16(mem, m, None)?;
+                let dest = self.read_op(mem, &ea, opsz, true)?;
+                let r = self.rex_reg(m.r as usize);
+                let src = if !wide { self.r8(r) as u64 } else if opsz == 64 { self.r64(r) } else if opsz == 32 { self.r32(r) as u64 } else { self.r16(r) as u64 };
+                let sum = dest.wrapping_add(src);
+                let bits = if !wide { 8 } else if opsz == 64 { 64 } else if opsz == 32 { 32 } else { 16 };
+                self.set_logic_flags(sum, bits as u8);
+                self.set_flag(FLAG_CF, (dest as u128).wrapping_add(src as u128) > (1u128 << bits));
+                self.set_flag(FLAG_OF, (dest ^ src) & (1u64 << (bits - 1)) == 0 && (dest ^ sum) & (1u64 << (bits - 1)) != 0);
+                self.write_op(mem, &ea, src, opsz, true)?; // xadd: tulis src awal ke memori
+                if !wide { self.r8_set(r, dest as u8); }
+                else if opsz == 64 { self.r64_set(r, dest); }
+                else if opsz == 32 { self.r32_set(r, dest as u32); }
+                else { self.r16_set(r, dest as u16); }
+            }
             // ── bt/bts/btr/btc (0f a3/ab/b3/bb) + grup 0f ba /4-7 ──
             0xa3 | 0xab | 0xb3 | 0xbb => {
                 // bt r/m16/32, r16/32: CF = bit (idx & width-1) dari dest;
@@ -6528,7 +6611,7 @@ mod tests {
     #[test]
     fn test_rex_ignored_outside_long_mode() {
         // Di non-long mode, 0x48 = dec eax (bukan REX); rex harus tetap 0.
-        let mut m = mem_sized(0x1000);
+        let mut m = mem_sized(0x100_0000);
         let mut cpu = X86Cpu::new();
         cpu.pmode = true;
         cpu.r32_set(0, 5);
@@ -6898,5 +6981,83 @@ mod tests {
         cpu.exec_one(&mut m).unwrap();
         assert_eq!(cpu.gs, 0x42, "GS = MSR 0xC0000101");
         assert_eq!(cpu.msr.get(&0xC000_0101).copied(), Some(0), "MSR = GS lama");
+    }
+
+    // ── bsf / bsr ──
+    #[test]
+    fn test_bsf_bsr() {
+        // bsf rax, rbx: rbx = 0x0000_0000_0000_0800 → bit 11 → rax = 11.
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        cpu.r64_set(0, 0);
+        cpu.r64_set(3, 0x800); // rbx
+        // [0x48, 0x0f, 0xbc, 0xc3] = bsf rax, rbx (REX.W, mod=3, reg=rax=0, rm=rbx=3)
+        for (i, &b) in [0x48u8, 0x0f, 0xbc, 0xc3].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.exec_one(&mut m).unwrap();
+        assert!(!cpu.flag(FLAG_ZF), "bsf: ZF=0 (src != 0)");
+        assert_eq!(cpu.r64(0), 11, "bsf rax = 11");
+        // bsr rax, rbx: 0x800 → bit 11 → rax = 11.
+        cpu.r64_set(0, 0);
+        cpu.ip = 0;
+        for (i, &b) in [0x48u8, 0x0f, 0xbd, 0xc3].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(0), 11, "bsr rax = 11");
+        // src = 0 → ZF = 1, register tidak diubah.
+        cpu.r64_set(0, 0xdead);
+        cpu.r64_set(3, 0);
+        cpu.ip = 0;
+        cpu.exec_one(&mut m).unwrap();
+        assert!(cpu.flag(FLAG_ZF), "bsf: ZF=1 (src == 0)");
+        assert_eq!(cpu.r64(0), 0xdead, "bsf: register tidak berubah saat src=0");
+    }
+
+    // ── cmpxchg ──
+    #[test]
+    fn test_cmpxchg() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        // cmpxchg rbx, rax (REX.W, mod=3, reg=rax=0, rm=rbx=3).
+        // rbx == rax → ZF=1, rbx tidak berubah.
+        cpu.r64_set(0, 0x5a); // rax = comp
+        cpu.r64_set(3, 0x5a); // rbx = 0x5a
+        for (i, &b) in [0x48u8, 0x0f, 0xb1, 0xc3].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.ip = 0;
+        cpu.exec_one(&mut m).unwrap();
+        assert!(cpu.flag(FLAG_ZF), "cmpxchg: ZF=1 (sama)");
+        assert_eq!(cpu.r64(3), 0x5a, "cmpxchg: rbx tetap 0x5a");
+        assert_eq!(cpu.r64(0), 0x5a, "cmpxchg: rax tetap comp");
+
+        // rbx != rax → ZF=0, rax ditimpa rbx.
+        cpu.r64_set(0, 0x00);
+        cpu.r64_set(3, 0x12);
+        cpu.ip = 0;
+        cpu.exec_one(&mut m).unwrap();
+        assert!(!cpu.flag(FLAG_ZF), "cmpxchg: ZF=0 (beda)");
+        assert_eq!(cpu.r64(0), 0x12, "cmpxchg: rax = rbx lama");
+    }
+
+    // ── xadd ──
+    #[test]
+    fn test_xadd() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        // xadd rbx, rax (REX.W, mod=3, reg=rax=0, rm=rbx=3).
+        // dst=rbx=10, src=rax=20 → sum=30. rbx = src lama = 20, rax = dst lama = 10.
+        cpu.r64_set(0, 20); // rax
+        cpu.r64_set(3, 10); // rbx
+        for (i, &b) in [0x48u8, 0x0f, 0xc1, 0xc3].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.ip = 0;
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(3), 20, "xadd: rbx = rax lama (20)");
+        assert_eq!(cpu.r64(0), 10, "xadd: rax = rbx lama (10)");
+        assert!(!cpu.flag(FLAG_CF), "xadd: CF=0 (tidak carry)");
     }
 }

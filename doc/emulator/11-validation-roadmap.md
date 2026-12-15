@@ -134,8 +134,8 @@ independen.
 
 | Metrik | Nilai |
 |--------|-------|
-| Test di crate (`#[test]`) | 256 |
-| Lulus (default features) | 251 |
+| Test di crate (`#[test]`) | 259 |
+| Lulus (default features) | 254 |
 | Gagal | 1 (pre-existing) |
 | Ignored | 4 |
 | Gagal pre-existing | `cpu::x86::tests::test_pae_write_protect_4kb` — `page fault @0x7ffc (write)` |
@@ -235,12 +235,13 @@ Interpretasi:
 
 - ISO berhasil dibaca: parser El Torito (no-emulation boot image) OK, boot image dimuat ke segmen 0xE000.
 - CPU x86 interpreter mulai mengeksekusi boot image (pc mencapai 0xE018, sudah melewati MBR).
-- Tidak sampai kernel long mode: **instruksi x86-64 belum lengkap** (hanya subset mov reg/imm, push/pop, jmp/call/ret, syscall/sysret, swapgs, cpuid, rdmsr/wrmsr, lgdt/lidt, paging dasar). GRUB stage2 + kernel Linux butuh banyak opcode lebih lanjut.
-- Fault @ 0x424fffd8 di luar area RAM yang di-load → alamat dihasilkan oleh instruksi yang belum di-decode dengan benar, atau paging/GDT long mode dari ISO belum terkonstruksi.
+- Tidak sampai kernel long mode: **instruksi x86-64 inti sudah cukup lengkap** (mov reg/imm, push/pop, jmp/call/ret, syscall/sysret, swapgs, cpuid, rdmsr/wrmsr, lgdt/lidt, paging dasar, **bsf/bsr, cmpxchg, xadd** ditambahkan 2026-12-15). Namun **SIB addressing** (ModRM rm=4 untuk `[disp32]`, `[base+index*scale]`, dipakai berulang oleh GRUB/kernel 64-bit) **belum diimplementasikan**, sehingga alamat linear dihitung salah → fault di luar RAM.
+- Fault @ 0x424fffd8 di luar area RAM yang di-load → alamat dihasilkan oleh instruksi dengan addressing yang belum di-decode dengan benar (SIB), atau paging/GDT long mode dari ISO belum terkonstruksi.
 
 Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada"):
 
-- Decode x86-64 lengkap: REX.R/X/B, operand-size 64, register r8–r15, RIP-relative, imm64, movzx/movsx, shift/rotate, imul/div, inc/dec, setcc, loop, bsr/bsf, cmpxchg, xadd, cmpxchg8b/cmpxchg16b.
+- **SIB addressing** (ModRM rm=4: `[disp32]`, `[base + index*scale]`) — gap langsung penyebab fault demo.
+- Decode x86-64 sisa: loop, jcxz/jecxz, cmpxchg8b/cmpxchg16b, enter/leave, pushf/popf (sudah ada sebagian).
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level dari ISO, EFER.LME + CR4.PAE + CR0.PG.
 - APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot.
 - TLB / softmmu — paging lambat (walk per akses).
