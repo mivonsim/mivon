@@ -133,9 +133,9 @@ independen.
 ### Ringkasan test
 
 | Metrik | Nilai |
-| --- | --- |
-| Test di crate (`#[test]`) | 206 |
-| Lulus (default features) | 199 |
+|--------|-------|
+| Test di crate (`#[test]`) | 246 |
+| Lulus (default features) | 241 |
 | Gagal | 1 (pre-existing) |
 | Ignored | 4 |
 | Gagal pre-existing | `cpu::x86::tests::test_pae_write_protect_4kb` — `page fault @0x7ffc (write)` |
