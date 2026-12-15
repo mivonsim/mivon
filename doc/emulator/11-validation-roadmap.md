@@ -158,6 +158,8 @@ cek leaf PTE).
 | 5 | `mivon rtl inspect/validate` (alias MHIR + validasi elaborasi, `--json`) | 3 e2e (`tests/rtl_cli.rs`) | 2026-12-13 |
 | 6 | Fix x86 PAE 4-KB write-protect (`translate_pae` hanya cek leaf PTE e2); | `cargo test -p mivon-vm --lib` 255/0 (dulu 254/1) | 2026-12-15 |
 |   | test `test_pae_write_protect_4kb` lulus; commit `740cae8` | | |
+| 7 | Fix x86 long mode default operand size: cs64 -> 64-bit (pmode 32, real | `cpu::x86` 98/0, full mivon-vm 255/0 | 2026-12-15 |
+|   | mode 16); far jump set cs64 sudah ada; commit `5fc5df9` | | |
 
 ### Yang sudah ada
 
