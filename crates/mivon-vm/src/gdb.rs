@@ -1,3 +1,4 @@
+//! GDB Stub
 //! GDB Stub — Remote debug untuk Mivon VM.
 //!
 //! Memungkinkan debugger eksternal (seperti GDB) untuk terhubung ke emulator
@@ -20,7 +21,6 @@
 //!   s - single step
 //!   k - kill/hentikan
 
-use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 
@@ -106,7 +106,7 @@ impl GdbStub {
 
     /// Cek apakah ada data yang dapat dibaca dari klien GDB.
     pub fn has_data(&self) -> bool {
-        self.client.as_ref().map_or(false, |c| {
+        self.client.as_ref().map_or(false, |_c| {
             // Cek apakah ada data menggunakan ioctl atau peek
             // Untuk sekarang, kita asumsikan selalu ada data jika client terhubung
             true

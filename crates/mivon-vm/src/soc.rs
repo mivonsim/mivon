@@ -20,22 +20,15 @@
 //!   └─────────────────┘
 //! ```
 
-use std::collections::HashMap;
 
-use crate::bus::{BusTransaction, BusTransactionKind, SystemBus};
+use crate::bus::SystemBus;
 use crate::clint::Clint;
 use crate::plic::Plic;
 use crate::serial::Serial16550;
 use crate::block::BlockDevice;
-use crate::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
-use crate::cpu::CpuCore;
+use crate::mem::{MemoryPort, RegionKind};
 
-use mivon_core::intern::Symbol;
-use mivon_simulator::simulator::{
-    DebugMode, EventKind, EventRegion, RegionEvent, SimulationEngine,
-};
-use mivon_simulator::simulator::checkpoint::SimCheckpoint;
-use mivon_simulator::debugger::Debugger as MivonDebugger;
+use mivon_simulator::simulator::SimulationEngine;
 
 /// SoC — seluruh komponen hardware virtual dalam satu instance.
 pub struct Soc {
@@ -51,8 +44,6 @@ pub struct Soc {
     block: BlockDevice,
     /// Engine RTL (eksekusi CPU asli).
     engine: Option<SimulationEngine>,
-    /// Debugger (step, breakpoint, watchpoint).
-    debugger: Option<MivonDebugger>,
     /// Clock cycle saat ini.
     cycle: u64,
     /// Apakah SoC telah di-boot (RAM diisi, device siap).
@@ -68,9 +59,11 @@ impl Soc {
         let clint = Clint::new(0x0200_0000, 8);
         bus.add_region("clint", 0x0200_0000, 0x10000, RegionKind::Mmio)?;
 
-        // PLIC di 0x0C00_0000 (ukuran 0x1000000).
-        let plic = Plic::new(0x0C00_0000, 0x1000_0000, 1024, 8);
-        bus.add_region("plic", 0x0C00_0000, 0x1000_0000, RegionKind::Mmio)?;
+        // PLIC di 0x0C00_0000 (ukuran 0x100000 = 1MB, cukup untuk
+        // 1024 source + enable/pending/context; jangan tumpang tindih UART
+        // di 0x1000_0000).
+        let plic = Plic::new(0x0C00_0000, 0x100000, 1024, 8);
+        bus.add_region("plic", 0x0C00_0000, 0x100000, RegionKind::Mmio)?;
 
         // UART 16550 di 0x1000_0000 (ukuran 0x1000).
         let uart = Serial16550::new();
@@ -87,7 +80,6 @@ impl Soc {
             uart,
             block,
             engine: None,
-            debugger: None,
             cycle: 0,
             initialized: false,
         })

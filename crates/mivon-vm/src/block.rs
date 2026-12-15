@@ -1,3 +1,4 @@
+//! Block Device - emulasi disk
 //! Block Device — emulasi disk untuk OS boot.
 //!
 //! Mendukung membaca berkas disk image (raw format) dan menyajikannya
@@ -14,7 +15,6 @@
 //!   0x18: IRQ_ENABLE (0=disable, 1=enable)
 //!   0x1C: IRQ_STATUS (read: pending, write 1=clear)
 
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -184,7 +184,7 @@ impl BlockDevice {
     }
 
     /// Baca register block device.
-    pub fn read(&mut self, addr: u64, size: u8) -> Result<u64, String> {
+    pub fn read(&mut self, addr: u64, _size: u8) -> Result<u64, String> {
         let offset = addr - self.base_addr;
 
         match offset {
@@ -216,7 +216,7 @@ impl BlockDevice {
     }
 
     /// Tulis register block device.
-    pub fn write(&mut self, addr: u64, size: u8, val: u64) -> Result<(), String> {
+    pub fn write(&mut self, addr: u64, _size: u8, val: u64) -> Result<(), String> {
         let offset = addr - self.base_addr;
 
         match offset {

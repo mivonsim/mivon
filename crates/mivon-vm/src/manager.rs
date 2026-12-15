@@ -117,7 +117,19 @@ impl Manager {
         let mut out = Vec::with_capacity(names.len());
         for name in names {
             match self.details(&name) {
-                Ok(d) => out.push(d),
+                Ok(d) => {
+                    // state.json harus mencerminkan nama direktori. Salinan
+                    // ekspor yang diletakkan di root (state.name bercampur)
+                    // tidak boleh dihitung dua kali sebagai machine terpisah.
+                    if d.state.name != name {
+                        eprintln!(
+                            "warning: lewati '{}' (state.name='{}' tidak cocok nama direktori)",
+                            name, d.state.name
+                        );
+                        continue;
+                    }
+                    out.push(d);
+                }
                 Err(e) => eprintln!("warning: lewati machine '{}': {}", name, e),
             }
         }

@@ -1,3 +1,4 @@
+//! Device Tree Blob Generator
 //! Device Tree Blob (FDT) Generator — untuk Linux boot.
 //!
 //! Linux membutuhkan Device Tree untuk mengetahui hardware yang tersedia:
@@ -8,7 +9,6 @@
 //! Format FDT: http://www.devicetree.org/
 
 use std::collections::BTreeMap;
-use std::io::{Write, Cursor};
 
 /// Magic number FDT.
 const FDT_MAGIC: u32 = 0xD00D_FEED;
@@ -207,7 +207,12 @@ impl FdtBuilder {
         }
 
         let dt_struct = self.structure.clone();
-        let dt_strings = self.strings.into_bytes();
+        let mut dt_strings = self.strings.into_bytes();
+        // String table diakhiri rata 4 bytes agar keseluruhan DTB %4 == 0
+        // (FDT header + struktural sudah rata 4).
+        while dt_strings.len() % 4 != 0 {
+            dt_strings.push(0);
+        }
 
         // Header.
         let mut buf = Vec::new();

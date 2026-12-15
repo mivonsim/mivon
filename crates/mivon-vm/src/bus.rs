@@ -1,3 +1,4 @@
+//! System Bus Interconnect
 //! System Bus Interconnect — hubungkan RTL CPU, memory, dan MMIO device.
 //!
 //! Bus ini menerapkan protokol picorv32-style (mem_valid/mem_ready handshake)
@@ -25,7 +26,6 @@
 
 use mivon_core::intern::Symbol;
 use crate::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind, AccessFault};
-use std::collections::HashMap;
 
 /// Jenis transaksi bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

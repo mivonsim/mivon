@@ -1,3 +1,4 @@
+//! OpenSBI Interface
 //! OpenSBI Interface — Firmware untuk boot Linux pada RISC-V.
 //!
 //! OpenSBI menyediakan layanan SBI (Supervisor Binary Interface) yang dibutuhkan
@@ -82,17 +83,17 @@ impl OpenSBI {
     }
 
     /// Clear IPI for a hart.
-    pub fn clear_ipi(&mut self, hart_id: usize) -> Result<(), String> {
+    pub fn clear_ipi(&mut self, _hart_id: usize) -> Result<(), String> {
         Ok(())
     }
 
     /// Send IPI to a hart.
-    pub fn send_ipi(&mut self, hart_mask: u64) -> Result<(), String> {
+    pub fn send_ipi(&mut self, _hart_mask: u64) -> Result<(), String> {
         Ok(())
     }
 
     /// System reset.
-    pub fn system_reset(&mut self, reset_type: u32, reset_reason: u32) -> Result<(), String> {
+    pub fn system_reset(&mut self, _reset_type: u32, _reset_reason: u32) -> Result<(), String> {
         Ok(())
     }
 
@@ -103,11 +104,11 @@ impl OpenSBI {
         func_id: usize,
         arg0: usize,
         arg1: usize,
-        arg2: usize,
-        arg3: usize,
-        arg4: usize,
-        arg5: usize,
-        arg6: usize,
+        _arg2: usize,
+        _arg3: usize,
+        _arg4: usize,
+        _arg5: usize,
+        _arg6: usize,
     ) -> Result<i64, String> {
         match func_id {
             SBI_SET_TIMER => {

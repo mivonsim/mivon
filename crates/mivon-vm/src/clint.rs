@@ -1,3 +1,4 @@
+//! CLINT - Core Local Interrupter
 //! CLINT (Core Local Interrupter) — RISC-V timer dan mode interrupt.
 //!
 //! CLINT menyediakan:
@@ -77,7 +78,7 @@ impl Clint {
     }
 
     /// Baca register CLINT pada alamat tertentu.
-    pub fn read(&mut self, addr: u64, size: u8) -> Result<u64, String> {
+    pub fn read(&mut self, addr: u64, _size: u8) -> Result<u64, String> {
         let offset = addr - self.base_addr;
 
         // MSIP: 0x0000 - 0x0FFF, per-hart 4 bytes.
@@ -117,7 +118,7 @@ impl Clint {
     }
 
     /// Tulis register CLINT pada alamat tertentu.
-    pub fn write(&mut self, addr: u64, size: u8, val: u64) -> Result<(), String> {
+    pub fn write(&mut self, addr: u64, _size: u8, val: u64) -> Result<(), String> {
         let offset = addr - self.base_addr;
 
         // MSIP: write.

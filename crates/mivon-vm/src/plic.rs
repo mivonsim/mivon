@@ -1,27 +1,25 @@
-//! PLIC (Platform Level Interrupt Controller) — RISC-V standard.
-//!
-//! PLIC mengelola interrupt dari multiple source (UART, block, timer, dll)
-//! dan route ke CPU target dengan priority dan threshold. Setiap CPU hart
-//! memiliki own threshold register; interrupt dengan priority di atas
-//! threshold akan trigger.
-//!
-//! Memory map (RISC-V PLIC spec):
-//!   0x0000_0000 - 0x0000_00FF: reserved
-//!   0x0000_0100 - 0x0000_01FF: source 1 priority
-//!   0x0000_0200 - 0x0000_02FF: source 2 priority
-//!   ...
-//!   0x0020_0000 - 0x0020_3FFF: source 1-1023 priority (4 bytes each)
-//!   0x0020_4000 - 0x0020_7FFF: pending bits (4 bytes each, read-only)
-//!   0x0020_1000 - 0x0020_1FFF: enable bits for hart 0 (4 bytes each)
-//!   0x0020_2000 - 0x0020_2FFF: enable bits for hart 1
-//!   0x0020_1000 - 0x0020_1FFF: context 0: claim/complete (0x0000)
-//!   0x0020_1000 - 0x0020_1FFF: context 0: priority threshold (0x0004)
-//!   0x0020_2000 - 0x0020_2FFF: context 1: claim/complete (0x0000)
-//!   0x0020_2000 - 0x0020_2FFF: context 1: priority threshold (0x0004)
-
+// PLIC - Platform Level Interrupt Controller
+// PLIC (Platform Level Interrupt Controller) — RISC-V standard.
 use std::collections::HashMap;
-
-/// PLIC controller.
+//
+// PLIC mengelola interrupt dari multiple source (UART, block, timer, dll)
+// dan route ke CPU target dengan priority dan threshold. Setiap CPU hart
+// memiliki own threshold register; interrupt dengan priority di atas
+// threshold akan trigger.
+//
+// Memory map (RISC-V PLIC spec):
+//   0x0000_0000 - 0x0000_00FF: reserved
+//   0x0000_0100 - 0x0000_01FF: source 1 priority
+//   0x0000_0200 - 0x0000_02FF: source 2 priority
+//   ...
+//   0x0020_0000 - 0x0020_3FFF: source 1-1023 priority (4 bytes each)
+//   0x0020_4000 - 0x0020_7FFF: pending bits (4 bytes each, read-only)
+//   0x0020_1000 - 0x0020_1FFF: enable bits for hart 0 (4 bytes each)
+//   0x0020_2000 - 0x0020_2FFF: enable bits for hart 1
+//   0x0020_1000 - 0x0020_1FFF: context 0: claim/complete (0x0000)
+//   0x0020_1000 - 0x0020_1FFF: context 0: priority threshold (0x0004)
+//   0x0020_2000 - 0x0020_2FFF: context 1: claim/complete (0x0000)
+//   0x0020_2000 - 0x0020_2FFF: context 1: priority threshold (0x0004)
 pub struct Plic {
     /// Priority per source (index = source id).
     priorities: Vec<u32>,
@@ -47,8 +45,8 @@ impl Plic {
     /// Buat PLIC baru dengan base address dan ukuran tertentu.
     pub fn new(base_addr: u64, size: u64, max_sources: u64, max_harts: u64) -> Self {
         // Source 0 adalah reserved (tidak ada interrupt 0).
-        let mut priorities = vec![0u32; max_sources as usize];
-        let mut pending = vec![false; max_sources as usize];
+        let priorities = vec![0u32; max_sources as usize];
+        let pending = vec![false; max_sources as usize];
         let mut enable = HashMap::new();
         let mut threshold = HashMap::new();
 
@@ -171,7 +169,7 @@ impl Plic {
     }
 
     /// Baca register PLIC pada alamat tertentu.
-    pub fn read(&mut self, addr: u64, size: u8) -> Result<u64, String> {
+    pub fn read(&mut self, addr: u64, _size: u8) -> Result<u64, String> {
         let offset = addr - self.base_addr;
 
         // Priority register: 0x0000_0100 + (source_id - 1) * 4
@@ -234,7 +232,7 @@ impl Plic {
     }
 
     /// Tulis register PLIC pada alamat tertentu.
-    pub fn write(&mut self, addr: u64, size: u8, val: u64) -> Result<(), String> {
+    pub fn write(&mut self, addr: u64, _size: u8, val: u64) -> Result<(), String> {
         let offset = addr - self.base_addr;
 
         // Priority register.
