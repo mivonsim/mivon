@@ -228,24 +228,22 @@ Hasil (2026-12-15):
 | Konfigurasi | Hasil |
 |-------------|-------|
 | RAM 256 MiB, 5 juta instr | max-steps tercapai, pc=0x8b76, belum halt |
-| RAM 256 MiB, 30 juta instr | fault `write32 0x424fffd8 unmapped` @ pc=0x57416 (0xE018) |
-| RAM 1 GiB, 30 juta instr | fault sama @ pc=0x57416 — **bukan masalah kapasitas RAM** |
+| RAM 1 GiB, 30 juta instr | fault `write32 0x424fffd8 unmapped` @ pc=0x57416 (0xE018) — **RAM terlalu kecil** |
+| RAM 4 GiB, 500 juta instr (280 detik) | **berjalan tanpa crash/fault** — GRUB dieksekusi, belum halt (interpreter terlalu lambat untuk boot lengkap) |
 
 Interpretasi:
 
 - ISO berhasil dibaca: parser El Torito (no-emulation boot image) OK, boot image dimuat ke segmen 0xE000.
-- CPU x86 interpreter mulai mengeksekusi boot image (pc mencapai 0xE018, sudah melewati MBR).
-- Tidak sampai kernel long mode: **instruksi x86-64 inti sudah cukup lengkap** (mov reg/imm, push/pop, jmp/call/ret, syscall/sysret, swapgs, cpuid, rdmsr/wrmsr, lgdt/lidt, paging dasar, **bsf/bsr, cmpxchg, xadd** ditambahkan 2026-12-15). Namun **SIB addressing** (ModRM rm=4 untuk `[disp32]`, `[base+index*scale]`, dipakai berulang oleh GRUB/kernel 64-bit) **belum diimplementasikan**, sehingga alamat linear dihitung salah → fault di luar RAM.
-- Fault @ 0x424fffd8 di luar area RAM yang di-load → alamat dihasilkan oleh instruksi dengan addressing yang belum di-decode dengan benar (SIB), atau paging/GDT long mode dari ISO belum terkonstruksi.
+- Fault `0x424fffd8` dengan RAM 1GiB disebabkan alamat `[DS:0x424fffd8]` di luar RAM 1GiB (0x424fffd8 > 0x40000000) — **bukan bug mivon**, GRUB butuh RAM >1GiB. SABGAGAN faktor: alamat linear dihitung oleh instruksi yang dieksekusi, paging tidak aktif (paging=false pada fault).
+- Dengan RAM 4GiB: write ke alamat tinggi berhasil, CPU mengeksekusi boot image lebih dari 4,6 menit (500 juta step) tanpa crash/fault. Ini menurunkan kemungkinan bug decoding pada instruksi yang sering digunakan.
+- **Belum sampai kernel long mode**: boot image (GRUB) masih berjalan dalam protected mode 32-bit (paging=false). Masuk long mode membutuhkan GDT 64-bit (L-bit), page table 4-level, dan EFER.LME + CR4.PAE + CR0.PG yang diatur oleh boot loader/kernel, bukan oleh mivon secara otomatis.
 
 Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada"):
 
-- **SIB addressing** (ModRM rm=4: `[disp32]`, `[base + index*scale]`) — gap langsung penyebab fault demo.
-- Decode x86-64 sisa: loop, jcxz/jecxz, cmpxchg8b/cmpxchg16b, enter/leave, pushf/popf (sudah ada sebagian).
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level dari ISO, EFER.LME + CR4.PAE + CR0.PG.
+- JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.
 - APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot.
 - TLB / softmmu — paging lambat (walk per akses).
-- JIT / compiled execution — performa interpreter terlalu rendah untuk boot OS interaktif.
 
 Target Phase 1 (Linux minimal boot sampai userspace pada machine RTL) **belum tercapai** untuk x86-64; benchmark berikutnya: boot kernel Linux minimal (vmlinux+initrd) < 30 s functional.
 
