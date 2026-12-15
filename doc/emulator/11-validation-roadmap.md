@@ -163,6 +163,9 @@ cek leaf PTE).
 | 8 | Demo e2E kedua ISO: amd64 200M instr → max-steps pc=0x9117 (GRUB belum | interpreter terlalu lambat; butuh JIT ≥5–10× | 2026-12-15 |
 |   | long mode/kernel — konsisten doc 11 gap); riscv64 ISO gagal `write8 | IPC vs interpreter; riscv64 butuh RV64 interpreter + OpenSBI/DTB | |
 |   | 0x7c00: access fault @0x7c00: unmapped` — ISO bukan x86-bootable | (Phase 2 multi-arch) | |
+| 9 | Refactor x86.rs (7074 LOC) → 14 sub-modul (reg, port, fetch, stack, ea, | `cargo test -p mivon-vm --lib` cpu::x86 98/0; | 2026-12-15 |
+|   | mem, arith, group0f, string, interrupt, disk, snapshot, exec, mod, | workspace 0 failed; commit `08c2b7e` | |
+|   | tests) — aturan 1 file = 1 tanggung jawab | | |
 
 ### Yang sudah ada
 
