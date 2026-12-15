@@ -130,6 +130,10 @@ pub struct X86Cpu {
     pub cr: [u64; 8],
     /// True setelah far jump protected-mode (mode 32-bit aktif).
     pub pmode: bool,
+    /// CS adalah code segment 64-bit (long mode). Di-set setelah far jump
+    /// bila long mode aktif (EFER.LME + CR4.PAE + CR0.PG). Saat cs64, default
+    /// operand-size = 64 dan register R8..R15 terbuka lewat REX.
+    pub cs64: bool,
     /// Prefix REX terakhir yang ditangkap (bit: W=8,R=4,X=2,B=1). Direset tiap
     /// instruksi di exec_loop; hanya berlaku untuk instruksi yang langsung
     /// mengikuti prefix REX.
@@ -186,6 +190,7 @@ impl X86Cpu {
             gdt_cache: Vec::new(),
             cr: [0; 8],
             pmode: false,
+            cs64: false,
             rex: 0,
             vga: [0; VGA_TEXT_SIZE],
             cd_drive: None,
@@ -840,6 +845,11 @@ impl X86Cpu {
         let b3 = self.fetch8(mem)? as u32;
         Ok(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24))
     }
+    fn fetch64(&mut self, mem: &mut dyn MemoryPort) -> Result<u64, CpuFault> {
+        let lo = self.fetch32(mem)? as u64;
+        let hi = self.fetch32(mem)? as u64;
+        Ok(lo | (hi << 32))
+    }
 
     fn fault(&self, reason: String) -> CpuFault {
         CpuFault {
@@ -1325,8 +1335,12 @@ impl X86Cpu {
             0xb0..=0xbf => {
                 let r = (op & 7) as usize;
                 if op >= 0xb8 {
-                    // mov r16/32, imm
-                    if opsz == 32 {
+                    // mov r16/32/64, imm. REX.W (long mode) → imm64 + reg 64-bit.
+                    let wide64 = (self.rex & 0x8) != 0;
+                    if wide64 {
+                        let v = self.fetch64(mem)?;
+                        self.r64_set(r, v);
+                    } else if opsz == 32 {
                         let v = self.fetch32(mem)?;
                         self.r32_set(r, v);
                     } else {
@@ -1986,6 +2000,9 @@ impl X86Cpu {
                     // protected mode 32-bit; PE clear → real mode 16-bit
                     // (transisi prot→real via `mov cr0` + `jmp 0:off`, GRUB prot_to_real).
                     self.pmode = self.cr[0] & 1 != 0;
+                    if self.long_mode_active() {
+                        self.cs64 = true;
+                    }
                 } else {
                     let off = self.fetch16(mem)? as u32;
                     let seg = self.fetch16(mem)?;
@@ -1993,6 +2010,9 @@ impl X86Cpu {
                     self.ip = off;
                     self.cs = seg;
                     self.pmode = self.cr[0] & 1 != 0;
+                    if self.long_mode_active() {
+                        self.cs64 = true;
+                    }
                 }
             }
             0xeb => {
@@ -3045,7 +3065,7 @@ impl X86Cpu {
                                 };
                                 self.read_op(mem, &ea, 16, true)? as u16
                             };
-                            self.cr[0] = (self.cr[0] & !0xffff) | v as u64;
+                            self.cr[0] = v as u64;
                         }
                         _ => return Err(self.fault(format!("0f 01 /{} mod11 tak didukung", m.r))),
                     }
@@ -6462,6 +6482,57 @@ mod tests {
         cpu.exec_one(&mut m).unwrap();
         assert_eq!(cpu.r32(0), 4, "0x48 = dec eax di non-long mode");
         assert_eq!(cpu.rex, 0);
+    }
+
+    // ── Long mode entry (far jump ke CS 64-bit) ──
+    fn lm_cpu(m: &mut MemoryMap) -> X86Cpu {
+        let mut cpu = long_mode_cpu(m);
+        // Identity-map 4KB pertama (PML4→PDPT→PD→PT) agar fetch di lin 0 lolos paging.
+        m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD 0x3000
+        m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0]  → PT 0x4000
+        m.write(0x4000, 8, 3).unwrap();          // PT[0]  → 0x0 present
+        cpu
+    }
+
+    #[test]
+    fn test_long_mode_far_jump_sets_cs64() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        cpu.ip = 0;
+        // [0xea, off32=0, sel16=0x0008] = jmp 0x0008:0x0000 (far jump 32-bit, 6 byte)
+        for (i, &b) in [0xeau8, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        assert!(!cpu.cs64);
+        cpu.exec_one(&mut m).unwrap();
+        assert!(cpu.cs64, "far jump di long mode → cs64");
+        assert_eq!(cpu.cs, 0x0008);
+        assert_eq!(cpu.ip, 0);
+        assert!(cpu.long_mode_active());
+    }
+
+    #[test]
+    fn test_long_mode_mov_rax_imm64() {
+        let mut m = mem_sized(0x100_0000);
+        let mut cpu = lm_cpu(&mut m);
+        cpu.ip = 0;
+        // Far jump masuk long mode (6 byte: ea + off32 + sel16).
+        for (i, &b) in [0xeau8, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00].iter().enumerate() {
+            m.write(i as u64, 1, b as u64).unwrap();
+        }
+        cpu.exec_one(&mut m).unwrap();
+        assert!(cpu.cs64);
+        // [0x48, 0xb8, imm64] = mov rax, imm64 (REX.W + imm8-byte) di ip=7
+        let imm: u64 = 0x1122_3344_5566_7788;
+        for (i, &b) in [0x48u8, 0xb8].iter().enumerate() {
+            m.write((7 + i) as u64, 1, b as u64).unwrap();
+        }
+        for i in 0..8 {
+            m.write((9 + i) as u64, 1, (imm >> (i * 8)) as u64).unwrap();
+        }
+        cpu.ip = 7;
+        cpu.exec_one(&mut m).unwrap();
+        assert_eq!(cpu.r64(0), imm, "mov rax, imm64 via REX.W");
     }
 
     #[test]
