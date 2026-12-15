@@ -1196,7 +1196,15 @@ impl X86Cpu {
     /// Default operand-size: 16 di real mode, 32 di protected mode (prefix 66
     /// membaliknya).
     pub fn exec_one(&mut self, mem: &mut dyn MemoryPort) -> Result<(), CpuFault> {
-        let mut opsz = if self.pmode { 32u8 } else { 16u8 };
+        // Long mode (cs64): default operand size = 64-bit. Protected mode
+        // 32-bit: 32. Real mode: 16.
+        let mut opsz = if self.cs64 {
+            64u8
+        } else if self.pmode {
+            32u8
+        } else {
+            16u8
+        };
         let mut seg_ov: Option<u16> = None;
         let mut rep = false;
         self.rex = 0;
