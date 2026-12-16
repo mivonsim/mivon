@@ -11,8 +11,8 @@ use crate::mem::MemoryPort;
 use crate::mem::{MemoryMap, RamRegion, RegionKind};
 use crate::pic::{PIC1_CMD, PIC1_DATA};
 use crate::pit::{PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
+use helpers::{boot_iso_path, lm_cpu, load, mem, mem_sized, rex_cpu, root_of, run};
 use mivon_core::intern::Symbol;
-use helpers::{boot_iso_path, load, mem, mem_sized, root_of, run};
 
 pub mod alu;
 mod helpers;
@@ -1597,15 +1597,6 @@ fn test_long_mode_2mb_page_offset() {
 }
 
 // ── REX prefix + register 64-bit (r8..r15) ──
-fn rex_cpu(m: &mut MemoryMap) -> X86Cpu {
-    let mut cpu = long_mode_cpu(m);
-    // Identity-map 4KB pertama (PML4→PDPT→PD→PT) agar instruksi di
-    // cs:ip (lin 0) bisa di-fetch melewati paging 4-level.
-    m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD 0x3000
-    m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0]  → PT 0x4000
-    m.write(0x4000, 8, 3).unwrap(); // PT[0]  → 0x0 present
-    cpu
-}
 
 #[test]
 fn test_rex_w_mov_r64_reg_to_reg() {
@@ -1663,15 +1654,6 @@ fn test_rex_ignored_outside_long_mode() {
 }
 
 // ── Long mode entry (far jump ke CS 64-bit) ──
-fn lm_cpu(m: &mut MemoryMap) -> X86Cpu {
-    let mut cpu = long_mode_cpu(m);
-    // Identity-map 4KB pertama (PML4→PDPT→PD→PT) agar fetch di lin 0 lolos paging.
-    m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD 0x3000
-    m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0]  → PT 0x4000
-    m.write(0x4000, 8, 3).unwrap(); // PT[0]  → 0x0 present
-    cpu
-}
-
 #[test]
 fn test_long_mode_far_jump_sets_cs64() {
     let mut m = mem_sized(0x100_0000);
@@ -1717,6 +1699,35 @@ fn test_long_mode_mov_rax_imm64() {
     cpu.ip = 7;
     cpu.exec_one(&mut m).unwrap();
     assert_eq!(cpu.r64(0), imm, "mov rax, imm64 via REX.W");
+}
+
+#[test]
+fn test_long_mode_syscall_sets_cs64_and_lstar() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = lm_cpu(&mut m);
+    cpu.ip = 0;
+    // Masuk long mode via far jump (6 byte).
+    for (i, &b) in [0xeau8, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00]
+        .iter()
+        .enumerate()
+    {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    cpu.exec_one(&mut m).unwrap();
+    assert!(cpu.cs64);
+    // Set MSR LSTAR = 0x1234_5678 (entry syscall).
+    cpu.msr.insert(0xC000_0081, 0x1234_5678);
+    // [0x0f, 0x05] = syscall di ip=7.
+    m.write(7, 1, 0x0f).unwrap();
+    m.write(8, 1, 0x05).unwrap();
+    cpu.ip = 7;
+    cpu.exec_one(&mut m).unwrap();
+    assert!(cpu.cs64, "syscall di long mode → cs64");
+    assert_eq!(cpu.cs, 0, "syscall → CS = 0");
+    assert_eq!(cpu.ip, 0x1234_5678, "syscall → IP = LSTAR");
+    // RCX = return RIP (8, after syscall instruction = 9).
+    assert_eq!(cpu.r64(9), 9, "syscall → RCX = return RIP");
+    assert!(cpu.long_mode_active());
 }
 
 #[test]
