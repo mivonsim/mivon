@@ -179,16 +179,17 @@ cek leaf PTE).
 | ELF loader (32/64 LE) | ✅ | `elf.rs` |
 | ISO El Torito boot | ✅ | `iso.rs` |
 | Interpreter RV32IM+Zicsr | ✅ | `cpu/riscv32.rs` |
-| RTL-linked CPU (picorv32-style) | ✅ | `cpu/rtl.rs` |
+| RTL-linked CPU (picorv32-style) | ✅ | `cpu/rtl/` (sub-modul: compile/engine/snapshot/uart/cpu_core, pecah dari `cpu/rtl.rs` 51.8k baris) |
 | Direct RTL Device (UART store/read) | ✅ | `examples/rtl/` |
 | Interrupt device RTL (UART bit 3, timer bit 4) | ✅ | `examples/rtl/` |
 | Snapshot mesin (RV32/x86/RTL) | ✅ | `snapshot.rs`, `MIVSNAP1` |
 | UART 16550 + `--serial` | ✅ | `serial.rs` |
-| VGA text 80x25 + window | ✅ | `display.rs` |
+| VGA text 80x25 + window | ✅ | `display/` (sub-modul: config/vga/tests, pecah dari `display.rs` 1167 baris) |
 | x86 real mode + protected mode 32-bit | ✅ | `cpu/x86.rs` |
 | IDT 32-bit + PIC 8259A + PIT 8254 | ✅ | `pic.rs`, `pit.rs` |
 | Paging 32-bit + PAE + long-mode translation | ✅ | `cpu/x86.rs` |
 | MSR + EFER + CR 64-bit | ✅ | `cpu/x86.rs` |
+| Demo boot ISO x86 (ubuntu-26.04.1-live-server-amd64.iso) | ✅ | `--boot-iso ... --max-steps 200000 → 200k instr, pc=0x8b71, tidak crash/fault (GRUB dieksekusi)` |
 
 ### Yang belum ada (jangan diklaim)
 
@@ -199,6 +200,7 @@ cek leaf PTE).
 | TLB / softmmu | ⏳ | Paging lambat (walk per akses) |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
+| Interpreter RiscV64 (untuk boot ISO RISC-V) | ⏳ | interpreter hanya RiscV32; RISC-V ISO gagal boot (trap @0x7c59, 910 instr) — perlu Phase 2 multi-arch |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
 | SMP / multi-core | ⏳ | OS SMP belum berjalan |
 | Trace terstruktur native + replay penuh | ⏳ | Observability baru sebagian |
@@ -245,6 +247,8 @@ Hasil (2026-12-15):
 | RAM 256 MiB, 5 juta instr | max-steps tercapai, pc=0x8b76, belum halt |
 | RAM 1 GiB, 30 juta instr | fault `write32 0x424fffd8 unmapped` @ pc=0x57416 (0xE018) — **RAM terlalu kecil** |
 | RAM 4 GiB, 500 juta instr (280 detik) | **berjalan tanpa crash/fault** — GRUB dieksekusi, belum halt (interpreter terlalu lambat untuk boot lengkap) |
+| RAM 256 MiB, 200 ribu instr (x86, 2026-12-16) | **berjalan tanpa crash/fault** — pc=0x8b71, max-steps tercapai (GRUB dieksekusi, belum long mode) |
+| RAM 256 MiB, 910 instr (RISC-V64 ISO, 2026-12-16) | **gagal boot** — halted trap cause=0 @pc=0x7c59; interpreter hanya RiscV32, RISC-V64 butuh Phase 2 multi-arch |
 
 Interpretasi:
 
