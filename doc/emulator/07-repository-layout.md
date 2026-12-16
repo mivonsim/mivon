@@ -145,7 +145,8 @@ sudah ada dipetakan ke target:
 | `cpu/jit.rs` | `rtl/codegen` atau `architecture/*/jit` |
 | `mem.rs` | `hardware/memory` |
 | `pic.rs`, `pit.rs` | `hardware/interrupt` / `hardware/peripherals` |
-| `serial.rs`, `display.rs` | `devices/` |
+| `serial.rs` | `devices/` |
+| `display/` (sub-modul: config/vga/tests, pecah dari `display.rs` 1167 baris) | `devices/` |
 | `elf.rs`, `iso.rs` | `firmware/` |
 | `machine.rs` | `virtualization/machine` |
 | `snapshot.rs` | `virtualization/snapshot` |
