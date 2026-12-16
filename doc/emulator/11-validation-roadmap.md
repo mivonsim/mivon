@@ -251,6 +251,7 @@ Hasil (2026-12-15):
 | RAM 256 MiB, 910 instr (RISC-V64 ISO, 2026-12-16) | **gagal boot** — halted trap cause=0 @pc=0x7c59; interpreter hanya RiscV32, RISC-V64 butuh Phase 2 multi-arch |
 | RAM 4 GiB, 100 ribu instr (x86 amd64, e2e tes otomatis 2026-12-16) | **berjalan tanpa crash/fault** — pc=0x89f2, max-steps tercapai (GRUB dieksekusi, belum long mode); diuji lewat `cargo test --test x86_amd64_iso_demo` |
 | RAM 4 GiB, 5 ribu instr (RISC-V64 ISO, e2e tes otomatis 2026-12-16) | **halted trap cause=0 @pc=0x7c59** setelah 910 instr — gap interpreter RV64 tercatat; diuji lewat `cargo test --test riscv64_iso_gap` |
+| RAM 4 GiB, 500 ribu instr (x86 amd64, e2e tes otomatis 2026-12-16) | **berjalan tanpa crash/fault** — max-steps tercapai (GRUB dieksekusi, belum long mode); diuji lewat `cargo test --test x86_amd64_iso_demo` |
 
 Interpretasi:
 
