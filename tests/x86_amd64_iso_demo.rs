@@ -106,3 +106,38 @@ fn x86_amd64_iso_boots_without_fault() {
     );
     eprintln!("E2E x86 amd64 ISO:\n{}", out);
 }
+
+#[test]
+fn x86_amd64_iso_500k_instr_no_fault() {
+    let Some(iso) = amd64_iso() else {
+        eprintln!(
+            "skip: ubuntu-26.04.1-live-server-amd64.iso tidak ada (set MIVON_UBUNTU_AMD64_ISO)"
+        );
+        return;
+    };
+    let sb_dir = std::env::temp_dir().join(format!(
+        "mivon_e2e_x86_amd64_500k_{:?}",
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&sb_dir);
+    std::fs::create_dir_all(&sb_dir).expect("buat sandbox");
+
+    let (code, out) = run_vm(&sb_dir, &iso, 500_000);
+
+    assert_eq!(code, 0, "x86 boot ISO 500k harus exit 0, output:\n{}", out);
+    let lower = out.to_lowercase();
+    assert!(
+        !lower.contains("access fault")
+            && !lower.contains("unmapped")
+            && !lower.contains("x86 fault")
+            && !lower.contains("not a bootable disk"),
+        "x86 boot ISO 500k tidak boleh fault/kernel-panic, output:\n{}",
+        out
+    );
+    assert!(
+        lower.contains("max-steps reached") || lower.contains("halted"),
+        "boot image x86 500k harus mengeksekusi instruksi, output:\n{}",
+        out
+    );
+    eprintln!("E2E x86 amd64 ISO 500k instr:\n{}", out);
+}
