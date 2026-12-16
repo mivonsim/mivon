@@ -16,7 +16,7 @@
 //! - fetch — prefetch & baca instruksi
 //! - stack — push/pop 16/32/64-bit
 //! - ea    — ModRM, alamat efektif, read_op/write_op
-//! - exec  — exec_loop, dispatch opcode, CpuCore
+//! - exec  — exec_loop, dispatch opcode
 //! - arith — grup aritmatika, ALU imm, shift, f6/f7, ff, shld/shrd
 //! - group0f — prefix 0f, jcc, syscall/sysret, cpuid, MSR, paging sistem
 //! - string — movs/cmps/stos/lods + REP
@@ -40,6 +40,8 @@ pub mod arith;
 pub mod disk;
 pub mod ea;
 pub mod exec;
+pub mod ops;
+pub mod step;
 pub mod fetch;
 pub mod group0f;
 pub mod interrupt;
