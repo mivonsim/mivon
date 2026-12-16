@@ -140,7 +140,7 @@ sudah ada dipetakan ke target:
 | --- | --- |
 | `mhir/` | `rtl/ir` (atau `hardware` bila sudah stabil) |
 | `cpu/riscv32.rs` | `architecture/riscv64` (RV32 sebagai subset/varian) |
-| `cpu/x86.rs` | `architecture/x86_64` |
+| `cpu/x86/` (sub-modul: arith/disk/ea/exec/ops/step/fetch/group0f/interrupt/mem/port/reg/snapshot/stack/string, pecah dari `cpu/x86.rs` 7074 baris) | `architecture/x86_64` |
 | `cpu/rtl/` (sub-modul: compile/engine/snapshot/uart/cpu_core, pecah dari `cpu/rtl.rs` 51.8k baris) | `rtl/runtime` |
 | `cpu/jit.rs` | `rtl/codegen` atau `architecture/*/jit` |
 | `mem.rs` | `hardware/memory` |
