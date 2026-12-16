@@ -166,6 +166,8 @@ cek leaf PTE).
 | 9 | Refactor x86.rs (7074 LOC) → 14 sub-modul (reg, port, fetch, stack, ea, | `cargo test -p mivon-vm --lib` cpu::x86 98/0; | 2026-12-15 |
 |   | mem, arith, group0f, string, interrupt, disk, snapshot, exec, mod, | workspace 0 failed; commit `08c2b7e` | |
 |   | tests) — aturan 1 file = 1 tanggung jawab | | |
+| 10 | Refactor riscv32.rs (1316 LOC) → 7 sub-modul (mod, csr, decode, execute, | `cpu::riscv32` 16/0; workspace 0 failed; | 2026-12-15 |
+|   | step, snapshot, tests) — aturan 1 file = 1 tanggung jawab; commit `54cb33f` | | |
 
 ### Yang sudah ada
 
