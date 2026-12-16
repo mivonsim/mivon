@@ -30,26 +30,26 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::OnceLock;
 
-use mivon_core::intern::Symbol;
 use crate::mem::MemoryPort;
 use crate::pic::{Pic8259, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA};
 use crate::pit::{Pit8254, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
 use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
+use mivon_core::intern::Symbol;
 
 pub mod arith;
 pub mod disk;
 pub mod ea;
 pub mod exec;
-pub mod ops;
-pub mod step;
 pub mod fetch;
 pub mod group0f;
 pub mod interrupt;
 pub mod mem;
+pub mod ops;
 pub mod port;
 pub mod reg;
 pub mod snapshot;
 pub mod stack;
+pub mod step;
 pub mod string;
 
 pub use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
