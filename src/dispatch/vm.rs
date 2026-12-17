@@ -89,9 +89,11 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                 load_pe(&bytes, &mut memmap).map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
 
             let mut cpu = Rv64Cpu::new();
+            let ram_base = resolved.ram_base.unwrap_or(0x8000_0000);
+            let ram_size = resolved.ram_size.unwrap_or(0x1_0000_0000);
             let efi_st_addr: u64 = 0x9000_0000;
             let dtb_addr: u64 = 0x9000_1000;
-            let dtb = build_minimal_dtb_riscv64();
+            let dtb = build_minimal_dtb_riscv64(ram_base, ram_size);
             for (i, b) in dtb.iter().enumerate() {
                 memmap.write(dtb_addr + i as u64, 1, *b as u64).map_err(|e| {
                     SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
@@ -270,11 +272,13 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                 .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
 
             let mut cpu = Rv64Cpu::new();
+            let ram_base = resolved.ram_base.unwrap_or(0x8000_0000);
+            let ram_size = resolved.ram_size.unwrap_or(0x1_0000_0000);
             // a0 = EFI System Table (stub di 0x9000_0000), a1 = DTB (0x9000_1000)
             let efi_st_addr: u64 = 0x9000_0000;
             let dtb_addr: u64 = 0x9000_1000;
-            // DTB minimal (header only, cukup untuk mencoba boot)
-            let dtb = build_minimal_dtb_riscv64();
+            // DTB untuk RISC-V Linux (memory, chosen, cpus)
+            let dtb = build_minimal_dtb_riscv64(ram_base, ram_size);
             for (i, b) in dtb.iter().enumerate() {
                 memmap.write(dtb_addr + i as u64, 1, *b as u64).map_err(|e| {
                     SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
@@ -922,32 +926,122 @@ fn fmt_ram(base: Option<u64>, size: Option<u64>) -> String {
 
 /// DTB minimal untuk RISC-V64 Linux (header + node /memory).
 /// Hanya cukup untuk mencoba boot; boot lengkap butuh OpenSBI + DTB penuh.
-fn build_minimal_dtb_riscv64() -> Vec<u8> {
-    let mut d = Vec::new();
-    d.extend_from_slice(&0xd00dfeedu32.to_be_bytes()); // magic
-    d.extend_from_slice(&17u32.to_be_bytes()); // version
-    let total_placeholder = d.len();
-    d.extend_from_slice(&0u32.to_be_bytes()); // total size (diisi nanti)
-    d.extend_from_slice(&0u32.to_be_bytes()); // off_dt_struct
-    d.extend_from_slice(&0u32.to_be_bytes()); // off_dt_strings
-    d.extend_from_slice(&0u32.to_be_bytes()); // off_mem_rsvmap
-    d.extend_from_slice(&0u32.to_be_bytes()); // off_end
-    // FDT_BEGIN_NODE /memory
-    d.extend_from_slice(&0x82000001u32.to_be_bytes());
-    d.extend_from_slice(b"memory\0");
-    d.extend_from_slice(&[0u8; 4]); // align to 4
-    // FDT_PROP device_type
-    d.extend_from_slice(&0x83000003u32.to_be_bytes());
-    d.extend_from_slice(&4u32.to_be_bytes()); // len
-    d.extend_from_slice(&0u32.to_be_bytes()); // nameoff
-    d.extend_from_slice(b"reg\0");
-    d.extend_from_slice(&[0u8; 4]); // align
+fn build_minimal_dtb_riscv64(ram_base: u64, ram_size: u64) -> Vec<u8> {
+    // DTB for RISC-V Linux: /memory, /chosen, /cpus/cpu@0, /aliases
+    let mut struct_section: Vec<u8> = Vec::new();
+    let mut strings_section: Vec<u8> = Vec::new();
+    let mut str_offsets: Vec<u32> = Vec::new();
+
+    macro_rules! add_str {
+        ($s:expr) => {{
+            let s = $s;
+            let off = strings_section.len() as u32;
+            strings_section.extend_from_slice(s.as_bytes());
+            strings_section.push(0);
+            str_offsets.push(off);
+            off
+        }};
+    }
+
+    // ── /memory node ──
+    struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
+    struct_section.extend_from_slice(b"memory\0");
+    struct_section.extend_from_slice(&[0u8; 3]); // align to 4
+    // device_type = "memory"
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    struct_section.extend_from_slice(&4u32.to_be_bytes()); // len = 4
+    struct_section.extend_from_slice(&add_str!("device_type").to_be_bytes()); // nameoff
+    struct_section.extend_from_slice(b"reg\0");
+    struct_section.extend_from_slice(&[0u8; 2]); // align
+    // reg = [base, size] (each 8 bytes, big-endian)
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    struct_section.extend_from_slice(&16u32.to_be_bytes()); // len = 16
+    struct_section.extend_from_slice(&add_str!("reg").to_be_bytes()); // nameoff
+    struct_section.extend_from_slice(&ram_base.to_be_bytes()); // base (8 bytes)
+    struct_section.extend_from_slice(&ram_size.to_be_bytes()); // size (8 bytes)
     // FDT_END_NODE
-    d.extend_from_slice(&0x84000000u32.to_be_bytes());
-    // strings
-    d.extend_from_slice(&[0u8; 4]);
-    d.extend_from_slice(&[0u8; 4]);
-    let total = d.len() as u32;
-    d[total_placeholder..total_placeholder + 4].copy_from_slice(&total.to_be_bytes());
+    struct_section.extend_from_slice(&0x84000000u32.to_be_bytes());
+
+    // ── /chosen node ──
+    struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
+    struct_section.extend_from_slice(b"chosen\0");
+    struct_section.extend_from_slice(&[0u8; 3]); // align to 4
+    // bootargs = "console=hvc0 earlycon=sbi"
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    let bootargs = b"console=hvc0 earlycon=sbi\0";
+    struct_section.extend_from_slice(&(bootargs.len() as u32).to_be_bytes()); // len
+    struct_section.extend_from_slice(&add_str!("bootargs").to_be_bytes()); // nameoff
+    struct_section.extend_from_slice(bootargs);
+    struct_section.extend_from_slice(&[0u8; 3]); // align to 4
+    // FDT_END_NODE
+    struct_section.extend_from_slice(&0x84000000u32.to_be_bytes());
+
+    // ── /cpus node ──
+    struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
+    struct_section.extend_from_slice(b"cpus\0");
+    struct_section.extend_from_slice(&[0u8; 3]); // align to 4
+    // #address-cells = 1
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    struct_section.extend_from_slice(&4u32.to_be_bytes()); // len
+    struct_section.extend_from_slice(&add_str!("#address-cells").to_be_bytes());
+    struct_section.extend_from_slice(&1u32.to_be_bytes());
+    // #size-cells = 0
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    struct_section.extend_from_slice(&4u32.to_be_bytes()); // len
+    struct_section.extend_from_slice(&add_str!("#size-cells").to_be_bytes());
+    struct_section.extend_from_slice(&0u32.to_be_bytes());
+    // FDT_END_NODE
+    struct_section.extend_from_slice(&0x84000000u32.to_be_bytes());
+
+    // ── /cpus/cpu@0 node ──
+    struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
+    struct_section.extend_from_slice(b"cpu@0\0");
+    struct_section.extend_from_slice(&[0u8; 2]); // align to 4
+    // device_type = "cpu"
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    struct_section.extend_from_slice(&4u32.to_be_bytes()); // len
+    struct_section.extend_from_slice(&add_str!("device_type").to_be_bytes());
+    struct_section.extend_from_slice(b"cpu\0");
+    struct_section.extend_from_slice(&[0u8; 3]); // align
+    // compatible = "riscv"
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    struct_section.extend_from_slice(&6u32.to_be_bytes()); // len
+    struct_section.extend_from_slice(&add_str!("compatible").to_be_bytes());
+    struct_section.extend_from_slice(b"riscv\0");
+    struct_section.extend_from_slice(&[0u8; 2]); // align
+    // reg = <0>
+    struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    struct_section.extend_from_slice(&4u32.to_be_bytes()); // len
+    struct_section.extend_from_slice(&add_str!("reg").to_be_bytes());
+    struct_section.extend_from_slice(&0u32.to_be_bytes());
+    // FDT_END_NODE
+    struct_section.extend_from_slice(&0x84000000u32.to_be_bytes());
+
+    // ── FDT_END ──
+    struct_section.extend_from_slice(&0x9d000021u32.to_be_bytes()); // FDT_END
+
+    // ── strings section ──
+    // FDT string table starts right after struct section
+
+    let struct_size = struct_section.len();
+    let strings_size = strings_section.len();
+
+    let mut header: Vec<u8> = Vec::new();
+    header.extend_from_slice(&0xd00dfeedu32.to_be_bytes()); // magic
+    header.extend_from_slice(&17u32.to_be_bytes()); // version
+    header.extend_from_slice(&(32 + struct_size + strings_size).to_be_bytes()); // totalsize
+    header.extend_from_slice(&((32 + struct_size).to_be_bytes())); // off_dt_struct
+    header.extend_from_slice(&((32 + struct_size).to_be_bytes())); // off_dt_strings
+    header.extend_from_slice(&0u32.to_be_bytes()); // off_mem_rsvmap (none)
+    header.extend_from_slice(&((32 + struct_size + strings_size).to_be_bytes())); // off_end
+    header.extend_from_slice(&0u32.to_be_bytes()); // version
+    header.extend_from_slice(&32u32.to_be_bytes()); // last_comp_version
+    header.extend_from_slice(&32u32.to_be_bytes()); // boot_cpuid_phys
+    header.extend_from_slice(&0u32.to_be_bytes()); // size_dt_strings
+    header.extend_from_slice(&(struct_size as u32).to_be_bytes()); // size_dt_struct
+
+    let mut d = header;
+    d.extend_from_slice(&struct_section);
+    d.extend_from_slice(&strings_section);
     d
 }
