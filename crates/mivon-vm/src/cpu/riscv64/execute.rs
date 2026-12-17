@@ -94,6 +94,8 @@ pub(crate) const SBI_REMOTE_FENCE_I: u64 = 5;
 pub(crate) const SBI_REMOTE_SFENCE_VMA: u64 = 6;
 pub(crate) const SBI_REMOTE_SFENCE_VMA_ASID: u64 = 7;
 pub(crate) const SBI_SHUTDOWN: u64 = 8;
+pub(crate) const SBI_BASE: u64 = 16;
+pub(crate) const SBI_GET_SPEC_VERSION: u64 = 0;
 
 // ── CLINT (machine timer) addresses ──
 const CLINT_MTIME: u64 = 0xBFF8;
@@ -335,6 +337,29 @@ impl Rv64Cpu {
                 Ok(())
             }
             SBI_SHUTDOWN => Err(ExecErr::SbiShutdown),
+            SBI_SEND_IPI => {
+                // Single-hart system: set MSIE for this hart (target hart ignored)
+                self.mip |= 1 << IRQ_MSI;
+                Ok(())
+            }
+            SBI_REMOTE_FENCE_I => {
+                // No I-cache in simple interpreter → no-op
+                Ok(())
+            }
+            SBI_REMOTE_SFENCE_VMA => {
+                // No TLB in simple interpreter → no-op
+                Ok(())
+            }
+            SBI_REMOTE_SFENCE_VMA_ASID => {
+                // No TLB/ASID in simple interpreter → no-op
+                Ok(())
+            }
+            SBI_BASE => {
+                // Return implementation ID (0 = not specified) in a0, version in a1
+                self.regs[10] = 0; // sbi implementation id
+                self.regs[11] = 1; // sbi spec version
+                Ok(())
+            }
             _ => Ok(()), // SBI tak dikenal → abaikan
         }
     }
