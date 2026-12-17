@@ -31,10 +31,15 @@ pub(crate) enum Instr {
     Fence,
     Amo { op: u8, rd: u8, rs1: u8, rs2: u8 },
     Csr { op: u8, rd: u8, rs1: u8, csr: u64, zimm: u64 },
+    C(u16), // compressed instruction (C extension), decoded inline at execute
 }
 
 /// Dekode instruksi 32-bit menjadi `Decoded` (XLEN=64).
 pub(crate) fn decode(raw: u32) -> Decoded {
+    // C extension: compressed 16-bit instruction bila bits[1:0] != 11.
+    if (raw & 3) != 3 {
+        return Decoded::Instr(Instr::C((raw & 0xffff) as u16));
+    }
     let opcode = raw & 0x7f;
     let rd = ((raw >> 7) & 0x1f) as u8;
     let funct3 = ((raw >> 12) & 0x7) as u8;

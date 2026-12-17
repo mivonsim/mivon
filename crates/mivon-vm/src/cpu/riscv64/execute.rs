@@ -5,14 +5,13 @@ use crate::cpu::CpuFault;
 use crate::mem::{AccessFault, MemoryPort};
 use std::io::Write;
 
-use super::{
-    Rv64Cpu, Priv, SSTATUS_SIE, SSTATUS_SPIE, SSTATUS_SPP, CAUSE_ECALL_M, CAUSE_BREAKPOINT,
+use super::{Rv64Cpu, Priv, SSTATUS_SIE, SSTATUS_SPIE, SSTATUS_SPP, CAUSE_ECALL_M, CAUSE_BREAKPOINT,
     CAUSE_ECALL_S, CAUSE_ECALL_U, CAUSE_INST_ACCESS_FAULT, CAUSE_INST_PAGE_FAULT,
     CAUSE_LOAD_ACCESS_FAULT, CAUSE_LOAD_PAGE_FAULT, CAUSE_STORE_ACCESS_FAULT,
     CAUSE_STORE_PAGE_FAULT, CSR_MCAUSE, CSR_MEPC, CSR_MIP, CSR_MSTATUS, CSR_MTVAL, CSR_MTVEC,
     CSR_SEPC, CSR_SCAUSE, CSR_SIE, CSR_SIP, CSR_SSTATUS, CSR_STVAL, CSR_STVEC, IRQ_MEI, IRQ_MSI,
-    IRQ_MTI, MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP,
-};
+    IRQ_MTI, MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP};
+use super::decode::sext;
 use super::decode::{Decoded, Instr};
 
 // ── branch funct3 ──
@@ -503,8 +502,6 @@ impl Rv64Cpu {
             Instr::Fence => {}
             Instr::Amo { op, rd, rs1, rs2 } => {
                 let ea = self.regs[rs1 as usize].wrapping_add(0);
-
-                eprintln!("DEBUG AMO: rs1={} rs2={} regs[rs1]=0x{:x} regs[rs2]=0x{:x} op={}", rs1, rs2, self.regs[rs1 as usize], self.regs[rs2 as usize], op);
                 let pa = self.translate(ea, true, false, mem).map_err(|pf| {
                     ExecErr::StoreFault(pf.tval)
                 })?;
@@ -525,6 +522,114 @@ impl Rv64Cpu {
                     0b011 => 1, // SC.W success
                     _ => old,
                 };
+            }
+            Instr::C(raw) => {
+                // RISC-V C extension (compressed 16-bit instructions).
+                // Common subset: ADDI/ADD/LI/LUI/ADDI16SP/LW/SW/MV/JR/JAL/EBREAK.
+                let raw = raw as u32;
+                let op = raw & 3;
+                let funct3 = (raw >> 13) & 7;
+                let rd = ((raw >> 7) & 31) as u8;
+                let rs1 = ((raw >> 15) & 31) as u8;
+                let rs2 = ((raw >> 20) & 31) as u8;
+                match op {
+                    0b00 => { // C.ADDI (op=00, funct3=000) / C.EBREAK (funct3=000, rs2=00000) / C.NOP
+                        if funct3 == 0 && rs1 != 0 && rs2 == 0 && rd != 0 {
+                            let imm = (((raw >> 12) & 1) << 5) | (((raw >> 2) & 31) << 0);
+                            let imm = sext(imm as u64, 6);
+                            self.regs[rd as usize] = self.regs[rs1 as usize].wrapping_add(imm as u64);
+                            self.pc = pc.wrapping_add(2);
+                            return Ok(());
+                        }
+                        if funct3 == 0 && rs1 == 0 && rs2 == 0 && rd == 0 {
+                            // C.EBREAK / C.NOP
+                            self.halt = Some((CAUSE_BREAKPOINT, pc));
+                            self.pc = pc.wrapping_add(2);
+                            return Ok(());
+                        }
+                    }
+                    0b01 => { // C.LI (op=01, rd != 0) / C.ADDI16SP (rd == 0)
+                        if rd != 0 {
+                            let imm = (((raw >> 12) & 1) << 5)
+                                | (((raw >> 6) & 3) << 3)
+                                | (((raw >> 5) & 1) << 2)
+                                | (((raw >> 2) & 7) << 0);
+                            let imm = sext(imm as u64, 6);
+                            self.regs[rd as usize] = imm as u64;
+                            self.pc = pc.wrapping_add(2);
+                            return Ok(());
+                        }
+                        // C.ADDI16SP
+                        let imm = (((raw >> 12) & 1) << 6)
+                            | (((raw >> 6) & 3) << 4)
+                            | (((raw >> 5) & 1) << 3)
+                            | (((raw >> 3) & 1) << 2)
+                            | (((raw >> 7) & 1) << 1)
+                            | (((raw >> 2) & 1) << 0);
+                        let imm = sext(imm as u64, 7);
+                        self.regs[2] = self.regs[2].wrapping_add(imm as u64);
+                        self.pc = pc.wrapping_add(2);
+                        return Ok(());
+                    }
+                    0b10 => { // C.LW / C.SW
+                        let imm = (((raw >> 12) & 1) << 5)
+                            | (((raw >> 5) & 7) << 2);
+                        let ea = self.regs[rs1 as usize].wrapping_add((imm as u64) << 2);
+                        let pa = self.translate(ea, false, false, mem).map_err(|pf| ExecErr::LoadFault(pf.tval))?;
+                        match funct3 {
+                            0b010 => { // C.LW
+                                let v = mem.read(pa, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?;
+                                self.regs[rd as usize] = v as u64;
+                            }
+                            0b011 => { // C.SW
+                                let v = self.regs[rs2 as usize];
+                                mem.write(pa, 4, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?;
+                            }
+                            _ => return Err(ExecErr::Illegal(0)),
+                        }
+                        self.pc = pc.wrapping_add(2);
+                        return Ok(());
+                    }
+                    0b11 => { // C.JAL (op=11, funct3=001) / C.JR (op=11, funct3=000, rs1!=0) / C.MV (op=11, funct3=000, rs1=0)
+                        if funct3 == 0b001 {
+                            // C.JAL
+                            self.regs[1] = pc.wrapping_add(2);
+                            let imm = (((raw >> 12) & 1) << 11)
+                                | (((raw >> 11) & 1) << 4)
+                                | (((raw >> 10) & 1) << 9)
+                                | (((raw >> 9) & 1) << 8)
+                                | (((raw >> 8) & 1) << 7)
+                                | (((raw >> 7) & 1) << 6)
+                                | (((raw >> 6) & 1) << 5)
+                                | (((raw >> 5) & 1) << 3)
+                                | (((raw >> 4) & 1) << 2)
+                                | (((raw >> 3) & 1) << 1)
+                                | (((raw >> 2) & 1) << 0);
+                            let imm = sext(imm as u64, 12);
+                            self.pc = pc.wrapping_add(imm as u64);
+                            return Ok(());
+                        }
+                        if funct3 == 0b000 {
+                            if rs1 != 0 {
+                                // C.JR
+                                self.pc = self.regs[rs1 as usize];
+                                return Ok(());
+                            }
+                            // C.MV
+                            self.regs[rd as usize] = self.regs[rs2 as usize];
+                            self.pc = pc.wrapping_add(2);
+                            return Ok(());
+                        }
+                        if funct3 == 0b100 && rs2 == 0 {
+                            // C.JALR
+                            self.regs[1] = pc.wrapping_add(2);
+                            self.pc = self.regs[rs1 as usize];
+                            return Ok(());
+                        }
+                        return Err(ExecErr::Illegal(0));
+                    }
+                    _ => return Err(ExecErr::Illegal(0)),
+                }
             }
             Instr::Csr { op, rd, rs1, csr, zimm } => {
                 let old = self.csr_read64(csr);
