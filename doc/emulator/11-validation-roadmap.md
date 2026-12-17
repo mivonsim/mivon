@@ -261,6 +261,7 @@ Interpretasi:
 - **Belum sampai kernel long mode**: boot image (GRUB) masih berjalan dalam protected mode 32-bit (paging=false). Masuk long mode membutuhkan GDT 64-bit (L-bit), page table 4-level, dan EFER.LME + CR4.PAE + CR0.PG yang diatur oleh boot loader/kernel, bukan oleh mivon secara otomatis.
 
 Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada"):
+- REX.W + RIP-relative addressing untuk operand memori di long mode (tes unit: read + write 64-bit).
 
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level dari ISO, EFER.LME + CR4.PAE + CR0.PG.
 - JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.
