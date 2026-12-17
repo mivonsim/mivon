@@ -43,10 +43,6 @@ impl CpuCore for Rv64Cpu {
 
     fn step(&mut self, mem: &mut dyn MemoryPort) -> Result<CpuStep, CpuFault> {
         self.cycles += 1;
-        if self.cycles <= 30 {
-            let raw = mem.read(self.pc, 4).unwrap_or(0);
-            eprintln!("DEBUG step: cycles={} pc=0x{:x} raw=0x{:08x} c_ext={}", self.cycles, self.pc, raw, raw & 3 != 3);
-        }
 
         // ── CLINT timer check ──
         self.check_clint_timer();
