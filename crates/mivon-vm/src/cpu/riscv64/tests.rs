@@ -4,12 +4,20 @@ use crate::cpu::Rv64Cpu;
 use crate::cpu::CpuCore;
 use crate::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
 use mivon_core::Symbol;
-use super::{MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP};
+use super::{
+    CAUSE_ECALL_S, CAUSE_INST_PAGE_FAULT, CSR_SATP, CSR_SEPC, CSR_SCAUSE, CSR_STVEC,
+    MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP, Priv, SSTATUS_SIE, SSTATUS_SPIE, SSTATUS_SPP,
+};
+use super::execute::{PTE_R, PTE_U, PTE_V, PTE_W, PTE_X};
 
 fn mem(base: u64) -> MemoryMap {
+    mem_sized(base, 0x1000)
+}
+
+fn mem_sized(base: u64, size: u64) -> MemoryMap {
     let mut m = MemoryMap::new();
     m.add(
-        RamRegion::new(Symbol::intern("ram"), base, 0x1000, RegionKind::Ram, true).unwrap(),
+        RamRegion::new(Symbol::intern("ram"), base, size, RegionKind::Ram, true).unwrap(),
     )
     .unwrap();
     m
@@ -191,4 +199,104 @@ fn test_snapshot_roundtrip() {
     assert_eq!(cpu2.read_reg(5), 0x1234, "reg x5 restore");
     assert_eq!(cpu2.csr(0x300), Some(0x88), "mstatus restore");
     assert_eq!(cpu2.cycles(), 42, "cycles restore");
+}
+
+#[test]
+fn test_sv39_translate_identity() {
+    // Page table Sv39 3-level, semua index = 0 → VA 0x0000_0000 → PA 0x40000.
+    let root = 0x10000u64;  // PML3
+    let l1 = 0x20000u64;    // PDPTE
+    let l0 = 0x30000u64;    // PD
+    let page = 0x40000u64;  // data page
+    let pte_leaf = PTE_V | PTE_R | PTE_W | PTE_X | PTE_U | ((page >> 12) << 10);
+
+    let mut m = mem_sized(0x8000, 0x100000); // 1MB, menampung page table di 0x10000+
+    // PML3[0] = PPN(l1) | V
+    m.write(root + 0, 8, (l1 >> 12) << 10 | PTE_V).unwrap();
+    // PDPTE[0] = PPN(l0) | V
+    m.write(l1 + 0, 8, (l0 >> 12) << 10 | PTE_V).unwrap();
+    // PD[0] = PPN(page) | V|R|W|X|U
+    m.write(l0 + 0, 8, pte_leaf).unwrap();
+
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0); // mulai di VA 0 (sudah terpaging)
+    cpu.satp = (8 << 60) | (root >> 12); // Sv39 mode, root PPN
+
+    // Translate VA 0x0 → PA 0x40000
+    let pa = cpu.translate(0, false, true, &m).unwrap();
+    assert_eq!(pa, page, "Sv39 translate VA 0 → PA 0x40000");
+
+    // Store via paging ke VA 0x0 (manual translate + mem.write)
+    let pa_store = cpu.translate(0, true, false, &m).unwrap();
+    assert_eq!(pa_store, page, "Sv39 translate store VA 0 → PA 0x40000");
+    m.write(pa_store, 8, 0xDEAD_BEEF_CAFEBABEu64).unwrap();
+    let stored = m.read(page, 8).unwrap();
+    assert_eq!(stored, 0xDEAD_BEEF_CAFEBABEu64, "SD via paging store");
+
+    // Load via paging dari VA 0x0 (manual translate + mem.read)
+    let pa_load = cpu.translate(0, false, false, &m).unwrap();
+    assert_eq!(pa_load, page, "Sv39 translate load VA 0 → PA 0x40000");
+    let loaded = m.read(pa_load, 8).unwrap();
+    assert_eq!(loaded, 0xDEAD_BEEF_CAFEBABEu64, "LD via paging load");
+}
+
+#[test]
+fn test_sv39_page_fault_not_present() {
+    // Paging aktif tapi PTE.V = 0 → page fault.
+    let root = 0x10000u64;
+    let mut m = mem_sized(0x8000, 0x100000);
+    m.write(root + 0, 8, 0).unwrap(); // PTE.V = 0
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.satp = (8 << 60) | (root >> 12);
+    let res = cpu.translate(0, false, true, &m);
+    assert!(res.is_err(), "harus page fault saat PTE.V = 0");
+    let pf = res.unwrap_err();
+    assert_eq!(pf.cause, CAUSE_INST_PAGE_FAULT, "cause = instruction page fault");
+}
+
+#[test]
+fn test_smode_ecall_trap_s() {
+    // ECALL dari S-mode → trap_s ke stvec, sepc = pc, scause = 9.
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.priv_mode = Priv::S;
+    cpu.stvec = 0x2000;
+    w32(&mut m, 0x8000, 0x00000073); // ecall
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.csr(0x142), Some(9), "scause = ECALL_S (9)");
+    assert_eq!(cpu.csr(0x141), Some(0x8000), "sepc = pc ecall");
+    assert_eq!(cpu.pc(), 0x2000, "pc = stvec setelah ecall");
+    assert!(cpu.sstatus & SSTATUS_SIE == 0, "SIE = 0 setelah trap_s");
+}
+
+#[test]
+fn test_sret_restores_sie() {
+    // sret: pc = sepc, SIE = SPIE, SPP = 0, priv = S/U.
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.priv_mode = Priv::S;
+    cpu.sepc = 0x3000;
+    cpu.sstatus = SSTATUS_SPIE; // SPIE = 1
+    w32(&mut m, 0x8000, 0x1020_0073); // sret
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.pc(), 0x3000, "SRET pc = sepc");
+    assert!(cpu.sstatus & SSTATUS_SIE != 0, "SRET SIE = SPIE (1)");
+    assert!(cpu.sstatus & SSTATUS_SPP == 0, "SRET SPP = 0");
+    assert_eq!(cpu.priv_mode, Priv::U, "SRET priv = U (SPIE=1 → U)");
+}
+
+#[test]
+fn test_sbi_console_putchar() {
+    // SBI_CONSOLE_PUTCHAR (a7=1, a0='A') dipanggil langsung dari S-mode.
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.priv_mode = Priv::S;
+    cpu.regs[17] = 1;   // a7 = SBI_CONSOLE_PUTCHAR
+    cpu.regs[10] = 0x41; // a0 = 'A'
+    let res = cpu.sbi_ecall(cpu.regs[10], 0, 0, cpu.regs[17]);
+    assert!(res.is_ok(), "SBI putchar harus OK");
 }

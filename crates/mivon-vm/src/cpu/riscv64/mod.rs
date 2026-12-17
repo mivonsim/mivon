@@ -27,10 +27,15 @@ use crate::snapshot::{Reader, Writer};
 
 const RV64_SNAPSHOT_VER: u8 = 1;
 
-// ── mstatus bits ──
+// ── mstatus bits (M-mode) ──
 pub(crate) const MSTATUS_MIE: u64 = 0x8;
 pub(crate) const MSTATUS_MPIE: u64 = 0x80;
 pub(crate) const MSTATUS_MPP: u64 = 0x1800;
+
+// ── sstatus bits (S-mode) ──
+pub(crate) const SSTATUS_SIE: u64 = 0x2;
+pub(crate) const SSTATUS_SPIE: u64 = 0x20;
+pub(crate) const SSTATUS_SPP: u64 = 0x100;
 
 // ── CSR address ──
 pub(crate) const CSR_MSTATUS: u64 = 0x300;
@@ -42,18 +47,43 @@ pub(crate) const CSR_MCAUSE: u64 = 0x342;
 pub(crate) const CSR_MTVAL: u64 = 0x343;
 pub(crate) const CSR_MIP: u64 = 0x344;
 
+// ── S-mode CSR address ──
+pub(crate) const CSR_SSTATUS: u64 = 0x100;
+pub(crate) const CSR_SEDELEG: u64 = 0x102;
+pub(crate) const CSR_SIE: u64 = 0x104;
+pub(crate) const CSR_STVEC: u64 = 0x105;
+pub(crate) const CSR_SSCRATCH: u64 = 0x140;
+pub(crate) const CSR_SEPC: u64 = 0x141;
+pub(crate) const CSR_SCAUSE: u64 = 0x142;
+pub(crate) const CSR_STVAL: u64 = 0x143;
+pub(crate) const CSR_SIP: u64 = 0x144;
+pub(crate) const CSR_SATP: u64 = 0x180;
+
 // ── Trap cause (exception) ──
 pub(crate) const CAUSE_INST_ACCESS_FAULT: u64 = 1;
 pub(crate) const CAUSE_ILLEGAL_INSTRUCTION: u64 = 2;
 pub(crate) const CAUSE_BREAKPOINT: u64 = 3;
 pub(crate) const CAUSE_LOAD_ACCESS_FAULT: u64 = 5;
 pub(crate) const CAUSE_STORE_ACCESS_FAULT: u64 = 7;
+pub(crate) const CAUSE_ECALL_U: u64 = 8;
+pub(crate) const CAUSE_ECALL_S: u64 = 9;
 pub(crate) const CAUSE_ECALL_M: u64 = 11;
+pub(crate) const CAUSE_INST_PAGE_FAULT: u64 = 12;
+pub(crate) const CAUSE_LOAD_PAGE_FAULT: u64 = 13;
+pub(crate) const CAUSE_STORE_PAGE_FAULT: u64 = 15;
 
 // ── Interrupt pending (mip/mie) ──
 pub(crate) const IRQ_MSI: u32 = 3;
 pub(crate) const IRQ_MTI: u32 = 7;
 pub(crate) const IRQ_MEI: u32 = 11;
+
+// ── Privilege mode ──
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Priv {
+    U = 0,
+    S = 1,
+    M = 3,
+}
 
 /// CPU RISC-V 64-bit (RV64IM + Zicsr).
 #[derive(Debug, Clone)]
@@ -69,8 +99,24 @@ pub struct Rv64Cpu {
     mscratch: u64,
     mie: u64,
     mip: u64,
+    // S-mode CSR
+    sstatus: u64,
+    stvec: u64,
+    sepc: u64,
+    scause: u64,
+    stval: u64,
+    sscratch: u64,
+    sie: u64,
+    sip: u64,
+    satp: u64,
+    // Privilege mode (M default saat reset).
+    priv_mode: Priv,
     /// Garis interrupt level-sensitive dari `raise_interrupt` (16 line).
     irq_level: [bool; 16],
+    /// mtime (CLINT machine timer, low 32-bit di 0xBFF8, high di 0xBFFC).
+    mtime: u64,
+    /// mtimecmp (CLINT timer compare).
+    mtimecmp: u64,
     /// Jumlah instruksi/step dieksekusi.
     cycles: u64,
     /// Kondisi berhenti guest (`ebreak` → trap internal, PC=p mtvec).
@@ -90,7 +136,19 @@ impl Rv64Cpu {
             mscratch: 0,
             mie: 0,
             mip: 0,
+            sstatus: 0,
+            stvec: 0,
+            sepc: 0,
+            scause: 0,
+            stval: 0,
+            sscratch: 0,
+            sie: 0,
+            sip: 0,
+            satp: 0,
+            priv_mode: Priv::M,
             irq_level: [false; 16],
+            mtime: 0,
+            mtimecmp: u64::MAX,
             cycles: 0,
             halt: None,
         };
@@ -109,6 +167,17 @@ impl Rv64Cpu {
             CSR_MCAUSE => Some(self.mcause),
             CSR_MTVAL => Some(self.mtval),
             CSR_MIP => Some(self.mip),
+            // S-mode CSR
+            CSR_SSTATUS => Some(self.sstatus),
+            CSR_SEDELEG => Some(0), // tidak ada delegasi (default: semua ke M-mode)
+            CSR_SIE => Some(self.sie),
+            CSR_STVEC => Some(self.stvec),
+            CSR_SSCRATCH => Some(self.sscratch),
+            CSR_SEPC => Some(self.sepc),
+            CSR_SCAUSE => Some(self.scause),
+            CSR_STVAL => Some(self.stval),
+            CSR_SIP => Some(self.sip),
+            CSR_SATP => Some(self.satp),
             _ => None,
         }
     }

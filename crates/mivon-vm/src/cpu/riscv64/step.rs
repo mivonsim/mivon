@@ -5,12 +5,12 @@ use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
 use crate::mem::MemoryPort;
 
 use super::{
-    CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ILLEGAL_INSTRUCTION, CAUSE_INST_ACCESS_FAULT,
-    CAUSE_LOAD_ACCESS_FAULT, CAUSE_STORE_ACCESS_FAULT, Rv64Cpu,
-    IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE,
+    CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ECALL_S, CAUSE_ECALL_U, CAUSE_ILLEGAL_INSTRUCTION,
+    CAUSE_INST_ACCESS_FAULT, CAUSE_LOAD_ACCESS_FAULT, CAUSE_STORE_ACCESS_FAULT, Rv64Cpu,
+    IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE, Priv, SSTATUS_SIE,
 };
 use super::decode::{decode, Decoded};
-use super::execute::ExecErr;
+use super::execute::{ExecErr, PageFaultInfo};
 
 impl CpuCore for Rv64Cpu {
     fn reset(&mut self) {
@@ -24,7 +24,19 @@ impl CpuCore for Rv64Cpu {
         self.mscratch = 0;
         self.mie = 0;
         self.mip = 0;
+        self.sstatus = 0;
+        self.stvec = 0;
+        self.sepc = 0;
+        self.scause = 0;
+        self.stval = 0;
+        self.sscratch = 0;
+        self.sie = 0;
+        self.sip = 0;
+        self.satp = 0;
+        self.priv_mode = Priv::M;
         self.irq_level = [false; 16];
+        self.mtime = 0;
+        self.mtimecmp = u64::MAX;
         self.cycles = 0;
         self.halt = None;
     }
@@ -32,38 +44,92 @@ impl CpuCore for Rv64Cpu {
     fn step(&mut self, mem: &mut dyn MemoryPort) -> Result<CpuStep, CpuFault> {
         self.cycles += 1;
 
+        // ── CLINT timer check ──
+        self.check_clint_timer();
+
         // ── Interrupt check (sebelum fetch) ──
-        if self.mstatus & MSTATUS_MIE != 0 {
-            if let Some(irq) = self.pending_interrupt() {
-                self.trap(0x8000_0000 | irq as u64, 0, self.pc);
-                return Ok(CpuStep::InstructionExecuted { cycles: 1 });
+        // S-mode interrupt prioritas lebih rendah dari M-mode.
+        if let Some((cause, is_s)) = self.pending_interrupt() {
+            if is_s && self.sstatus & SSTATUS_SIE != 0 && self.priv_mode != Priv::M {
+                self.trap_s(cause, 0, self.pc);
+            } else if !is_s && self.mstatus & MSTATUS_MIE != 0 {
+                self.trap(cause, 0, self.pc);
             }
+            return Ok(CpuStep::InstructionExecuted { cycles: 1 });
         }
 
         let pc = self.pc;
-        let raw = match mem.read(pc, 4) {
+        // ── Fetch dengan paging translate ──
+        let pa = match Rv64Cpu::translate(self, pc, false, true, mem) {
+            Ok(v) => v,
+            Err(pf) => {
+                return Err(CpuFault {
+                    pc,
+                    reason: format!(
+                        "instruction page fault @0x{:x} cause={} tval=0x{:x}",
+                        pf.va, pf.cause, pf.tval
+                    ),
+                });
+            }
+        };
+        let raw = match mem.read(pa, 4) {
             Ok(v) => v as u32,
             Err(_) => {
-                // Instruksi access fault → trap internal.
-                self.trap(CAUSE_INST_ACCESS_FAULT, pc, pc);
-                return Ok(CpuStep::InstructionExecuted { cycles: 1 });
+                return Err(CpuFault {
+                    pc,
+                    reason: format!("instruction access fault @0x{pa:x}"),
+                });
             }
         };
 
         match decode(raw) {
             Decoded::Illegal => self.trap(CAUSE_ILLEGAL_INSTRUCTION, raw as u64, pc),
-            Decoded::Ecall => self.trap(CAUSE_ECALL_M, 0, pc),
+            Decoded::Ecall => {
+                // ECALL dari M/S/U mode → trap ke mode yang lebih tinggi (kecuali M).
+                match self.priv_mode {
+                    Priv::U => self.trap_s(CAUSE_ECALL_U, 0, pc),
+                    Priv::S => self.trap_s(CAUSE_ECALL_S, 0, pc),
+                    Priv::M => self.trap(CAUSE_ECALL_M, 0, pc),
+                }
+            }
             Decoded::Ebreak => {
                 // ebreak = berhenti (setara `trap` CPU RTL).
                 self.trap(CAUSE_BREAKPOINT, 0, pc);
                 self.halt = Some((CAUSE_BREAKPOINT, pc));
             }
-            Decoded::Mret => self.mret(),
+            Decoded::Mret => {
+                if self.priv_mode != Priv::M {
+                    self.trap(CAUSE_ILLEGAL_INSTRUCTION, 0, pc);
+                } else {
+                    Rv64Cpu::mret(self);
+                }
+            }
+            Decoded::Sret => {
+                if self.priv_mode != Priv::M && self.priv_mode != Priv::S {
+                    self.trap(CAUSE_ILLEGAL_INSTRUCTION, 0, pc);
+                } else {
+                    Rv64Cpu::sret(self);
+                }
+            }
             Decoded::Instr(instr) => match self.execute(pc, instr, mem) {
                 Ok(()) => {}
-                Err(ExecErr::LoadFault(addr)) => self.trap(CAUSE_LOAD_ACCESS_FAULT, addr, pc),
-                Err(ExecErr::StoreFault(addr)) => self.trap(CAUSE_STORE_ACCESS_FAULT, addr, pc),
+                Err(ExecErr::LoadFault(addr)) => {
+                    return Err(CpuFault {
+                        pc,
+                        reason: format!("load access fault @0x{addr:x}"),
+                    });
+                }
+                Err(ExecErr::StoreFault(addr)) => {
+                    return Err(CpuFault {
+                        pc,
+                        reason: format!("store access fault @0x{addr:x}"),
+                    });
+                }
                 Err(ExecErr::Illegal(raw)) => self.trap(CAUSE_ILLEGAL_INSTRUCTION, raw as u64, pc),
+                Err(ExecErr::SbiShutdown) => {
+                    self.halt = Some((0, pc));
+                    return Ok(CpuStep::InstructionExecuted { cycles: 1 });
+                }
             },
         }
         Ok(CpuStep::InstructionExecuted { cycles: 1 })

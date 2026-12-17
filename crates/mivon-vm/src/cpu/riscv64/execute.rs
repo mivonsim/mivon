@@ -1,9 +1,17 @@
 //! ExecErr, execute() (jalur instruksi) untuk Rv64Cpu (XLEN=64).
+//! Termasuk paging Sv39, S-mode CSR/trap, sret, SBI ecall, dan CLINT timer.
 
+use crate::cpu::CpuFault;
 use crate::mem::{AccessFault, MemoryPort};
+use std::io::Write;
 
 use super::{
-    Rv64Cpu, MSTATUS_MIE, MSTATUS_MPIE, CAUSE_ECALL_M, CAUSE_BREAKPOINT, IRQ_MEI, IRQ_MSI, IRQ_MTI,
+    Rv64Cpu, Priv, SSTATUS_SIE, SSTATUS_SPIE, SSTATUS_SPP, CAUSE_ECALL_M, CAUSE_BREAKPOINT,
+    CAUSE_ECALL_S, CAUSE_ECALL_U, CAUSE_INST_ACCESS_FAULT, CAUSE_INST_PAGE_FAULT,
+    CAUSE_LOAD_ACCESS_FAULT, CAUSE_LOAD_PAGE_FAULT, CAUSE_STORE_ACCESS_FAULT,
+    CAUSE_STORE_PAGE_FAULT, CSR_MCAUSE, CSR_MEPC, CSR_MIP, CSR_MSTATUS, CSR_MTVAL, CSR_MTVEC,
+    CSR_SEPC, CSR_SCAUSE, CSR_SIE, CSR_SIP, CSR_SSTATUS, CSR_STVAL, CSR_STVEC, IRQ_MEI, IRQ_MSI,
+    IRQ_MTI, MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP,
 };
 use super::decode::{Decoded, Instr};
 
@@ -55,14 +63,272 @@ const AND: u8 = 7;
 // ── op funct7 bit 5 ──
 const F7_5: u8 = 0x20;
 
+// ── PTE bits ──
+pub(crate) const PTE_V: u64 = 1 << 0;
+pub(crate) const PTE_R: u64 = 1 << 1;
+pub(crate) const PTE_W: u64 = 1 << 2;
+pub(crate) const PTE_X: u64 = 1 << 3;
+pub(crate) const PTE_U: u64 = 1 << 4;
+pub(crate) const PTE_A: u64 = 1 << 6;
+pub(crate) const PTE_D: u64 = 1 << 7;
+
+// ── SBI function id ──
+const SBI_SET_TIMER: u64 = 0;
+const SBI_CONSOLE_PUTCHAR: u64 = 1;
+const SBI_CONSOLE_GETCHAR: u64 = 2;
+const SBI_CLEAR_IPI: u64 = 3;
+const SBI_SEND_IPI: u64 = 4;
+const SBI_REMOTE_FENCE_I: u64 = 5;
+const SBI_REMOTE_SFENCE_VMA: u64 = 6;
+const SBI_REMOTE_SFENCE_VMA_ASID: u64 = 7;
+const SBI_SHUTDOWN: u64 = 8;
+
+// ── CLINT (machine timer) addresses ──
+const CLINT_MTIME: u64 = 0xBFF8;
+const CLINT_MTIMECMP: u64 = 0xC000;
+
 // ── kegagalan eksekusi instruksi (dipanggil step() → trap) ──
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExecErr {
     LoadFault(u64),
     StoreFault(u64),
     Illegal(u32),
+    SbiShutdown,
 }
 
+/// Info page fault untuk diturunkan ke CpuFault di step().
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PageFaultInfo {
+    pub cause: u64,
+    pub tval: u64,
+    pub va: u64,
+}
+
+impl Rv64Cpu {
+    /// Privilege saat ini.
+    #[inline]
+    pub(crate) fn priv_mode(&self) -> Priv {
+        self.priv_mode
+    }
+
+    // ── Paging Sv39 ──
+    /// Translate virtual address → physical address menggunakan page table Sv39.
+    /// Kalau paging mati (satp.mode != 8) → identity mapping.
+    pub(crate) fn translate(
+        &self,
+        va: u64,
+        write: bool,
+        exec: bool,
+        mem: &dyn MemoryPort,
+    ) -> Result<u64, PageFaultInfo> {
+        // Paging mati → identity.
+        if (self.satp >> 60) & 0xF != 8 {
+            return Ok(va);
+        }
+        let root_ppn = self.satp & 0x000F_FFFF_FFFFFF; // PPN 44-bit (bits 0-43)
+        let mut ppn = root_ppn;
+        // 3 level: 2, 1, 0 (setiap level 9-bit index, 4KB page, 8-byte PTE).
+        for level in (0..3).rev() {
+            let shift = 12 + 9 * level;
+            let idx = ((va >> shift) & 0x1FF) as u64;
+            let pte_addr = (ppn << 12) + idx * 8;
+            let pte = mem.read(pte_addr, 8).map_err(|e| PageFaultInfo {
+                cause: if exec { CAUSE_INST_PAGE_FAULT } else if write { CAUSE_STORE_PAGE_FAULT } else { CAUSE_LOAD_PAGE_FAULT },
+                tval: e.addr,
+                va,
+            })?;
+            if pte & PTE_V == 0 {
+                return Err(PageFaultInfo {
+                    cause: if exec { CAUSE_INST_PAGE_FAULT } else if write { CAUSE_STORE_PAGE_FAULT } else { CAUSE_LOAD_PAGE_FAULT },
+                    tval: pte_addr,
+                    va,
+                });
+            }
+            // Permission check (hanya pada leaf page; non-leaf cuma perlu V bit).
+            let is_leaf = level == 0 || (pte & 0x700) != 0;
+            if is_leaf {
+                let u_allowed = (pte & PTE_U) != 0;
+                let priv_u = self.priv_mode == Priv::U;
+                if priv_u && !u_allowed {
+                    return Err(PageFaultInfo {
+                        cause: if exec { CAUSE_INST_PAGE_FAULT } else if write { CAUSE_STORE_PAGE_FAULT } else { CAUSE_LOAD_PAGE_FAULT },
+                        tval: pte_addr,
+                        va,
+                    });
+                }
+                let r_ok = (pte & PTE_R) != 0;
+                let w_ok = (pte & PTE_W) != 0;
+                let x_ok = (pte & PTE_X) != 0;
+                if exec && !x_ok {
+                    return Err(PageFaultInfo {
+                        cause: CAUSE_INST_PAGE_FAULT,
+                        tval: pte_addr,
+                        va,
+                    });
+                }
+                if write && !w_ok {
+                    return Err(PageFaultInfo {
+                        cause: CAUSE_STORE_PAGE_FAULT,
+                        tval: pte_addr,
+                        va,
+                    });
+                }
+                if !write && !exec && !r_ok {
+                    return Err(PageFaultInfo {
+                        cause: CAUSE_LOAD_PAGE_FAULT,
+                        tval: pte_addr,
+                        va,
+                    });
+                }
+            }
+            // Akses/A Dirty bits (simplified: tidak write-back ke page table).
+            let _ = (pte & PTE_A, pte & PTE_D);
+            if is_leaf {
+                let page_mask = (1u64 << shift) - 1;
+                let pa = ((pte >> 10) & 0x000F_FFFF_FFFFFF) << 12 | (va & page_mask);
+                return Ok(pa);
+            }
+            // Bukan leaf → lanjut ke level bawah.
+            ppn = (pte >> 10) & 0x000F_FFFF_FFFFFF; // PPN 44-bit
+        }
+        // Tidak seharusnya tercapai.
+        Err(PageFaultInfo {
+            cause: CAUSE_INST_PAGE_FAULT,
+            tval: va,
+            va,
+        })
+    }
+
+    // ── CSR read/write ──
+    fn csr_read64(&self, addr: u64) -> u64 {
+        self.csr(addr).unwrap_or(0)
+    }
+    fn csr_write64(&mut self, addr: u64, val: u64) {
+        match addr {
+            CSR_MSTATUS => self.mstatus = val,
+            CSR_MIE => self.mie = val,
+            CSR_MTVEC => self.mtvec = val,
+            CSR_MSCRATCH => self.mscratch = val,
+            CSR_MEPC => self.mepc = val,
+            CSR_MCAUSE => self.mcause = val,
+            CSR_MTVAL => self.mtval = val,
+            CSR_MIP => self.mip = val,
+            // S-mode CSR
+            CSR_SSTATUS => self.sstatus = val,
+            CSR_SIE => self.sie = val,
+            CSR_STVEC => self.stvec = val,
+            CSR_SSCRATCH => self.sscratch = val,
+            CSR_SEPC => self.sepc = val,
+            CSR_SCAUSE => self.scause = val,
+            CSR_STVAL => self.stval = val,
+            CSR_SIP => self.sip = val,
+            CSR_SATP => self.satp = val,
+            _ => {}
+        }
+    }
+
+    // ── Trap internal ──
+    /// Trap ke M-mode (set mepc/mcause/mtval, lompat mtvec).
+    pub(crate) fn trap(&mut self, cause: u64, tval: u64, pc: u64) {
+        self.mepc = pc;
+        self.mcause = cause;
+        self.mtval = tval;
+        let mie = self.mstatus & MSTATUS_MIE;
+        self.mstatus = (self.mstatus & !MSTATUS_MPIE) | (mie << 4);
+        self.mstatus &= !MSTATUS_MIE;
+        self.mstatus = (self.mstatus & !MSTATUS_MPP) | (self.priv_mode as u64) << 11;
+        self.priv_mode = Priv::M;
+        self.pc = self.mtvec;
+    }
+
+    /// Trap ke S-mode (set sepc/scause/stval, lompat stvec).
+    pub(crate) fn trap_s(&mut self, cause: u64, tval: u64, pc: u64) {
+        self.sepc = pc;
+        self.scause = cause;
+        self.stval = tval;
+        let sie = self.sstatus & SSTATUS_SIE;
+        self.sstatus = (self.sstatus & !SSTATUS_SPIE) | (sie << 4);
+        self.sstatus &= !SSTATUS_SIE;
+        self.sstatus = (self.sstatus & !SSTATUS_SPP) | (self.priv_mode as u64) << 8;
+        self.priv_mode = Priv::S;
+        self.pc = self.stvec;
+    }
+
+    /// sret: pc = sepc, SIE = SPIE, SPP = U, SPIE = 1.
+    pub(crate) fn sret(&mut self) {
+        self.pc = self.sepc;
+        let spie = (self.sstatus & SSTATUS_SPIE) != 0;
+        self.sstatus = (self.sstatus & !SSTATUS_SPP) | (spie as u64) * SSTATUS_SIE;
+        self.sstatus |= SSTATUS_SPIE; // SPIE = 1 setelah sret
+        self.sstatus &= !SSTATUS_SPP; // SPP = 0 (U-mode)
+        self.priv_mode = if spie { Priv::U } else { Priv::S };
+    }
+
+    /// mret: pc = mepc, MIE = MPIE, MPIE = 1, MPP = 0. Mirror riscv32.
+    pub(crate) fn mret(&mut self) {
+        self.pc = self.mepc;
+        let mpie = (self.mstatus & MSTATUS_MPIE) != 0;
+        self.mstatus = (self.mstatus & !MSTATUS_MPP) | (mpie as u64) * MSTATUS_MIE;
+        self.mstatus |= MSTATUS_MPIE; // MPIE = 1 setelah mret
+        self.mstatus &= !MSTATUS_MPP; // MPP = 0
+        self.priv_mode = Priv::M;
+    }
+
+    /// pending_interrupt: cek interrupt M-mode (mie/mip) dan S-mode (sie/sip).
+    pub(crate) fn pending_interrupt(&self) -> Option<(u64, bool /* is_s */)> {
+        // M-mode interrupt (hanya bila priv=M atau MIE global).
+        if self.mstatus & MSTATUS_MIE != 0 {
+            let pending = self.mip & self.mie;
+            if pending & (1 << IRQ_MSI) != 0 { return Some((0x8000_0000 | IRQ_MSI as u64, false)); }
+            if pending & (1 << IRQ_MTI) != 0 { return Some((0x8000_0000 | IRQ_MTI as u64, false)); }
+            if pending & (1 << IRQ_MEI) != 0 { return Some((0x8000_0000 | IRQ_MEI as u64, false)); }
+        }
+        // S-mode interrupt.
+        if self.sstatus & SSTATUS_SIE != 0 {
+            let pending = self.sip & self.sie;
+            if pending & (1 << IRQ_MSI) != 0 { return Some((0x8000_0000 | IRQ_MSI as u64, true)); }
+            if pending & (1 << IRQ_MTI) != 0 { return Some((0x8000_0000 | IRQ_MTI as u64, true)); }
+            if pending & (1 << IRQ_MEI) != 0 { return Some((0x8000_0000 | IRQ_MEI as u64, true)); }
+        }
+        None
+    }
+
+    /// CLINT timer check: set SIP MTIE (bit 7) dan MIP MTIE bila mtime >= mtimecmp.
+    pub(crate) fn check_clint_timer(&mut self) {
+        if self.mtime >= self.mtimecmp {
+            self.sip |= 1 << IRQ_MTI;
+            self.mip |= 1 << IRQ_MTI;
+        }
+    }
+
+    /// SBI ecall handler. Return `Err(ExecErr::SbiShutdown)` untuk SBI_SHUTDOWN.
+    pub(crate) fn sbi_ecall(&mut self, a0: u64, _a1: u64, _a2: u64, a7: u64) -> Result<(), ExecErr> {
+        match a7 {
+            SBI_CONSOLE_PUTCHAR => {
+                let c = a0 as u8;
+                if c != 0 {
+                    print!("{}", c as char);
+                    std::io::stdout().flush().ok();
+                }
+                Ok(())
+            }
+            SBI_CONSOLE_GETCHAR => {
+                self.regs[10] = !0u64; // a0 = -1 (tidak ada input)
+                Ok(())
+            }
+            SBI_SET_TIMER => {
+                self.mtimecmp = a0;
+                self.sip &= !(1 << IRQ_MTI);
+                self.mip &= !(1 << IRQ_MTI);
+                Ok(())
+            }
+            SBI_SHUTDOWN => Err(ExecErr::SbiShutdown),
+            _ => Ok(()), // SBI tak dikenal → abaikan
+        }
+    }
+}
+
+// ── execute() jalur instruksi ──
 impl Rv64Cpu {
     pub(crate) fn execute(
         &mut self,
@@ -107,26 +373,32 @@ impl Rv64Cpu {
             }
             Instr::Load { op, rd, rs1, imm } => {
                 let ea = self.regs[rs1 as usize].wrapping_add(imm as u64);
+                let pa = self.translate(ea, false, false, mem).map_err(|pf| {
+                    ExecErr::LoadFault(pf.tval)
+                })?;
                 let v = match op {
-                    LB => mem.read(ea, 1).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i8 as u64,
-                    LH => mem.read(ea, 2).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i16 as u64,
-                    LW => mem.read(ea, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i32 as u64,
-                    LD => mem.read(ea, 8).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?,
-                    LBU => mem.read(ea, 1).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
-                    LHU => mem.read(ea, 2).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
-                    LWU => mem.read(ea, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
+                    LB => mem.read(pa, 1).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i8 as u64,
+                    LH => mem.read(pa, 2).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i16 as u64,
+                    LW => mem.read(pa, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i32 as u64,
+                    LD => mem.read(pa, 8).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?,
+                    LBU => mem.read(pa, 1).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
+                    LHU => mem.read(pa, 2).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
+                    LWU => mem.read(pa, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
                     _ => return Err(ExecErr::Illegal(0)),
                 };
                 self.regs[rd as usize] = v;
             }
             Instr::Store { op, rs1, rs2, imm } => {
                 let ea = self.regs[rs1 as usize].wrapping_add(imm as u64);
+                let pa = self.translate(ea, true, false, mem).map_err(|pf| {
+                    ExecErr::StoreFault(pf.tval)
+                })?;
                 let v = self.regs[rs2 as usize];
                 match op {
-                    SB => mem.write(ea, 1, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
-                    SH => mem.write(ea, 2, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
-                    SW => mem.write(ea, 4, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
-                    SD => mem.write(ea, 8, v).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SB => mem.write(pa, 1, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SH => mem.write(pa, 2, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SW => mem.write(pa, 4, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SD => mem.write(pa, 8, v).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
                     _ => return Err(ExecErr::Illegal(0)),
                 }
             }
@@ -171,84 +443,32 @@ impl Rv64Cpu {
             }
             Instr::Fence => {}
             Instr::Csr { op, rd, rs1, csr, zimm } => {
-                let (old, new) = match op {
+                let old = self.csr_read64(csr);
+                match op {
                     0b001 => { // CSRRW
-                        let old = self.csr_read(csr);
-                        self.csr_write(csr, self.regs[rs1 as usize]);
-                        (old, self.regs[rs1 as usize])
+                        self.csr_write64(csr, self.regs[rs1 as usize]);
                     }
                     0b010 => { // CSRRS
-                        let old = self.csr_read(csr);
-                        let v = self.regs[rs1 as usize];
-                        if rs1 != 0 { self.csr_write(csr, old | v); }
-                        (old, old | v)
+                        if rs1 != 0 { self.csr_write64(csr, old | self.regs[rs1 as usize]); }
                     }
                     0b011 => { // CSRRC
-                        let old = self.csr_read(csr);
-                        let v = self.regs[rs1 as usize];
-                        if rs1 != 0 { self.csr_write(csr, old & !v); }
-                        (old, old & !v)
+                        if rs1 != 0 { self.csr_write64(csr, old & !self.regs[rs1 as usize]); }
                     }
                     0b101 => { // CSRRWI
-                        let old = self.csr_read(csr);
-                        self.csr_write(csr, zimm);
-                        (old, zimm)
+                        self.csr_write64(csr, zimm);
                     }
                     0b110 => { // CSRRSI
-                        let old = self.csr_read(csr);
-                        if zimm != 0 { self.csr_write(csr, old | zimm); }
-                        (old, old | zimm)
+                        if zimm != 0 { self.csr_write64(csr, old | zimm); }
                     }
                     0b111 => { // CSRRCI
-                        let old = self.csr_read(csr);
-                        if zimm != 0 { self.csr_write(csr, old & !zimm); }
-                        (old, old & !zimm)
+                        if zimm != 0 { self.csr_write64(csr, old & !zimm); }
                     }
                     _ => return Err(ExecErr::Illegal(0)),
-                };
+                }
                 if rd != 0 { self.regs[rd as usize] = old; }
             }
         }
         self.pc = pc.wrapping_add(4);
         Ok(())
-    }
-
-    fn csr_read(&self, addr: u64) -> u64 {
-        self.csr(addr).unwrap_or(0)
-    }
-    fn csr_write(&mut self, addr: u64, val: u64) {
-        match addr {
-            CSR_MSTATUS => self.mstatus = val,
-            CSR_MIE => self.mie = val,
-            CSR_MTVEC => self.mtvec = val,
-            CSR_MSCRATCH => self.mscratch = val,
-            CSR_MEPC => self.mepc = val,
-            CSR_MCAUSE => self.mcause = val,
-            CSR_MTVAL => self.mtval = val,
-            CSR_MIP => self.mip = val,
-            _ => {}
-        }
-    }
-}
-
-impl Rv64Cpu {
-    /// Trap internal (set mepc/mcause/mtval, lompat mtvec).
-    pub(crate) fn trap(&mut self, cause: u64, tval: u64, pc: u64) {
-        self.mepc = pc;
-        self.mcause = cause;
-        self.mtval = tval;
-        // MIE→MPIE, MIE=0
-        let mie = self.mstatus & MSTATUS_MIE;
-        self.mstatus = (self.mstatus & !MSTATUS_MPIE) | (mie << 4);
-        self.mstatus &= !MSTATUS_MIE;
-        self.pc = self.mtvec;
-    }
-
-    pub(crate) fn pending_interrupt(&self) -> Option<u32> {
-        let pending = self.mip & self.mie;
-        if pending & (1 << IRQ_MSI) != 0 { return Some(IRQ_MSI); }
-        if pending & (1 << IRQ_MTI) != 0 { return Some(IRQ_MTI); }
-        if pending & (1 << IRQ_MEI) != 0 { return Some(IRQ_MEI); }
-        None
     }
 }

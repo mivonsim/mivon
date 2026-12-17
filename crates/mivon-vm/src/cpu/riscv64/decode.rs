@@ -13,6 +13,7 @@ pub(crate) enum Decoded {
     Ecall,
     Ebreak,
     Mret,
+    Sret,
     Illegal,
 }
 
@@ -119,6 +120,8 @@ pub(crate) fn decode(raw: u32) -> Decoded {
                 Decoded::Ebreak
             } else if raw == 0x3020_0073 {
                 Decoded::Mret
+            } else if raw == 0x1020_0073 {
+                Decoded::Sret
             } else {
                 let csr = (raw >> 20) as u64;
                 let zimm = rs1 as u64;
