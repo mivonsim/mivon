@@ -239,7 +239,8 @@ fn build_rv64_iso(
     let dtb_addr: u64 = 0x9000_1000;
 
     // Install EFI System Table with Boot Services
-    let (st_addr, bs_addr, _rt_addr) = crate::uefi::EfiSystemTable::install(&mut mem, efi_st_addr)?;
+    let et = crate::uefi::EfiSystemTable::install(&mut mem, efi_st_addr)?;
+    let st_addr = et.system_table_addr;
 
     // Install DTB untuk RISC-V Linux (memory, chosen, cpus)
     let dtb = build_minimal_dtb(0x8000_0000, 0x1_0000_0000, dtb_addr.wrapping_add(0x2000));
@@ -247,6 +248,7 @@ fn build_rv64_iso(
 
     cpu.reg_write(10, st_addr); // a0 = EFI System Table
     cpu.reg_write(11, dtb_addr); // a1 = Device Tree
+    cpu.set_kernel_entry_point(entry); // Kernel entry untuk ExitBootServices
     cpu.set_pc(entry);
     Ok((Box::new(cpu), mem))
 }

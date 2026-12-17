@@ -33,6 +33,7 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
     use mivon_api::vm::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
     use mivon_api::vm::mhir::types::AddressRegion;
     use mivon_api::vm::pe::load_pe;
+    use mivon_api::vm::uefi::EfiSystemTable;
     use mivon_core::intern::Symbol;
     use mivon_elaboration::elaborator::ElaborateMode;
 
@@ -283,6 +284,11 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                 })?;
             }
 
+            // Install EFI System Table with Boot Services (untuk EFI stub kernel)
+            let efi_st_addr: u64 = 0x9000_0000;
+            let et = EfiSystemTable::install(&mut memmap, efi_st_addr)?;
+            let _st_addr = et.system_table_addr;
+
             // ── OpenSBI cold boot stub (M-mode) ──
             // OpenSBI sets up S-mode delegation and jumps to kernel entry in S-mode.
             // a0 = hart id (0 for single hart), a1 = device tree pointer.
@@ -290,8 +296,9 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             cpu.write_csr(0x104, 1 << 7);          // sie: enable S-mode timer interrupt
             cpu.write_csr(0x105, entry);           // stvec: trap vector = kernel entry
             cpu.set_priv_mode(1);                  // run in S-mode
-            cpu.reg_write(10, 0);                  // a0 = hart id = 0
+            cpu.reg_write(10, efi_st_addr);        // a0 = EFI System Table
             cpu.reg_write(11, dtb_addr);           // a1 = device tree pointer
+            cpu.set_kernel_entry_point(entry);     // Kernel entry untuk ExitBootServices
             cpu.set_pc(entry);
 
             let max_steps = a.max_steps.unwrap_or(50_000);

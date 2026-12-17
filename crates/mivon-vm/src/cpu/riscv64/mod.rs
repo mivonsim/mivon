@@ -122,6 +122,10 @@ pub struct Rv64Cpu {
     cycles: u64,
     /// Kondisi berhenti guest (`ebreak` → trap internal, PC=p mtvec).
     halt: Option<(u64, u64)>,
+    /// Entry point kernel untuk UEFI ExitBootServices.
+    pub(crate) kernel_entry_point: u64,
+    /// Tandai bahwa ExitBootServices telah dipanggil.
+    pub(crate) uefi_exit_boot_services_called: bool,
 }
 
 impl Rv64Cpu {
@@ -153,6 +157,8 @@ impl Rv64Cpu {
             mtimecmp: u64::MAX,
             cycles: 0,
             halt: None,
+            kernel_entry_point: 0,
+            uefi_exit_boot_services_called: false,
         };
         cpu.reset();
         cpu
@@ -166,6 +172,27 @@ impl Rv64Cpu {
             3 => Priv::M,
             _ => Priv::M,
         };
+    }
+
+    /// Set kernel entry point untuk UEFI ExitBootServices.
+    pub fn set_kernel_entry_point(&mut self, entry: u64) {
+        self.kernel_entry_point = entry;
+    }
+
+    /// Baca register x0-x31 (dipakai oleh UEFI handler).
+    pub fn reg_read(&self, idx: usize) -> u64 {
+        if idx == 0 {
+            0
+        } else {
+            self.regs[idx]
+        }
+    }
+
+    /// Tulis register x0-x31 (dipakai oleh UEFI handler).
+    pub fn reg_write(&mut self, idx: usize, val: u64) {
+        if idx != 0 {
+            self.regs[idx] = val;
+        }
     }
 
     /// Baca CSR umum (dipakai test). CSR tak dikenal → None.

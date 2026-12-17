@@ -15,6 +15,7 @@ use super::execute::{
     SBI_REMOTE_FENCE_I, SBI_REMOTE_SFENCE_VMA, SBI_REMOTE_SFENCE_VMA_ASID, SBI_SEND_IPI,
     SBI_SET_TIMER, SBI_SHUTDOWN,
 };
+use crate::uefi::{handle_uefi_ecall, UEFI_ALLOCATE_PAGES};
 
 impl CpuCore for Rv64Cpu {
     fn reset(&mut self) {
@@ -44,6 +45,8 @@ impl CpuCore for Rv64Cpu {
         self.mtimecmp = u64::MAX;
         self.cycles = 0;
         self.halt = None;
+        self.kernel_entry_point = 0;
+        self.uefi_exit_boot_services_called = false;
     }
 
     fn step(&mut self, mem: &mut dyn MemoryPort) -> Result<CpuStep, CpuFault> {
@@ -100,30 +103,43 @@ impl CpuCore for Rv64Cpu {
             Decoded::Ecall => {
                 // ECALL dari M/S/U mode → trap ke mode yang lebih tinggi (kecuali M).
                 // S-mode ECALL dengan a7 = SBI function ID → handle via OpenSBI langsung.
+                // S-mode ECALL dengan a7 = UEFI function ID → handle via UEFI langsung.
                 match self.priv_mode {
                     Priv::U => self.trap_s(CAUSE_ECALL_U, 0, pc),
                     Priv::S => {
                         let a7 = self.regs[17];
-                        match a7 {
-                            SBI_SET_TIMER | SBI_CONSOLE_PUTCHAR | SBI_CONSOLE_GETCHAR
-                            | SBI_CLEAR_IPI | SBI_SEND_IPI | SBI_REMOTE_FENCE_I
-                            | SBI_REMOTE_SFENCE_VMA | SBI_REMOTE_SFENCE_VMA_ASID
-                            | SBI_SHUTDOWN => {
-                                match self.sbi_ecall(
-                                    self.regs[10],
-                                    self.regs[11],
-                                    self.regs[12],
-                                    a7,
-                                ) {
-                                    Ok(()) => self.pc = pc.wrapping_add(4),
-                                    Err(ExecErr::SbiShutdown) => {
-                                        self.halt = Some((0, pc));
-                                        return Ok(CpuStep::InstructionExecuted { cycles: 1 });
-                                    }
-                                    Err(_) => self.trap_s(CAUSE_ECALL_S, 0, pc),
-                                }
+                        if a7 >= UEFI_ALLOCATE_PAGES {
+                            // UEFI ECALL call via trampoline
+                            match handle_uefi_ecall(self, mem, a7) {
+                                Ok(_) => self.pc = pc.wrapping_add(4),
+                                Err(_) => self.trap_s(CAUSE_ECALL_S, 0, pc),
                             }
-                            _ => self.trap_s(CAUSE_ECALL_S, 0, pc),
+                            // ExitBootServices dipanggil: transfer control ke kernel entry
+                            if self.uefi_exit_boot_services_called {
+                                self.pc = self.kernel_entry_point;
+                            }
+                        } else {
+                            match a7 {
+                                SBI_SET_TIMER | SBI_CONSOLE_PUTCHAR | SBI_CONSOLE_GETCHAR
+                                | SBI_CLEAR_IPI | SBI_SEND_IPI | SBI_REMOTE_FENCE_I
+                                | SBI_REMOTE_SFENCE_VMA | SBI_REMOTE_SFENCE_VMA_ASID
+                                | SBI_SHUTDOWN => {
+                                    match self.sbi_ecall(
+                                        self.regs[10],
+                                        self.regs[11],
+                                        self.regs[12],
+                                        a7,
+                                    ) {
+                                        Ok(()) => self.pc = pc.wrapping_add(4),
+                                        Err(ExecErr::SbiShutdown) => {
+                                            self.halt = Some((0, pc));
+                                            return Ok(CpuStep::InstructionExecuted { cycles: 1 });
+                                        }
+                                        Err(_) => self.trap_s(CAUSE_ECALL_S, 0, pc),
+                                    }
+                                }
+                                _ => self.trap_s(CAUSE_ECALL_S, 0, pc),
+                            }
                         }
                     }
                     Priv::M => self.trap(CAUSE_ECALL_M, 0, pc),
