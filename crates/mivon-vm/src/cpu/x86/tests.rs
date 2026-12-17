@@ -1749,6 +1749,26 @@ fn test_long_mode_rip_relative_read() {
 }
 
 #[test]
+fn test_long_mode_rex_w_memory_write() {
+    // mov [rip + disp32], rax = 0x48 0x89 0x05 disp32(LE) — REX.W, mod=00, reg=rax=000, rm=101.
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = lm_cpu(&mut m);
+    cpu.ip = 0x100;
+    // Instruksi 7 byte di 0x100..0x107; next RIP = 0x107.
+    m.write(0x100, 1, 0x48).unwrap();
+    m.write(0x101, 1, 0x89).unwrap();
+    m.write(0x102, 1, 0x05).unwrap();
+    // disp32 = 0 → target = 0x107 + 0 = 0x107.
+    m.write(0x103, 4, 0).unwrap();
+    cpu.r64_set(0, 0xCAFE_BABE_DEAD_BEEFu64);
+    cpu.exec_one(&mut m).unwrap();
+    // Nilai RAX harus tertulis ke [RIP+disp32] = 0x107.
+    let v = m.read(0x107, 8).unwrap();
+    assert_eq!(v, 0xCAFE_BABE_DEAD_BEEFu64, "REX.W memory write harus tulis 64-bit ke [RIP+disp32]");
+    assert_eq!(cpu.ip, 0x107, "IP harus maju melewati instruksi 7 byte");
+}
+
+#[test]
 fn test_long_mode_non_canonical_fault() {
     let mut m = mem_sized(0x100_0000);
     let cpu = long_mode_cpu(&mut m);
