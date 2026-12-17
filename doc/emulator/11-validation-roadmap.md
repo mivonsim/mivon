@@ -201,7 +201,7 @@ cek leaf PTE).
 | TLB / softmmu | ⏳ | Paging lambat (walk per akses) |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
-| Interpreter RiscV64 (untuk boot ISO RISC-V) | ⏳ | interpreter hanya RiscV32; RISC-V ISO gagal boot (trap @0x7c59, 910 instr) — perlu Phase 2 multi-arch |
+| Interpreter RiscV64 (untuk boot ISO RISC-V) | ⏳ | interpreter hanya RiscV32; E2E riscv64 ISO gagal `write8 0x7c00: access fault @0x7c00: unmapped` (interpreter RV32 tidak mengakomodasi boot RISC-V64) — perlu Phase 2 multi-arch |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
 | SMP / multi-core | ⏳ | OS SMP belum berjalan |
 | Trace terstruktur native + replay penuh | ⏳ | Observability baru sebagian |
@@ -252,7 +252,9 @@ Hasil (2026-12-15):
 | RAM 256 MiB, 910 instr (RISC-V64 ISO, 2026-12-16) | **gagal boot** — halted trap cause=0 @pc=0x7c59; interpreter hanya RiscV32, RISC-V64 butuh Phase 2 multi-arch |
 | RAM 4 GiB, 100 ribu instr (x86 amd64, e2e tes otomatis 2026-12-16) | **berjalan tanpa crash/fault** — pc=0x89f2, max-steps tercapai (GRUB dieksekusi, belum long mode); diuji lewat `cargo test --test x86_amd64_iso_demo` |
 | RAM 4 GiB, 5 ribu instr (RISC-V64 ISO, e2e tes otomatis 2026-12-16) | **halted trap cause=0 @pc=0x7c59** setelah 910 instr — gap interpreter RV64 tercatat; diuji lewat `cargo test --test riscv64_iso_gap` |
+| RAM 4 GiB, 1000 instr (RISC-V64 ISO, E2E 2026-12-17) | **gagal boot** — `write8 0x7c00: access fault @0x7c00: unmapped`; interpreter hanya RISC-V32, butuh interpreter RISC-V64 (Phase 2 multi-arch) |
 | RAM 4 GiB, 500 ribu instr (x86 amd64, e2e tes otomatis 2026-12-16) | **berjalan tanpa crash/fault** — max-steps tercapai (GRUB dieksekusi, belum long mode); diuji lewat `cargo test --test x86_amd64_iso_demo` |
+| RAM 4 GiB, 10 juta instr (x86 amd64, E2E 2026-12-17) | **berjalan tanpa crash/fault** — max-steps tercapai, pc=0x00009104 (GRUB protected mode 32-bit, belum long mode); interpreter terlalu lambat untuk boot kernel lengkap, butuh JIT ≥5–10× |
 
 Interpretasi:
 
