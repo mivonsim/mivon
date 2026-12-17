@@ -257,12 +257,13 @@ fn test_sv39_page_fault_not_present() {
 
 #[test]
 fn test_smode_ecall_trap_s() {
-    // ECALL dari S-mode → trap_s ke stvec, sepc = pc, scause = 9.
+    // ECALL dari S-mode (non-SBI) → trap_s ke stvec, sepc = pc, scause = 9.
     let mut m = mem(0x8000);
     let mut cpu = Rv64Cpu::new();
     cpu.set_pc(0x8000);
     cpu.priv_mode = Priv::S;
     cpu.stvec = 0x2000;
+    cpu.regs[17] = 99; // a7 = 99 (bukan SBI function ID)
     w32(&mut m, 0x8000, 0x00000073); // ecall
     cpu.step(&mut m).unwrap();
     assert_eq!(cpu.csr(0x142), Some(9), "scause = ECALL_S (9)");
@@ -461,6 +462,22 @@ fn test_lr_sc() {
     let stored = m.read(0x9000, 8).unwrap();
     assert_eq!(stored, 42, "SC mem = 42");
     assert_eq!(cpu.read_reg(1), 1, "SC x1 = success (1)");
+}
+
+#[test]
+fn test_sbi_ecall_putchar_via_ecall() {
+    // SBI_CONSOLE_PUTCHAR via ecall instruction from S-mode.
+    // a7=1 (SBI_CONSOLE_PUTCHAR), a0='A' (0x41).
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.priv_mode = Priv::S;
+    cpu.regs[10] = 0x41; // a0 = 'A'
+    cpu.regs[17] = 1;    // a7 = SBI_CONSOLE_PUTCHAR
+    // ecall instruction
+    w32(&mut m, 0x8000, 0x00000073);
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.pc(), 0x8004, "PC majun 4 setelah SBI ecall");
 }
 
 #[test]

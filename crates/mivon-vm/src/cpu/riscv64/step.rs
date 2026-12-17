@@ -10,7 +10,11 @@ use super::{
     IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE, Priv, SSTATUS_SIE,
 };
 use super::decode::{decode, Decoded};
-use super::execute::{ExecErr, PageFaultInfo};
+use super::execute::{
+    ExecErr, PageFaultInfo, SBI_CLEAR_IPI, SBI_CONSOLE_GETCHAR, SBI_CONSOLE_PUTCHAR,
+    SBI_REMOTE_FENCE_I, SBI_REMOTE_SFENCE_VMA, SBI_REMOTE_SFENCE_VMA_ASID, SBI_SEND_IPI,
+    SBI_SET_TIMER, SBI_SHUTDOWN,
+};
 
 impl CpuCore for Rv64Cpu {
     fn reset(&mut self) {
@@ -86,9 +90,33 @@ impl CpuCore for Rv64Cpu {
             Decoded::Illegal => self.trap(CAUSE_ILLEGAL_INSTRUCTION, raw as u64, pc),
             Decoded::Ecall => {
                 // ECALL dari M/S/U mode → trap ke mode yang lebih tinggi (kecuali M).
+                // S-mode ECALL dengan a7 = SBI function ID → handle via OpenSBI langsung.
                 match self.priv_mode {
                     Priv::U => self.trap_s(CAUSE_ECALL_U, 0, pc),
-                    Priv::S => self.trap_s(CAUSE_ECALL_S, 0, pc),
+                    Priv::S => {
+                        let a7 = self.regs[17];
+                        match a7 {
+                            SBI_SET_TIMER | SBI_CONSOLE_PUTCHAR | SBI_CONSOLE_GETCHAR
+                            | SBI_CLEAR_IPI | SBI_SEND_IPI | SBI_REMOTE_FENCE_I
+                            | SBI_REMOTE_SFENCE_VMA | SBI_REMOTE_SFENCE_VMA_ASID
+                            | SBI_SHUTDOWN => {
+                                match self.sbi_ecall(
+                                    self.regs[10],
+                                    self.regs[11],
+                                    self.regs[12],
+                                    a7,
+                                ) {
+                                    Ok(()) => self.pc = pc.wrapping_add(4),
+                                    Err(ExecErr::SbiShutdown) => {
+                                        self.halt = Some((0, pc));
+                                        return Ok(CpuStep::InstructionExecuted { cycles: 1 });
+                                    }
+                                    Err(_) => self.trap_s(CAUSE_ECALL_S, 0, pc),
+                                }
+                            }
+                            _ => self.trap_s(CAUSE_ECALL_S, 0, pc),
+                        }
+                    }
                     Priv::M => self.trap(CAUSE_ECALL_M, 0, pc),
                 }
             }
