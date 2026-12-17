@@ -407,6 +407,63 @@ fn test_rem() {
 }
 
 #[test]
+fn test_amoadd() {
+    // AMOADD.W x1, 0(x2): mem[x2] += x3, x1 = old mem[x2]
+    let mut m = mem_sized(0x8000, 0x100000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 0x9000; // address
+    cpu.regs[3] = 5;      // value to add
+    // AMOADD x1, 0(x2): funct7=0x02, rs2=x3(3), rs1=x2(2), funct3=0, rd=x1(1), opcode=0x2F
+    // inst = 0x02<<25 | 3<<20 | 2<<15 | 0<<12 | 1<<7 | 0x2F = 0x043100AF
+    w32(&mut m, 0x8000, 0x043100AF);
+    cpu.step(&mut m).unwrap();
+    // mem[0x9000] should be 0+5=5, x1 should be old (0)
+    let stored = m.read(0x9000, 8).unwrap();
+    assert_eq!(stored, 5, "AMOADD mem = 5");
+    assert_eq!(cpu.read_reg(1), 0, "AMOADD x1 = old (0)");
+}
+
+#[test]
+fn test_amoswap() {
+    // AMOSWAP.W x1, 0(x2): mem[x2] = x3, x1 = old mem[x2]
+    let mut m = mem_sized(0x8000, 0x100000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 0x9000; // address
+    cpu.regs[3] = 0xDEAD_BEEF_CAFEBABEu64; // value to swap
+    // AMOSWAP x1, 0(x2): funct7=0x02, rs2=x3, rs1=x2, funct3=1, rd=x1, opcode=0x2F
+    // inst = 0x02<<25 | 3<<20 | 2<<15 | 1<<12 | 1<<7 | 0x2F = 0x043110AF
+    w32(&mut m, 0x8000, 0x043110AF);
+    cpu.step(&mut m).unwrap();
+    let stored = m.read(0x9000, 8).unwrap();
+    assert_eq!(stored, 0xDEAD_BEEF_CAFEBABEu64, "AMOSWAP mem = value");
+    assert_eq!(cpu.read_reg(1), 0, "AMOSWAP x1 = old mem (0)");
+}
+
+#[test]
+fn test_lr_sc() {
+    // LR.W x1, 0(x2); SC.W x1, 0(x2): load-reserve then store-conditional
+    let mut m = mem_sized(0x8000, 0x100000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 0x9000; // address
+    cpu.regs[3] = 42;     // value for SC
+    // LR x1, 0(x2): funct7=0x02, rs2=0, rs1=x2, funct3=2, rd=x1, opcode=0x2F
+    // inst = 0x02<<25 | 0<<20 | 2<<15 | 2<<12 | 1<<7 | 0x2F = 0x040120AF
+    w32(&mut m, 0x8000, 0x040120AF);
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), 0, "LR x1 = old mem (0)");
+    // SC x1, 0(x2): funct7=0x02, rs2=x3(3), rs1=x2(2), funct3=3, rd=x1(1), opcode=0x2F
+    // inst = 0x02<<25 | 3<<20 | 2<<15 | 3<<12 | 1<<7 | 0x2F = 0x043130AF
+    w32(&mut m, 0x8004, 0x043130AF);
+    cpu.step(&mut m).unwrap();
+    let stored = m.read(0x9000, 8).unwrap();
+    assert_eq!(stored, 42, "SC mem = 42");
+    assert_eq!(cpu.read_reg(1), 1, "SC x1 = success (1)");
+}
+
+#[test]
 fn test_divu_remu() {
     // DIVU x1, x2, x3: unsigned division; REMU x1, x2, x3: unsigned remainder
     let mut m = mem(0x8000);

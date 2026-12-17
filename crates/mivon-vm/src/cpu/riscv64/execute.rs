@@ -484,7 +484,6 @@ impl Rv64Cpu {
                         _ => return Err(ExecErr::Illegal(0)),
                     }
                 } else {
-                    eprintln!("DEBUG SUB: f3={} funct7=0x{:x} is_sra={} is_m={} a={} b={}", f3, funct7, is_sra, is_m, a, b);
                     match f3 {
                         0 if !is_sra => a.wrapping_add(b),   // ADD (funct7=0x00)
                         0 if is_sra => a.wrapping_sub(b),    // SUB (funct7=0x20)
@@ -502,6 +501,31 @@ impl Rv64Cpu {
                 self.regs[rd as usize] = r;
             }
             Instr::Fence => {}
+            Instr::Amo { op, rd, rs1, rs2 } => {
+                let ea = self.regs[rs1 as usize].wrapping_add(0);
+
+                eprintln!("DEBUG AMO: rs1={} rs2={} regs[rs1]=0x{:x} regs[rs2]=0x{:x} op={}", rs1, rs2, self.regs[rs1 as usize], self.regs[rs2 as usize], op);
+                let pa = self.translate(ea, true, false, mem).map_err(|pf| {
+                    ExecErr::StoreFault(pf.tval)
+                })?;
+                let old = mem.read(pa, 8).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?;
+                let b = self.regs[rs2 as usize];
+
+                let new = match op {
+                    0b000 => old.wrapping_add(b),   // AMOADD.W
+                    0b001 => b,                     // AMOSWAP.W
+                    0b010 => old,                   // LR.W  (no store)
+                    0b011 => b,                     // SC.W  (store b, success=1)
+                    _ => return Err(ExecErr::Illegal(0)),
+                };
+                if op != 0b010 { // LR doesn't write memory
+                    mem.write(pa, 8, new).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?;
+                }
+                self.regs[rd as usize] = match op {
+                    0b011 => 1, // SC.W success
+                    _ => old,
+                };
+            }
             Instr::Csr { op, rd, rs1, csr, zimm } => {
                 let old = self.csr_read64(csr);
                 match op {
