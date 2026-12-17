@@ -168,6 +168,7 @@ cek leaf PTE).
 |   | tests) — aturan 1 file = 1 tanggung jawab | | |
 | 10 | Refactor riscv32.rs (1316 LOC) → 7 sub-modul (mod, csr, decode, execute, | `cpu::riscv32` 16/0; workspace 0 failed; | 2026-12-15 |
 |   | step, snapshot, tests) — aturan 1 file = 1 tanggung jawab; commit `54cb33f` | | |
+| 11 | x86 cs64 butuh GDT L-bit + EFER.LME (dua pemanggilan setelah CR0.PG dan far jump); tambah tes REX.W memory read mov rax,[rip+disp32] | cargo test -p mivon-vm --lib 250/0; cpu::x86 103/0 | 2026-12-17 |
 
 ### Yang sudah ada
 
