@@ -32,6 +32,7 @@ impl Rv64Cpu {
         w.u64(self.sscratch);
         w.u64(self.sie);
         w.u64(self.sip);
+        w.u64(self.sedeleg);
         w.u64(self.satp);
         // Privilege mode
         w.u8(self.priv_mode as u8);
@@ -86,6 +87,7 @@ impl Rv64Cpu {
         let sscratch = r.u64()?;
         let sie = r.u64()?;
         let sip = r.u64()?;
+        let sedeleg = r.u64()?;
         let satp = r.u64()?;
         let priv_mode = match r.u8()? {
             0 => Priv::U,
@@ -122,6 +124,7 @@ impl Rv64Cpu {
         self.sscratch = sscratch;
         self.sie = sie;
         self.sip = sip;
+        self.sedeleg = sedeleg;
         self.satp = satp;
         self.priv_mode = priv_mode;
         self.irq_level = irq_level;

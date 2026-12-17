@@ -108,6 +108,7 @@ pub struct Rv64Cpu {
     sscratch: u64,
     sie: u64,
     sip: u64,
+    sedeleg: u64,      // S-mode exception delegation
     satp: u64,
     // Privilege mode (M default saat reset).
     priv_mode: Priv,
@@ -144,6 +145,7 @@ impl Rv64Cpu {
             sscratch: 0,
             sie: 0,
             sip: 0,
+            sedeleg: 0,
             satp: 0,
             priv_mode: Priv::M,
             irq_level: [false; 16],
@@ -154,6 +156,16 @@ impl Rv64Cpu {
         };
         cpu.reset();
         cpu
+    }
+
+    /// Set privilege mode (0=U, 1=S, 3=M). Dipakai oleh dispatcher/OpenSBI stub.
+    pub fn set_priv_mode(&mut self, mode: u64) {
+        self.priv_mode = match mode {
+            0 => Priv::U,
+            1 => Priv::S,
+            3 => Priv::M,
+            _ => Priv::M,
+        };
     }
 
     /// Baca CSR umum (dipakai test). CSR tak dikenal → None.
@@ -169,7 +181,7 @@ impl Rv64Cpu {
             CSR_MIP => Some(self.mip),
             // S-mode CSR
             CSR_SSTATUS => Some(self.sstatus),
-            CSR_SEDELEG => Some(0), // tidak ada delegasi (default: semua ke M-mode)
+            CSR_SEDELEG => Some(self.sedeleg),
             CSR_SIE => Some(self.sie),
             CSR_STVEC => Some(self.stvec),
             CSR_SSCRATCH => Some(self.sscratch),

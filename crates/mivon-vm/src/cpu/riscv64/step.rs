@@ -36,6 +36,7 @@ impl CpuCore for Rv64Cpu {
         self.sscratch = 0;
         self.sie = 0;
         self.sip = 0;
+        self.sedeleg = 0;
         self.satp = 0;
         self.priv_mode = Priv::M;
         self.irq_level = [false; 16];
@@ -52,14 +53,22 @@ impl CpuCore for Rv64Cpu {
         self.check_clint_timer();
 
         // ── Interrupt check (sebelum fetch) ──
-        // S-mode interrupt prioritas lebih rendah dari M-mode.
+        // Cek delegasi timer ke S-mode via sedeleg (bit 7 = MTI).
+        let mti_delegated = self.sedeleg & (1 << IRQ_MTI) != 0;
         if let Some((cause, is_s)) = self.pending_interrupt() {
-            if is_s && self.sstatus & SSTATUS_SIE != 0 && self.priv_mode != Priv::M {
+            // Timer interrupt delegated ke S-mode?
+            if cause == (0x8000_0000 | IRQ_MTI as u64) && mti_delegated {
+                if self.sstatus & SSTATUS_SIE != 0 && self.priv_mode != Priv::M {
+                    self.trap_s(cause, 0, self.pc);
+                    return Ok(CpuStep::InstructionExecuted { cycles: 1 });
+                }
+            } else if is_s && self.sstatus & SSTATUS_SIE != 0 && self.priv_mode != Priv::M {
                 self.trap_s(cause, 0, self.pc);
+                return Ok(CpuStep::InstructionExecuted { cycles: 1 });
             } else if !is_s && self.mstatus & MSTATUS_MIE != 0 {
                 self.trap(cause, 0, self.pc);
+                return Ok(CpuStep::InstructionExecuted { cycles: 1 });
             }
-            return Ok(CpuStep::InstructionExecuted { cycles: 1 });
         }
 
         let pc = self.pc;

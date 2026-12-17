@@ -274,33 +274,24 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             let mut cpu = Rv64Cpu::new();
             let ram_base = resolved.ram_base.unwrap_or(0x8000_0000);
             let ram_size = resolved.ram_size.unwrap_or(0x1_0000_0000);
-            // a0 = EFI System Table (stub di 0x9000_0000), a1 = DTB (0x9000_1000)
-            let efi_st_addr: u64 = 0x9000_0000;
-            let dtb_addr: u64 = 0x9000_1000;
             // DTB untuk RISC-V Linux (memory, chosen, cpus)
+            let dtb_addr: u64 = 0x9000_1000;
             let dtb = build_minimal_dtb_riscv64(ram_base, ram_size);
             for (i, b) in dtb.iter().enumerate() {
                 memmap.write(dtb_addr + i as u64, 1, *b as u64).map_err(|e| {
                     SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
                 })?;
             }
-            // EFI System Table stub (header valid, sisa null)
-            let efi_stub = [0u8; 96];
-            for (i, b) in efi_stub.iter().enumerate() {
-                memmap.write(efi_st_addr + i as u64, 1, *b as u64).map_err(|e| {
-                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
-                })?;
-            }
-            // EFI System Table signature
-            memmap.write(efi_st_addr, 8, 0x5453595320494245u64).map_err(|e| {
-                SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
-            })?;
-            memmap.write(efi_st_addr + 12, 4, 96u64).map_err(|e| {
-                SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
-            })?;
 
-            cpu.reg_write(10, efi_st_addr);
-            cpu.reg_write(11, dtb_addr);
+            // ── OpenSBI cold boot stub (M-mode) ──
+            // OpenSBI sets up S-mode delegation and jumps to kernel entry in S-mode.
+            // a0 = hart id (0 for single hart), a1 = device tree pointer.
+            cpu.write_csr(0x102, 1 << 7);          // sedeleg: delegate timer (bit 7) to S-mode
+            cpu.write_csr(0x104, 1 << 7);          // sie: enable S-mode timer interrupt
+            cpu.write_csr(0x105, entry);           // stvec: trap vector = kernel entry
+            cpu.set_priv_mode(1);                  // run in S-mode
+            cpu.reg_write(10, 0);                  // a0 = hart id = 0
+            cpu.reg_write(11, dtb_addr);           // a1 = device tree pointer
             cpu.set_pc(entry);
 
             let max_steps = a.max_steps.unwrap_or(50_000);

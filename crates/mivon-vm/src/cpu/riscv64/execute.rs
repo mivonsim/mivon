@@ -236,9 +236,15 @@ impl Rv64Cpu {
             CSR_SCAUSE => self.scause = val,
             CSR_STVAL => self.stval = val,
             CSR_SIP => self.sip = val,
+            CSR_SEDELEG => self.sedeleg = val,
             CSR_SATP => self.satp = val,
             _ => {}
         }
+    }
+
+    /// Tulis CSR (public untuk dispatcher).
+    pub fn write_csr(&mut self, addr: u64, val: u64) {
+        self.csr_write64(addr, val);
     }
 
     // ── Trap internal ──
