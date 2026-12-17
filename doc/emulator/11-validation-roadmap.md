@@ -201,7 +201,7 @@ cek leaf PTE).
 | TLB / softmmu | ⏳ | Paging lambat (walk per akses) |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
-| Interpreter RiscV64 (RV64IM+Zicsr + paging Sv39 + S-mode + CLINT) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI, 16 tes lulus; belum cukup boot ISO (butuh OpenSBI/DTB/S-mode paging lengkap, Phase 2) |
+| Interpreter RiscV64 (RV64IM+Zicsr + M ext + paging Sv39 + S-mode + CLINT) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI + M ext (mul/div/rem/SUB), 24 tes lulus; boot ISO RISC-V64 via PE32+ EFI stub (vmlinux) berjalan tanpa crash tapi kernel belum boot (instruksi ekstensi lain belum diimplementasikan - Phase 2) |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
 | SMP / multi-core | ⏳ | OS SMP belum berjalan |
 | Trace terstruktur native + replay penuh | ⏳ | Observability baru sebagian |
