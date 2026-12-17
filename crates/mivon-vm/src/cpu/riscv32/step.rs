@@ -100,6 +100,12 @@ impl CpuCore for Rv32Cpu {
         }
     }
 
+    fn reg_write(&mut self, idx: usize, val: u64) {
+        if idx != 0 {
+            self.regs[idx] = val;
+        }
+    }
+
     fn isa(&self) -> Isa {
         Isa::RiscV32
     }

@@ -381,6 +381,12 @@ impl CpuCore for Rv64JitCpu {
         }
     }
 
+    fn reg_write(&mut self, idx: usize, val: u64) {
+        if idx < 32 {
+            self.regs[idx] = val;
+        }
+    }
+
     fn isa(&self) -> Isa {
         Isa::RiscV64
     }
@@ -424,6 +430,7 @@ impl crate::cpu::CpuCore for Rv64JitCpu {
     fn read_reg(&self, _idx: usize) -> u64 {
         0
     }
+    fn reg_write(&mut self, _idx: usize, _val: u64) {}
     fn isa(&self) -> crate::cpu::Isa {
         crate::cpu::Isa::RiscV64
     }

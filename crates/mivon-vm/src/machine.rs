@@ -460,6 +460,7 @@ mod tests {
             fn read_reg(&self, _i: usize) -> u64 {
                 0
             }
+            fn reg_write(&mut self, _i: usize, _v: u64) {}
             fn isa(&self) -> Isa {
                 Isa::RiscV64
             }

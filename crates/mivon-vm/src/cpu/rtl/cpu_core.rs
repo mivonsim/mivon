@@ -86,6 +86,10 @@ impl CpuCore for RtlLinkedCpu {
         0
     }
 
+    fn reg_write(&mut self, _idx: usize, _val: u64) {
+        // Register file internal RTL; tanpa RVFI port tidak bisa ditulis.
+    }
+
     fn isa(&self) -> Isa {
         Isa::RiscV32
     }

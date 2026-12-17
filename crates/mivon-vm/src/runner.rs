@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use mivon_core::intern::Symbol;
 use crate::config::EmuConfig;
 use crate::cpu::x86::{FileDisk, X86Cpu};
-use crate::cpu::{CpuCore, Rv32Cpu};
-use crate::elf::{load_elf, parse_elf};
+use crate::cpu::{CpuCore, Rv32Cpu, Rv64Cpu};
+use crate::elf::load_elf;
 use crate::iso::{parse_eltorito, read_boot_image};
 use crate::machine::{Machine, MachineResult};
-use crate::mem::{MemoryMap, RamRegion, RegionKind};
+use crate::mem::{AccessFault, MemoryMap, MemoryPort, RamRegion, RegionKind};
+use crate::pe::load_pe;
 use crate::snapshot::MachineSnapshot;
 
 /// Opsi satu kali `machine start`/`snapshot`/`restore`.
@@ -147,11 +148,41 @@ fn build(dir: &Path, opts: &RunOptions) -> Result<(Box<dyn CpuCore>, MemoryMap, 
         .clone()
         .or_else(|| cfg.iso.as_ref().map(PathBuf::from));
     if let Some(iso) = iso {
+        let arch = resolved
+            .architecture
+            .as_deref()
+            .or(resolved.cpu.as_deref())
+            .unwrap_or("");
+        let is_riscv64 = arch.contains("riscv64") || arch.contains("riscv");
+        let is_x86 = arch.contains("x86") || arch.contains("amd64") || arch.contains("i386");
+        panic!("DEBUG boot arch='{}' is_riscv64={} is_x86={} iso={:?}", arch, is_riscv64, is_x86, iso);
+
+        if is_riscv64 {
+            // RISC-V64: muat PE32+ EFI stub dari ISO (fase awal multi-arch).
+            return build_rv64_iso(mem, &iso, opts)
+                .map(|(cpu, mem)| (cpu, mem, 50_000u64));
+        }
+        if is_x86 || !is_riscv64 {
+            // x86 El Torito atau fallback deteksi otomatis.
+            let (cpu, mem) = build_x86(mem, &iso, opts)?;
+            return Ok((cpu, mem, 50_000));
+        }
+
+        // Tidak seharusnya tercapai.
+        let mut mem = MemoryMap::new();
+        mem.add(RamRegion::new(
+            Symbol::intern("ram"),
+            base,
+            size,
+            RegionKind::Ram,
+            true,
+        )?)
+        .map_err(|e| format!("memory map: {}", e))?;
         let (cpu, mem) = build_x86(mem, &iso, opts)?;
         return Ok((cpu, mem, 50_000));
     }
     if let Some(elf) = &opts.load_elf {
-        let (cpu, mem) = build_rv32(mem, elf)?;
+        let (cpu, mem) = build_riscv_elf(mem, elf)?;
         return Ok((cpu, mem, 1_000_000));
     }
 
@@ -162,21 +193,139 @@ fn build(dir: &Path, opts: &RunOptions) -> Result<(Box<dyn CpuCore>, MemoryMap, 
     )
 }
 
-fn build_rv32(mut mem: MemoryMap, elf: &Path) -> Result<(Box<dyn CpuCore>, MemoryMap), String> {
+/// Muat ELF (ELF32 atau ELF64) RISC-V ke memori, jalankan Rv32Cpu/Rv64Cpu.
+fn build_riscv_elf(
+    mut mem: MemoryMap,
+    elf: &Path,
+) -> Result<(Box<dyn CpuCore>, MemoryMap), String> {
     let bytes =
         std::fs::read(elf).map_err(|e| format!("cannot read '{}': {}", elf.display(), e))?;
-    let (hdr, _) = parse_elf(&bytes).map_err(|e| format!("ELF '{}': {}", elf.display(), e))?;
-    if hdr.class == 2 {
-        return Err(
-            "ELF64 (RV64) belum didukung `machine start` — pakai `mivon emu --rtl-cpu`".into(),
-        );
+    let entry = load_elf(&bytes, &mut mem).map_err(|e| format!("ELF '{}': {}", elf.display(), e))?;
+    // Deteksi ELF64 → Rv64Cpu, ELF32 → Rv32Cpu.
+    let (hdr, _) = crate::elf::parse_elf(&bytes)
+        .map_err(|e| format!("ELF parse '{}': {}", elf.display(), e))?;
+    match hdr.class {
+        2 => {
+            let mut cpu = Rv64Cpu::new();
+            cpu.set_pc(entry);
+            Ok((Box::new(cpu), mem))
+        }
+        _ => {
+            let mut cpu = Rv32Cpu::new();
+            cpu.set_pc(entry);
+            Ok((Box::new(cpu), mem))
+        }
     }
-    let entry =
-        load_elf(&bytes, &mut mem).map_err(|e| format!("ELF '{}': {}", elf.display(), e))?;
+}
 
-    let mut cpu = Rv32Cpu::new();
+/// Boot ISO RISC-V64: muat vmlinux (PE32+ EFI stub) + initrd, buat DTB minimal,
+/// jalankan Rv64Cpu. Fase awal multi-arch (Phase 2) — belum lengkap (belum ada
+/// OpenSBI penuh, EFI services terbatas).
+fn build_rv64_iso(
+    mut mem: MemoryMap,
+    iso: &Path,
+    opts: &RunOptions,
+) -> Result<(Box<dyn CpuCore>, MemoryMap), String> {
+    let bytes = std::fs::read(iso).map_err(|e| format!("cannot read '{}': {}", iso.display(), e))?;
+    // Cari vmlinux di dalam ISO (El Torito no-emulation boot image atau file
+    // /casper/vmlinux). Untuk sekarang: asumsikan ISO berisi PE32+ EFI stub
+    // langsung di awal boot image (seperti x86 El Torito).
+    // TODO: parsing ISO 9660 untuk ekstraksi file /casper/vmlinux secara utuh.
+    let (entry, _loaded) = load_pe(&bytes, &mut mem)
+        .map_err(|e| format!("PE '{}': {}", iso.display(), e))?;
+
+    let mut cpu = Rv64Cpu::new();
+    // x10 (a0) = EFI System Table pointer (minimal, di alamat 0x9000_0000),
+    // x11 (a1) = Device Tree pointer (minimal, di alamat 0x9000_1000).
+    // DTB dan EFI ST dibuat di bawah ini (placeholder minimal).
+    let efi_st_addr: u64 = 0x9000_0000;
+    let dtb_addr: u64 = 0x9000_1000;
+    let dtb = build_minimal_dtb(0x8000_0000, 0x1_0000_0000, dtb_addr.wrapping_add(0x2000));
+    write_checked(&mut mem, dtb_addr, &dtb)?;
+    // EFI System Table minimal (hanya header valid untuk EFI stub Linux).
+    write_efi_system_table_stub(&mut mem, efi_st_addr)?;
+
+    cpu.reg_write(10, efi_st_addr); // a0 = EFI System Table
+    cpu.reg_write(11, dtb_addr);     // a1 = Device Tree
     cpu.set_pc(entry);
     Ok((Box::new(cpu), mem))
+}
+
+/// DTB minimal untuk RISC-V Linux: memory node, cpus, chosen (initrd).
+/// `initrd_addr` di luar `dtb` (dipanggil caller bila perlu).
+fn build_minimal_dtb(ram_base: u64, ram_size: u64, _initrd_addr: u64) -> Vec<u8> {
+    // DTB sederhana (versi 17, compact). Cukup untuk kernel mencoba boot;
+    // tidak lengkap untuk boot sebenarnya (butuh OpenSBI + DTB lengkap).
+    let mut d = Vec::new();
+    // Header
+    d.extend_from_slice(&0xd00dfeedu32.to_be_bytes()); // magic
+    d.extend_from_slice(&17u32.to_be_bytes()); // version
+    d.extend_from_slice(&(d.len() as u32).to_be_bytes()); // total size (diperbaiki nanti)
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_dt_struct
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_dt_strings
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_mem_rsvmap
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_end
+    // struct: begin node /memory
+    d.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
+    d.extend_from_slice(b"memory\0"); // name
+    d.extend_from_slice(&[0u8; 4]); // align
+    // property device_type
+    d.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
+    d.extend_from_slice(&4u32.to_be_bytes()); // len
+    d.extend_from_slice(&0u32.to_be_bytes()); // nameoff
+    d.extend_from_slice(b"reg\0"); // name
+    d.extend_from_slice(&[0u8; 4]); // align
+    d.extend_from_slice(&0x84000000u32.to_be_bytes()); // FDT_END_NODE
+    // strings (kosong)
+    d.extend_from_slice(&[0u8; 4]);
+    d.extend_from_slice(&[0u8; 4]);
+    // Perbaiki total size dan offsets
+    let total = d.len() as u32;
+    d[8..12].copy_from_slice(&total.to_be_bytes());
+    d
+}
+
+/// Tulis EFI System Table stub minimal ke memori (untuk EFI stub Linux RISC-V).
+/// Hanya header yang valid; kernel akan gagal segera tanpa EFI services nyata.
+fn write_efi_system_table_stub(mem: &mut MemoryMap, addr: u64) -> Result<(), String> {
+    let mut buf = vec![0u8; 256];
+    // EFI_TABLE_HEADER
+    buf[0..8].copy_from_slice(&0x5453595320494245u64.to_le_bytes()); // "EFI SYST"
+    buf[8..12].copy_from_slice(&0x00020000u32.to_le_bytes()); // revision
+    buf[12..16].copy_from_slice(&96u32.to_le_bytes()); // header size
+    buf[16..20].copy_from_slice(&0u32.to_le_bytes()); // crc32 (skip)
+    buf[20..24].copy_from_slice(&0u32.to_le_bytes()); // reserved
+    // FirmwareVendor (pointer, 8 byte) = 0
+    // FirmwareRevision = 0
+    // ConsoleInHandle, ConIn, ... = 0 (semua null)
+    // BootServices, RuntimeServices = 0
+    // NumberOfTableEntries = 0
+    // ConfigurationTable = 0
+    let mut cur = addr;
+    for chunk in buf.chunks(8) {
+        let mut v = 0u64;
+        for (i, b) in chunk.iter().enumerate() {
+            v |= (*b as u64) << (8 * i);
+        }
+        mem.write(cur, chunk.len() as u8, v)
+            .map_err(|e: AccessFault| format!("EFI ST write 0x{:x}: {}", cur, e))?;
+        cur += chunk.len() as u64;
+    }
+    Ok(())
+}
+
+fn write_checked(mem: &mut MemoryMap, addr: u64, data: &[u8]) -> Result<(), String> {
+    let mut cur = addr;
+    for chunk in data.chunks(8) {
+        let mut v = 0u64;
+        for (i, b) in chunk.iter().enumerate() {
+            v |= (*b as u64) << (8 * i);
+        }
+        mem.write(cur, chunk.len() as u8, v)
+            .map_err(|e: AccessFault| format!("write 0x{:x}: {}", cur, e))?;
+        cur += chunk.len() as u64;
+    }
+    Ok(())
 }
 
 fn build_x86(

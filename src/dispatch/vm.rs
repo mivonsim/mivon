@@ -28,10 +28,11 @@ pub(crate) fn dispatch_vm(a: &crate::cli::VmArgs) -> ! {
 
 fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
     use mivon_api::vm::config::EmuConfig;
-    use mivon_api::vm::cpu::{CpuCore, RtlLinkedCpu};
+    use mivon_api::vm::cpu::{CpuCore, RtlLinkedCpu, Rv64Cpu};
     use mivon_api::vm::machine::Machine;
     use mivon_api::vm::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
     use mivon_api::vm::mhir::types::AddressRegion;
+    use mivon_api::vm::pe::load_pe;
     use mivon_core::intern::Symbol;
     use mivon_elaboration::elaborator::ElaborateMode;
 
@@ -70,6 +71,57 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         memmap
             .add(region)
             .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
+    }
+
+    // ── Deteksi arsitektur ──
+    let arch = resolved
+        .architecture
+        .as_deref()
+        .or(resolved.cpu.as_deref())
+        .unwrap_or("");
+
+    // ── Boot ISO RISC-V64 (PE32+ EFI stub / vmlinux) ──
+    if arch.contains("riscv64") || arch.contains("riscv") {
+        if let Some(boot_path) = &a.boot_iso {
+            let bytes = std::fs::read(boot_path)
+                .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
+            let (entry, _loaded) =
+                load_pe(&bytes, &mut memmap).map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
+
+            let mut cpu = Rv64Cpu::new();
+            let efi_st_addr: u64 = 0x9000_0000;
+            let dtb_addr: u64 = 0x9000_1000;
+            let dtb = build_minimal_dtb_riscv64();
+            for (i, b) in dtb.iter().enumerate() {
+                memmap.write(dtb_addr + i as u64, 1, *b as u64).map_err(|e| {
+                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
+                })?;
+            }
+            let mut efi_stub = [0u8; 96];
+            efi_stub[0..8].copy_from_slice(&0x5453595320494245u64.to_le_bytes()); // "EFI SYST"
+            efi_stub[12..16].copy_from_slice(&96u32.to_le_bytes()); // header size
+            for (i, b) in efi_stub.iter().enumerate() {
+                memmap.write(efi_st_addr + i as u64, 1, *b as u64).map_err(|e| {
+                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
+                })?;
+            }
+            cpu.reg_write(10, efi_st_addr);
+            cpu.reg_write(11, dtb_addr);
+            cpu.set_pc(entry);
+
+            let max_steps = a.max_steps.unwrap_or(50_000);
+            let mut machine = Machine::new(Box::new(cpu), memmap, max_steps);
+            let result = machine
+                .run()
+                .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
+            let summary = if serial_stdio {
+                result.summary_without_console()
+            } else {
+                result.summary()
+            };
+            print!("{}", summary);
+            return Ok(());
+        }
     }
 
     // ── Boot ISO x86 real-mode ──
@@ -199,6 +251,67 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         }
         print!("{}", out);
         return Ok(());
+    }
+
+    // ── Boot ISO RISC-V64 (PE32+ EFI stub / vmlinux) ──
+    // Fase awal multi-arch (Phase 2): muat vmlinux PE32+ dari file boot,
+    // setup DTB minimal, jalankan Rv64Cpu. Untuk ISO 9660 asli, ekstrak
+    // /casper/vmlinux terlebih dahulu (contoh: xorriso -extract /casper/vmlinux).
+    let arch = resolved
+        .architecture
+        .as_deref()
+        .or(resolved.cpu.as_deref())
+        .unwrap_or("");
+    if arch.contains("riscv64") || arch.contains("riscv") {
+        if let Some(boot_path) = &a.boot_iso {
+            let bytes = std::fs::read(boot_path)
+                .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
+            let (entry, _loaded) = load_pe(&bytes, &mut memmap)
+                .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
+
+            let mut cpu = Rv64Cpu::new();
+            // a0 = EFI System Table (stub di 0x9000_0000), a1 = DTB (0x9000_1000)
+            let efi_st_addr: u64 = 0x9000_0000;
+            let dtb_addr: u64 = 0x9000_1000;
+            // DTB minimal (header only, cukup untuk mencoba boot)
+            let dtb = build_minimal_dtb_riscv64();
+            for (i, b) in dtb.iter().enumerate() {
+                memmap.write(dtb_addr + i as u64, 1, *b as u64).map_err(|e| {
+                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
+                })?;
+            }
+            // EFI System Table stub (header valid, sisa null)
+            let efi_stub = [0u8; 96];
+            for (i, b) in efi_stub.iter().enumerate() {
+                memmap.write(efi_st_addr + i as u64, 1, *b as u64).map_err(|e| {
+                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
+                })?;
+            }
+            // EFI System Table signature
+            memmap.write(efi_st_addr, 8, 0x5453595320494245u64).map_err(|e| {
+                SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
+            })?;
+            memmap.write(efi_st_addr + 12, 4, 96u64).map_err(|e| {
+                SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
+            })?;
+
+            cpu.reg_write(10, efi_st_addr);
+            cpu.reg_write(11, dtb_addr);
+            cpu.set_pc(entry);
+
+            let max_steps = a.max_steps.unwrap_or(50_000);
+            let mut machine = Machine::new(Box::new(cpu), memmap, max_steps);
+            let result = machine
+                .run()
+                .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
+            let summary = if serial_stdio {
+                result.summary_without_console()
+            } else {
+                result.summary()
+            };
+            print!("{}", summary);
+            return Ok(());
+        }
     }
 
     // Top untuk open_elaborated
@@ -805,4 +918,36 @@ fn fmt_ram(base: Option<u64>, size: Option<u64>) -> String {
         (Some(b), Some(s)) => format!("0x{:x} ({} byte)", b, s),
         _ => "-".to_string(),
     }
+}
+
+/// DTB minimal untuk RISC-V64 Linux (header + node /memory).
+/// Hanya cukup untuk mencoba boot; boot lengkap butuh OpenSBI + DTB penuh.
+fn build_minimal_dtb_riscv64() -> Vec<u8> {
+    let mut d = Vec::new();
+    d.extend_from_slice(&0xd00dfeedu32.to_be_bytes()); // magic
+    d.extend_from_slice(&17u32.to_be_bytes()); // version
+    let total_placeholder = d.len();
+    d.extend_from_slice(&0u32.to_be_bytes()); // total size (diisi nanti)
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_dt_struct
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_dt_strings
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_mem_rsvmap
+    d.extend_from_slice(&0u32.to_be_bytes()); // off_end
+    // FDT_BEGIN_NODE /memory
+    d.extend_from_slice(&0x82000001u32.to_be_bytes());
+    d.extend_from_slice(b"memory\0");
+    d.extend_from_slice(&[0u8; 4]); // align to 4
+    // FDT_PROP device_type
+    d.extend_from_slice(&0x83000003u32.to_be_bytes());
+    d.extend_from_slice(&4u32.to_be_bytes()); // len
+    d.extend_from_slice(&0u32.to_be_bytes()); // nameoff
+    d.extend_from_slice(b"reg\0");
+    d.extend_from_slice(&[0u8; 4]); // align
+    // FDT_END_NODE
+    d.extend_from_slice(&0x84000000u32.to_be_bytes());
+    // strings
+    d.extend_from_slice(&[0u8; 4]);
+    d.extend_from_slice(&[0u8; 4]);
+    let total = d.len() as u32;
+    d[total_placeholder..total_placeholder + 4].copy_from_slice(&total.to_be_bytes());
+    d
 }

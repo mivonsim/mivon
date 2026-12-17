@@ -70,6 +70,8 @@ pub trait CpuCore {
     fn raise_interrupt(&mut self, irq: u32, level: bool);
     /// Baca register `idx` (x0 → 0).
     fn read_reg(&self, idx: usize) -> u64;
+    /// Tulis register `idx` (x0 diabaikan).
+    fn reg_write(&mut self, idx: usize, val: u64);
     fn isa(&self) -> Isa;
     /// Byte output perangkat RTL (UART console) selama run. Default kosong;
     /// RTL-linked CPU dengan Direct RTL Device mengisi ini.

@@ -206,6 +206,7 @@ impl CpuCore for X86Cpu {
     fn set_pc(&mut self, addr: u64) { self.set_pc(addr) }
     fn raise_interrupt(&mut self, irq: u32, level: bool) { self.raise_interrupt(irq, level); }
     fn read_reg(&self, _idx: usize) -> u64 { 0 }
+    fn reg_write(&mut self, _idx: usize, _val: u64) {}
     fn isa(&self) -> Isa { Isa::X86_64 }
     fn console_output(&self) -> &[u8] { &self.out }
     fn serial_output(&self) -> &[u8] { &self.uart.out }
