@@ -1731,6 +1731,21 @@ fn test_long_mode_syscall_sets_cs64_and_lstar() {
 }
 
 #[test]
+fn test_cpuid_leaf_80000001_lm_bit() {
+    // cpuid leaf 0x8000_0001 → EDX bit 29 (LM) = long mode supported.
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = lm_cpu(&mut m);
+    cpu.r32_set(0, 0x8000_0001);
+    // 0x0f 0xa2 = cpuid.
+    m.write(0x100, 1, 0x0f).unwrap();
+    m.write(0x101, 1, 0xa2).unwrap();
+    cpu.ip = 0x100;
+    cpu.exec_one(&mut m).unwrap();
+    let edx = cpu.r32(3);
+    assert!(edx & (1 << 29) != 0, "LM bit (EDX bit 29) harus diset, edx=0x{:08x}", edx);
+}
+
+#[test]
 fn test_long_mode_rip_relative_read() {
     // mov eax, [rip + disp32] = 0x8B 0x05 disp32(LE) — mod=00, reg=eax=000, rm=101.
     let mut m = mem_sized(0x100_0000);
