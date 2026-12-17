@@ -291,8 +291,8 @@ pub fn handle_uefi_ecall(
         }
         UEFI_EXIT_BOOT_SERVICES => {
             // a0 = ImageHandle, a1 = MapSize
-            // Tandai bahwa ExitBootServices telah dipanggil
-            // step.rs akan transfer control ke kernel_entry_point
+            // ExitBootServices selesai: kembalikan ke EFI stub code,
+            // yang akan melompat ke kernel entry point sendiri.
             cpu.reg_write(10, EFI_SUCCESS);
             cpu.uefi_exit_boot_services_called = true;
             Ok(EFI_SUCCESS)

@@ -114,10 +114,6 @@ impl CpuCore for Rv64Cpu {
                                 Ok(_) => self.pc = pc.wrapping_add(4),
                                 Err(_) => self.trap_s(CAUSE_ECALL_S, 0, pc),
                             }
-                            // ExitBootServices dipanggil: transfer control ke kernel entry
-                            if self.uefi_exit_boot_services_called {
-                                self.pc = self.kernel_entry_point;
-                            }
                         } else {
                             match a7 {
                                 SBI_SET_TIMER | SBI_CONSOLE_PUTCHAR | SBI_CONSOLE_GETCHAR
