@@ -300,3 +300,128 @@ fn test_sbi_console_putchar() {
     let res = cpu.sbi_ecall(cpu.regs[10], 0, 0, cpu.regs[17]);
     assert!(res.is_ok(), "SBI putchar harus OK");
 }
+
+#[test]
+fn test_sub() {
+    // SUB x1, x2, x3 (funct3=0, funct7=0x20): x1 = x2 - x3
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 100;
+    cpu.regs[3] = 30;
+    // SUB x1, x2, x3: funct7=0x20, rs2=3, rs1=2, funct3=0, rd=1, opcode=0x33
+    // inst = 0x20<<25 | 3<<20 | 2<<15 | 0<<12 | 1<<7 | 0x33 = 0x403100B3
+    w32(&mut m, 0x8000, 0x403100B3);
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), 70, "SUB x1 = 100 - 30 = 70");
+    assert_eq!(cpu.pc(), 0x8004, "PC majun 4");
+}
+
+#[test]
+fn test_mul() {
+    // MUL x1, x2, x3 (funct3=0, funct7=0x01): x1 = x2 * x3 (low 64 bits)
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 10;
+    cpu.regs[3] = 20;
+    // MUL x1, x2, x3: funct7=0x01, rs2=3, rs1=2, funct3=0, rd=1, opcode=0x33
+    // inst = 0x01<<25 | 3<<20 | 2<<15 | 0<<12 | 1<<7 | 0x33 = 0x023100B3
+    w32(&mut m, 0x8000, 0x023100B3);
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), 200, "MUL x1 = 10 * 20 = 200");
+}
+
+#[test]
+fn test_mul_overflow_64bit() {
+    // MUL dengan overflow 64-bit: 0xFFFF_FFFF_FFFF_FFFF * 2 = 0xFFFF_FFFF_FFFF_FFFE (low 64)
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = u64::MAX;
+    cpu.regs[3] = 2;
+    w32(&mut m, 0x8000, 0x023100B3); // MUL x1, x2, x3
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), u64::MAX.wrapping_mul(2), "MUL overflow 64-bit");
+}
+
+#[test]
+fn test_mulh() {
+    // MULH x1, x2, x3 (funct3=1, funct7=0x01): signed high 64 bits of x2*x3
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = i64::MAX as u64; // 0x7FFF_FFFF_FFFF_FFFF
+    cpu.regs[3] = 2;
+    // MULH x1, x2, x3: funct7=0x01, rs2=3, rs1=2, funct3=1, rd=1, opcode=0x33
+    // inst = 0x01<<25 | 3<<20 | 2<<15 | 1<<12 | 1<<7 | 0x33 = 0x023110B3
+    w32(&mut m, 0x8000, 0x023110B3);
+    cpu.step(&mut m).unwrap();
+    // (2^63-1) * 2 = 2^64 - 2, high 64 bits = 0 (signed: (2^63-1)*2 fits in 64 bits signed? No, 2^64-2 > i64::MAX)
+    // Actually: i64::MAX * 2 as i128 = 0x7FFF_FFFF_FFFF_FFFF * 2 = 0xFFFF_FFFF_FFFF_FFFE
+    // >> 64 = 0 (fits in 64 bits, no high part)
+    assert_eq!(cpu.read_reg(1), 0, "MULH high 64 bits = 0");
+}
+
+#[test]
+fn test_div() {
+    // DIV x1, x2, x3 (funct3=4, funct7=0x01): x1 = x2 / x3 (signed)
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 100;
+    cpu.regs[3] = 7;
+    // DIV x1, x2, x3: funct7=0x01, rs2=3, rs1=2, funct3=4, rd=1, opcode=0x33
+    // inst = 0x01<<25 | 3<<20 | 2<<15 | 4<<12 | 1<<7 | 0x33 = 0x023140B3
+    w32(&mut m, 0x8000, 0x023140B3);
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), 14, "DIV x1 = 100 / 7 = 14");
+}
+
+#[test]
+fn test_div_by_zero() {
+    // DIV x1, x2, x3 dengan x3=0 → result = all ones (u64::MAX)
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 100;
+    cpu.regs[3] = 0;
+    w32(&mut m, 0x8000, 0x023140B3); // DIV x1, x2, x3
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), u64::MAX, "DIV by zero → all ones");
+}
+
+#[test]
+fn test_rem() {
+    // REM x1, x2, x3 (funct3=6, funct7=0x01): x1 = x2 % x3 (signed)
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 100;
+    cpu.regs[3] = 7;
+    // REM x1, x2, x3: funct7=0x01, rs2=3, rs1=2, funct3=6, rd=1, opcode=0x33
+    // inst = 0x01<<25 | 3<<20 | 2<<15 | 6<<12 | 1<<7 | 0x33 = 0x023160B3
+    w32(&mut m, 0x8000, 0x023160B3);
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), 2, "REM x1 = 100 % 7 = 2");
+}
+
+#[test]
+fn test_divu_remu() {
+    // DIVU x1, x2, x3: unsigned division; REMU x1, x2, x3: unsigned remainder
+    let mut m = mem(0x8000);
+    let mut cpu = Rv64Cpu::new();
+    cpu.set_pc(0x8000);
+    cpu.regs[2] = 100;
+    cpu.regs[3] = 7;
+    // DIVU: funct3=5 → inst = 0x023150B3
+    w32(&mut m, 0x8000, 0x023150B3);
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), 14, "DIVU x1 = 100 / 7 = 14");
+
+    // REMU: funct3=7 → inst = 0x023170B3
+    w32(&mut m, 0x8004, 0x023170B3);
+    cpu.regs[3] = 7;
+    cpu.step(&mut m).unwrap();
+    assert_eq!(cpu.read_reg(1), 2, "REMU x1 = 100 % 7 = 2");
+}

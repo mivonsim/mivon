@@ -63,6 +63,19 @@ const AND: u8 = 7;
 // ── op funct7 bit 5 ──
 const F7_5: u8 = 0x20;
 
+// ── M extension: funct7 = 0x01 (f7_5 == 1) ──
+const F7_M: u8 = 0x01;
+
+// ── M extension funct3 ──
+const MUL: u8 = 0;
+const MULH: u8 = 1;
+const MULHSU: u8 = 2;
+const MULHU: u8 = 3;
+const DIV: u8 = 4;
+const DIVU: u8 = 5;
+const REM: u8 = 6;
+const REMU: u8 = 7;
+
 // ── PTE bits ──
 pub(crate) const PTE_V: u64 = 1 << 0;
 pub(crate) const PTE_R: u64 = 1 << 1;
@@ -405,7 +418,7 @@ impl Rv64Cpu {
             Instr::OpImm { op, rd, rs1, imm } => {
                 let a = self.regs[rs1 as usize];
                 let shamt = (imm as u64) & 0x3f;
-                let is_srai = (imm as u64) & 0x40 != 0;
+                let is_srai = ((imm as u64) & 0x400) != 0; // imm bit 10 = funct7 bit 5
                 let r = match op {
                     ADDI => a.wrapping_add(imm as u64),
                     SLLI => a.rotate_left(shamt as u32),
@@ -424,20 +437,67 @@ impl Rv64Cpu {
             Instr::Op { op, rd, rs1, rs2 } => {
                 let a = self.regs[rs1 as usize];
                 let b = self.regs[rs2 as usize];
-                let f3 = op & 7;
-                let f7_5 = (op >> 3) & 0x1f;
-                let is_sra = f7_5 & F7_5 != 0;
-                let r = match f3 {
-                    ADD => a.wrapping_add(b),
-                    SLL => a.rotate_left((b & 0x3f) as u32),
-                    SLT => u64::from((a as i64) < (b as i64)),
-                    SLTU => u64::from(a < b),
-                    XOR => a ^ b,
-                    SRL => a >> (b & 0x3f),
-                    SRA => ((a as i64) >> (b & 0x3f)) as u64,
-                    OR => a | b,
-                    AND => a & b,
-                    _ => return Err(ExecErr::Illegal(0)),
+                let f3 = (op & 7) as u8;
+                let funct7 = ((op >> 3) & 0x7f) as u8; // funct7 7-bit (op bits [9:3])
+                let is_sra = (funct7 & 0x20) != 0; // funct7 bit 5
+                let is_m = funct7 == F7_M; // funct7 == 0x01
+                let r = if is_m {
+                    // M extension: mul/div/rem (funct7 = 0x01)
+                    match f3 {
+                        MUL => a.wrapping_mul(b),
+                        MULH => {
+                            // (a * b) >> 64, signed high 64 bits
+                            let prod = (a as i128).wrapping_mul(b as i128);
+                            (prod >> 64) as u64
+                        }
+                        MULHSU => {
+                            // a signed, b unsigned
+                            let prod = (a as i128).wrapping_mul(b as u128 as i128);
+                            (prod >> 64) as u64
+                        }
+                        MULHU => {
+                            // (a * b) >> 64, unsigned high 64 bits
+                            let prod = (a as u128).wrapping_mul(b as u128);
+                            (prod >> 64) as u64
+                        }
+                        DIV => {
+                            // Signed division. Div-by-zero → all ones. Overflow (MIN/-1) → MIN.
+                            if b == 0 {
+                                u64::MAX
+                            } else if a == i64::MIN as u64 && b == (i64::MAX as u64).wrapping_add(1) {
+                                a
+                            } else {
+                                (a as i64).wrapping_div(b as i64) as u64
+                            }
+                        }
+                        DIVU => {
+                            if b == 0 { u64::MAX } else { a / b }
+                        }
+                        REM => {
+                            if b == 0 { a } else if a == i64::MIN as u64 && b == 1 { 0 } else {
+                                (a as i64).wrapping_rem(b as i64) as u64
+                            }
+                        }
+                        REMU => {
+                            if b == 0 { a } else { a % b }
+                        }
+                        _ => return Err(ExecErr::Illegal(0)),
+                    }
+                } else {
+                    eprintln!("DEBUG SUB: f3={} funct7=0x{:x} is_sra={} is_m={} a={} b={}", f3, funct7, is_sra, is_m, a, b);
+                    match f3 {
+                        0 if !is_sra => a.wrapping_add(b),   // ADD (funct7=0x00)
+                        0 if is_sra => a.wrapping_sub(b),    // SUB (funct7=0x20)
+                        1 => a.rotate_left((b & 0x3f) as u32), // SLL
+                        SLT => u64::from((a as i64) < (b as i64)),
+                        SLTU => u64::from(a < b),
+                        XOR => a ^ b,
+                        SRL => a >> (b & 0x3f),
+                        SRA => ((a as i64) >> (b & 0x3f)) as u64,
+                        OR => a | b,
+                        AND => a & b,
+                        _ => return Err(ExecErr::Illegal(0)),
+                    }
                 };
                 self.regs[rd as usize] = r;
             }

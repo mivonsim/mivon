@@ -27,7 +27,7 @@ pub(crate) enum Instr {
     Load { op: u8, rd: u8, rs1: u8, imm: i64 },
     Store { op: u8, rs1: u8, rs2: u8, imm: i64 },
     OpImm { op: u8, rd: u8, rs1: u8, imm: i64 },
-    Op { op: u8, rd: u8, rs1: u8, rs2: u8 },
+    Op { op: u16, rd: u8, rs1: u8, rs2: u8 },
     Fence,
     Csr { op: u8, rd: u8, rs1: u8, csr: u64, zimm: u64 },
 }
@@ -107,7 +107,7 @@ pub(crate) fn decode(raw: u32) -> Decoded {
             })
         }
         0x33 => Decoded::Instr(Instr::Op {
-            op: funct3 | (funct7 << 3),
+            op: (funct3 as u16) | ((funct7 as u16) << 3),
             rd,
             rs1,
             rs2,
