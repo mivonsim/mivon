@@ -24,6 +24,16 @@ impl X86Cpu {
         (g[2] as u32) | ((g[3] as u32) << 8) | ((g[4] as u32) << 16) | ((g[7] as u32) << 24)
     }
 
+    /// L-bit (bit 5, byte 6) deskriptor code segment — 1 = mode 64-bit (long mode).
+    pub(crate) fn gdt_l_bit(&self, sel: u16) -> bool {
+        let idx = (sel >> 3) as usize;
+        let off = idx * 8;
+        if off + 7 >= self.gdt_cache.len() {
+            return false;
+        }
+        self.gdt_cache[off + 6] & 0x20 != 0
+    }
+
     #[inline]
     pub(crate) fn paging_enabled(&self) -> bool {
         self.pmode && self.cr[0] & 0x8000_0000 != 0
