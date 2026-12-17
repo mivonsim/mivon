@@ -1731,6 +1731,24 @@ fn test_long_mode_syscall_sets_cs64_and_lstar() {
 }
 
 #[test]
+fn test_long_mode_rip_relative_read() {
+    // mov eax, [rip + disp32] = 0x8B 0x05 disp32(LE) — mod=00, reg=eax=000, rm=101.
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = lm_cpu(&mut m);
+    cpu.ip = 0x100;
+    // Instruksi di 0x100..0x106; next RIP = 0x106.
+    m.write(0x100, 1, 0x8B).unwrap();
+    m.write(0x101, 1, 0x05).unwrap();
+    // disp32 = 0 → target = 0x106 + 0 = 0x106.
+    m.write(0x102, 4, 0).unwrap();
+    // Nilai di target 0x106.
+    m.write(0x106, 4, 0xDEAD_BEEFu64).unwrap();
+    cpu.exec_one(&mut m).unwrap();
+    assert_eq!(cpu.r32(0), 0xDEAD_BEEF, "RIP-relative read harus ambil nilai di [RIP+disp32]");
+    assert_eq!(cpu.ip, 0x106, "IP harus maju melewati instruksi 6 byte");
+}
+
+#[test]
 fn test_long_mode_non_canonical_fault() {
     let mut m = mem_sized(0x100_0000);
     let cpu = long_mode_cpu(&mut m);

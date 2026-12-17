@@ -144,8 +144,14 @@ impl X86Cpu {
             off = addr as u32;
         } else {
             if modrm.m == 0 && rm == 5 {
-                // mod=0, rm=5 non-SIB: alamat = disp32 SAJA, tanpa base register
-                off = 0;
+                // mod=0, rm=5 non-SIB.
+                // Long mode: RIP-relative (alamat = next_RIP + disp32).
+                // Non-long mode: alamat = disp32 SAJA, tanpa base register.
+                if self.long_mode_active() {
+                    off = self.ip.wrapping_add(4); // next RIP setelah disp32
+                } else {
+                    off = 0;
+                }
             } else {
                 off = self.r32(rm as usize);
                 if rm == 4 || rm == 5 {
