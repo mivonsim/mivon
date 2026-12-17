@@ -161,7 +161,7 @@ cek leaf PTE).
 | 7 | Fix x86 long mode default operand size: cs64 -> 64-bit (pmode 32, real | `cpu::x86` 98/0, full mivon-vm 255/0 | 2026-12-15 |
 |   | mode 16); far jump set cs64 sudah ada; commit `5fc5df9` | | |
 | 8 | Demo e2E kedua ISO: amd64 200M instr → max-steps pc=0x9117 (GRUB belum | interpreter terlalu lambat; butuh JIT ≥5–10× | 2026-12-15 |
-|   | long mode/kernel — konsisten doc 11 gap); riscv64 ISO gagal `write8 | RV64 interpreter dasar ada (21c667c) tapi butuh paging/S-mode/CLINT/OpenSBI/DTB (Phase 2) | |
+|   | long mode/kernel — konsisten doc 11 gap); riscv64 ISO gagal `write8 | RV64 interpreter lengkap (RV64IM+Zicsr+M+A+C+paging Sv39+S-mode+CLINT+OpenSBI+UEFI) ada; UEFI System Table + Boot Services diinstall, kernel belum reach userspace (butuh UEFI runtime services lengkap + kernel paging setup - Phase 2) | |
 |   | 0x7c00: access fault @0x7c00: unmapped` — ISO bukan x86-bootable | (Phase 2 multi-arch) | |
 | 9 | Refactor x86.rs (7074 LOC) → 14 sub-modul (reg, port, fetch, stack, ea, | `cargo test -p mivon-vm --lib` cpu::x86 98/0; | 2026-12-15 |
 |   | mem, arith, group0f, string, interrupt, disk, snapshot, exec, mod, | workspace 0 failed; commit `08c2b7e` | |
@@ -201,7 +201,7 @@ cek leaf PTE).
 | TLB / softmmu | ⏳ | Paging lambat (walk per akses) |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
-| Interpreter RiscV64 (RV64IM+Zicsr + M ext + A ext + C ext + paging Sv39 + S-mode + CLINT + OpenSBI ECALL + SBI_SEND_IPI/BASE + FENCE.I + DTB lengkap + OpenSBI cold boot stub) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI (ECALL handler dari S-mode: console_putchar/set_timer/shutdown/SEND_IPI/BASE) + M ext + A ext + C ext (dengan C.NOP fix) + FENCE + FENCE.I + DTB lengkap (/memory, /chosen, /cpus/cpu@0) + OpenSBI cold boot (sedeleg/sie/stvec, S-mode priv mode, a0=hartid, a1=dtb), 28 tes lulus; boot ISO RISC-V64 via PE32+ EFI stub (vmlinux) berjalan 500.000+ instr, pc=0x0e70, tapi kernel belum boot ke userspace (butuh UEFI runtime services atau OpenSBI firmware lengkap untuk kernel entry - Phase 2) |
+| Interpreter RiscV64 (RV64IM+Zicsr + M ext + A ext + C ext + paging Sv39 + S-mode + CLINT + OpenSBI ECALL + SBI_SEND_IPI/BASE + FENCE.I + DTB lengkap + OpenSBI cold boot stub + UEFI System Table + Boot Services) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI (ECALL handler dari S-mode: console_putchar/set_timer/shutdown/SEND_IPI/BASE) + M ext + A ext + C ext (dengan C.NOP fix) + FENCE + FENCE.I + DTB lengkap (/memory, /chosen, /cpus/cpu@0) + OpenSBI cold boot (sedeleg/sie/stvec, S-mode priv mode, a0=hartid, a1=dtb) + UEFI System Table + Boot Services (AllocatePages/FreePages/GetMemoryMap/AllocatePool/FreePool/CreateEvent/SetTimer/WaitForEvent/SignalEvent/ExitBootServices), 28 tes lulus; boot ISO RISC-V64 via PE32+ EFI stub (vmlinux) berjalan 5.000.000+ instr, pc=0x0e70, tapi kernel belum boot ke userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
 | SMP / multi-core | ⏳ | OS SMP belum berjalan |
 | Trace terstruktur native + replay penuh | ⏳ | Observability baru sebagian |
@@ -255,6 +255,7 @@ Hasil (2026-12-15):
 | RAM 4 GiB, 1000 instr (RISC-V64 ISO, E2E 2026-12-17) | **gagal boot** — `write8 0x7c00: access fault @0x7c00: unmapped`; interpreter hanya RISC-V32, butuh interpreter RISC-V64 (Phase 2 multi-arch) |
 | RAM 4 GiB, 500 ribu instr (x86 amd64, e2e tes otomatis 2026-12-16) | **berjalan tanpa crash/fault** — max-steps tercapai (GRUB dieksekusi, belum long mode); diuji lewat `cargo test --test x86_amd64_iso_demo` |
 | RAM 4 GiB, 10 juta instr (x86 amd64, E2E 2026-12-17) | **berjalan tanpa crash/fault** — max-steps tercapai, pc=0x00009104 (GRUB protected mode 32-bit, belum long mode); interpreter terlalu lambat untuk boot kernel lengkap, butuh JIT ≥5–10× |
+| RAM 4 GiB, 5 juta instr (RISC-V64 ISO, E2E 2026-12-17) | **berjalan tanpa crash/fault** — max-steps tercapai, pc=0x0e70; PE32+ EFI stub dimuat, UEFI System Table + Boot Services diinstall, OpenSBI cold boot (sedeleg/sie/stvec) diterapkan, interpreter RISC-V64 jalankan 5 juta instr tanpa access fault, tapi kernel belum mencapai userspace (butuh UEFI runtime services lengkap + kernel paging setup - Phase 2) |
 
 Interpretasi:
 
