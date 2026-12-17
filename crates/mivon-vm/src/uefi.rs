@@ -51,6 +51,7 @@ pub const UEFI_SET_TIMER: u64 = 0x1006;
 pub const UEFI_WAIT_FOR_EVENT: u64 = 0x1007;
 pub const UEFI_SIGNAL_EVENT: u64 = 0x1008;
 pub const UEFI_EXIT_BOOT_SERVICES: u64 = 0x1009;
+pub const UEFI_LOAD_IMAGE: u64 = 0x100A;
 
 // RISC-V instruction encodings
 const OP_ADDI: u32 = 0x13; // OP-IMM
@@ -291,12 +292,47 @@ pub fn handle_uefi_ecall(
             cpu.reg_write(10, EFI_SUCCESS);
             Ok(true)
         }
+        UEFI_LOAD_IMAGE => {
+            // a0 = ImageHandle (parent), a1 = DevicePath (PTR), a2 = BufferSize (IN OUT),
+            // a3 = Buffer (PTR), a4 = ImageHandle OUT
+            // Simplified: assume Buffer points to PE image in memory
+            let buffer_addr = cpu.reg_read(11);
+            let buffer_size = cpu.reg_read(12);
+            let image_handle_ptr = cpu.reg_read(13);
+
+            // Baca PE header untuk dapatkan entry point
+            let pe_header_addr = buffer_addr;
+            let pe_magic = mem.read(pe_header_addr, 4).unwrap_or(0);
+
+            if pe_magic != 0x00004550 { // "PE\0\0"
+                cpu.reg_write(10, EFI_INVALID_PARAMETER);
+                return Ok(true);
+            }
+
+            // Baca entry point dari Optional Header (offset 0x18 untuk PE32+)
+            let entry_offset = pe_header_addr + 0x18;
+            let entry_point = mem.read(entry_offset, 4).unwrap_or(0);
+
+            // Simpan image handle ke pointer
+            let image_handle = buffer_addr; // Gunakan base address sebagai image handle
+            mem.write(image_handle_ptr, 8, image_handle)
+                .map_err(|e| format!("UEFI write 0x{:x}: {}", image_handle_ptr, e))?;
+
+            cpu.reg_write(10, EFI_SUCCESS);
+            Ok(true)
+        }
         UEFI_EXIT_BOOT_SERVICES => {
             // a0 = ImageHandle, a1 = MapSize
-            // Transfer control ke kernel entry point segera
+            // Transfer control ke kernel entry point yang telah dimuat
             cpu.reg_write(10, EFI_SUCCESS);
             cpu.uefi_exit_boot_services_called = true;
-            cpu.set_pc_direct(cpu.kernel_entry_point);
+            // Gunakan image handle sebagai entry point (dijelaskan oleh LoadImage)
+            let entry_point = cpu.reg_read(10);
+            if entry_point != 0 {
+                cpu.set_pc_direct(entry_point);
+            } else {
+                cpu.set_pc_direct(cpu.kernel_entry_point);
+            }
             Ok(false) // pc already set, caller should NOT advance
         }
         _ => {
