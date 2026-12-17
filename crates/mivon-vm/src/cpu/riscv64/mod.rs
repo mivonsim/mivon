@@ -179,6 +179,11 @@ impl Rv64Cpu {
         self.kernel_entry_point = entry;
     }
 
+    /// Set PC (program counter) untuk UEFI ExitBootServices handler.
+    pub fn set_pc_direct(&mut self, pc: u64) {
+        self.pc = pc;
+    }
+
     /// Baca register x0-x31 (dipakai oleh UEFI handler).
     pub fn reg_read(&self, idx: usize) -> u64 {
         if idx == 0 {

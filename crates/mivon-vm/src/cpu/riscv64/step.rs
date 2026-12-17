@@ -111,7 +111,12 @@ impl CpuCore for Rv64Cpu {
                         if a7 >= UEFI_ALLOCATE_PAGES {
                             // UEFI ECALL call via trampoline
                             match handle_uefi_ecall(self, mem, a7) {
-                                Ok(_) => self.pc = pc.wrapping_add(4),
+                                Ok(pc_advanced) => {
+                                    if pc_advanced {
+                                        self.pc = pc.wrapping_add(4);
+                                    }
+                                    // If pc_advanced is false, handle_uefi_ecall already set pc
+                                }
                                 Err(_) => self.trap_s(CAUSE_ECALL_S, 0, pc),
                             }
                         } else {

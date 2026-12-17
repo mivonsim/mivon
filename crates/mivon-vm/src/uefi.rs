@@ -264,11 +264,13 @@ impl EfiSystemTable {
 
 /// Handler untuk UEFI ECALL calls dari trampoline.
 /// Dipanggil dari step.rs ketika a7 berisi UEFI function ID.
+/// Returns Ok(true) if caller should advance pc by 4,
+/// Ok(false) if caller should NOT advance pc (handler already set pc).
 pub fn handle_uefi_ecall(
     cpu: &mut crate::cpu::riscv64::Rv64Cpu,
     mem: &mut dyn MemoryPort,
     a7: u64,
-) -> Result<u64, String> {
+) -> Result<bool, String> {
     match a7 {
         UEFI_ALLOCATE_PAGES => {
             // a0 = AllocateType, a1 = Size, a2 = MemoryType, a3 = Memory address pointer
@@ -287,19 +289,19 @@ pub fn handle_uefi_ecall(
             write_mem(mem, addr_ptr, &alloc_addr_le)?;
 
             cpu.reg_write(10, EFI_SUCCESS);
-            Ok(EFI_SUCCESS)
+            Ok(true)
         }
         UEFI_EXIT_BOOT_SERVICES => {
             // a0 = ImageHandle, a1 = MapSize
-            // ExitBootServices selesai: kembalikan ke EFI stub code,
-            // yang akan melompat ke kernel entry point sendiri.
+            // Transfer control ke kernel entry point segera
             cpu.reg_write(10, EFI_SUCCESS);
             cpu.uefi_exit_boot_services_called = true;
-            Ok(EFI_SUCCESS)
+            cpu.set_pc_direct(cpu.kernel_entry_point);
+            Ok(false) // pc already set, caller should NOT advance
         }
         _ => {
             cpu.reg_write(10, EFI_UNSUPPORTED);
-            Ok(EFI_UNSUPPORTED)
+            Ok(true)
         }
     }
 }
