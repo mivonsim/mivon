@@ -201,7 +201,7 @@ cek leaf PTE).
 | TLB / softmmu | ⏳ | Paging lambat (walk per akses) |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
-| Interpreter RiscV64 dasar (RV64IM+Zicsr) | ✅ (dasar) | Rv64Cpu + trap/mret/CSR/snapshot, 11 tes lulus; belum cukup untuk boot ISO (butuh paging/S-mode/CLINT, Phase 2) |
+| Interpreter RiscV64 (RV64IM+Zicsr + paging Sv39 + S-mode + CLINT) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI, 16 tes lulus; belum cukup boot ISO (butuh OpenSBI/DTB/S-mode paging lengkap, Phase 2) |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
 | SMP / multi-core | ⏳ | OS SMP belum berjalan |
 | Trace terstruktur native + replay penuh | ⏳ | Observability baru sebagian |
