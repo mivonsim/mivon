@@ -2100,3 +2100,21 @@ fn test_swapgs() {
     assert_eq!(cpu.gs, 0x42, "GS = MSR 0xC0000101");
     assert_eq!(cpu.msr.get(&0xC000_0101).copied(), Some(0), "MSR = GS lama");
 }
+
+#[test]
+fn test_long_mode_rex_w_memory_read() {
+    // mov rax, [rip + disp32] = 0x48 0x8b 0x05 disp32(LE) — REX.W, mod=00, reg=rax=000, rm=101.
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = lm_cpu(&mut m);
+    cpu.ip = 0x100;
+    // Instruksi 7 byte di 0x100..0x107; next RIP = 0x107.
+    m.write(0x100, 1, 0x48).unwrap();
+    m.write(0x101, 1, 0x8b).unwrap();
+    m.write(0x102, 1, 0x05).unwrap();
+    // disp32 = 0 → target = 0x107.
+    m.write(0x103, 4, 0).unwrap();
+    m.write(0x107, 8, 0xDEAD_BEEF_CAFEBABEu64).unwrap();
+    cpu.exec_one(&mut m).unwrap();
+    assert_eq!(cpu.r64(0), 0xDEAD_BEEF_CAFEBABEu64, "REX.W memory read harus ambil 64-bit dari [RIP+disp32]");
+    assert_eq!(cpu.ip, 0x107, "IP harus maju melewati instruksi 7 byte");
+}

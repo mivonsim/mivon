@@ -1543,10 +1543,8 @@ impl X86Cpu {
 
                     self.pmode = self.cr[0] & 1 != 0;
 
-                    if self.long_mode_active() {
-
+                    if self.long_mode_active() && self.gdt_l_bit(self.cs) {
                         self.cs64 = true;
-
                     }
 
                 } else {
@@ -1563,22 +1561,18 @@ impl X86Cpu {
 
                     self.pmode = self.cr[0] & 1 != 0;
 
-                    if self.long_mode_active() {
-
+                    if self.long_mode_active() && self.gdt_l_bit(self.cs) {
                         self.cs64 = true;
-
                     }
 
                 }
-
             }
 
+            // ── jmp rel8 (eb) ──
             0xeb => {
-
                 let disp = sign8(self.fetch8(mem)?);
 
                 self.ip = (self.ip as i64 + disp as i64) as u32;
-
             }
 
             // ── in/out dx (ec-ef) ──
