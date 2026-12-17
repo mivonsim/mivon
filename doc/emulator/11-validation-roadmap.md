@@ -161,7 +161,7 @@ cek leaf PTE).
 | 7 | Fix x86 long mode default operand size: cs64 -> 64-bit (pmode 32, real | `cpu::x86` 98/0, full mivon-vm 255/0 | 2026-12-15 |
 |   | mode 16); far jump set cs64 sudah ada; commit `5fc5df9` | | |
 | 8 | Demo e2E kedua ISO: amd64 200M instr → max-steps pc=0x9117 (GRUB belum | interpreter terlalu lambat; butuh JIT ≥5–10× | 2026-12-15 |
-|   | long mode/kernel — konsisten doc 11 gap); riscv64 ISO gagal `write8 | IPC vs interpreter; riscv64 butuh RV64 interpreter + OpenSBI/DTB | |
+|   | long mode/kernel — konsisten doc 11 gap); riscv64 ISO gagal `write8 | RV64 interpreter dasar ada (21c667c) tapi butuh paging/S-mode/CLINT/OpenSBI/DTB (Phase 2) | |
 |   | 0x7c00: access fault @0x7c00: unmapped` — ISO bukan x86-bootable | (Phase 2 multi-arch) | |
 | 9 | Refactor x86.rs (7074 LOC) → 14 sub-modul (reg, port, fetch, stack, ea, | `cargo test -p mivon-vm --lib` cpu::x86 98/0; | 2026-12-15 |
 |   | mem, arith, group0f, string, interrupt, disk, snapshot, exec, mod, | workspace 0 failed; commit `08c2b7e` | |
@@ -201,7 +201,7 @@ cek leaf PTE).
 | TLB / softmmu | ⏳ | Paging lambat (walk per akses) |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
-| Interpreter RiscV64 (untuk boot ISO RISC-V) | ⏳ | interpreter hanya RiscV32; E2E riscv64 ISO gagal `write8 0x7c00: access fault @0x7c00: unmapped` (interpreter RV32 tidak mengakomodasi boot RISC-V64) — perlu Phase 2 multi-arch |
+| Interpreter RiscV64 dasar (RV64IM+Zicsr) | ✅ (dasar) | Rv64Cpu + trap/mret/CSR/snapshot, 11 tes lulus; belum cukup untuk boot ISO (butuh paging/S-mode/CLINT, Phase 2) |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
 | SMP / multi-core | ⏳ | OS SMP belum berjalan |
 | Trace terstruktur native + replay penuh | ⏳ | Observability baru sebagian |
