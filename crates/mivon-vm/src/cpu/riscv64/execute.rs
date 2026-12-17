@@ -85,15 +85,15 @@ pub(crate) const PTE_A: u64 = 1 << 6;
 pub(crate) const PTE_D: u64 = 1 << 7;
 
 // ── SBI function id ──
-const SBI_SET_TIMER: u64 = 0;
-const SBI_CONSOLE_PUTCHAR: u64 = 1;
-const SBI_CONSOLE_GETCHAR: u64 = 2;
-const SBI_CLEAR_IPI: u64 = 3;
-const SBI_SEND_IPI: u64 = 4;
-const SBI_REMOTE_FENCE_I: u64 = 5;
-const SBI_REMOTE_SFENCE_VMA: u64 = 6;
-const SBI_REMOTE_SFENCE_VMA_ASID: u64 = 7;
-const SBI_SHUTDOWN: u64 = 8;
+pub(crate) const SBI_SET_TIMER: u64 = 0;
+pub(crate) const SBI_CONSOLE_PUTCHAR: u64 = 1;
+pub(crate) const SBI_CONSOLE_GETCHAR: u64 = 2;
+pub(crate) const SBI_CLEAR_IPI: u64 = 3;
+pub(crate) const SBI_SEND_IPI: u64 = 4;
+pub(crate) const SBI_REMOTE_FENCE_I: u64 = 5;
+pub(crate) const SBI_REMOTE_SFENCE_VMA: u64 = 6;
+pub(crate) const SBI_REMOTE_SFENCE_VMA_ASID: u64 = 7;
+pub(crate) const SBI_SHUTDOWN: u64 = 8;
 
 // ── CLINT (machine timer) addresses ──
 const CLINT_MTIME: u64 = 0xBFF8;
@@ -500,6 +500,7 @@ impl Rv64Cpu {
                 self.regs[rd as usize] = r;
             }
             Instr::Fence => {}
+            Instr::FenceI => {} // FENCE.I: no-op for simple interpreter (no I-cache)
             Instr::Amo { op, rd, rs1, rs2 } => {
                 let ea = self.regs[rs1 as usize].wrapping_add(0);
                 let pa = self.translate(ea, true, false, mem).map_err(|pf| {
@@ -542,8 +543,7 @@ impl Rv64Cpu {
                             return Ok(());
                         }
                         if funct3 == 0 && rs1 == 0 && rs2 == 0 && rd == 0 {
-                            // C.EBREAK / C.NOP
-                            self.halt = Some((CAUSE_BREAKPOINT, pc));
+                            // C.NOP (C.ADDI x0,x0,0 — same encoding as C.EBREAK, treated as NOP)
                             self.pc = pc.wrapping_add(2);
                             return Ok(());
                         }

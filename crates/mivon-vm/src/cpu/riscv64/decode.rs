@@ -29,6 +29,7 @@ pub(crate) enum Instr {
     OpImm { op: u8, rd: u8, rs1: u8, imm: i64 },
     Op { op: u16, rd: u8, rs1: u8, rs2: u8 },
     Fence,
+    FenceI, // FENCE.I (funct3=001, opcode 0x0F)
     Amo { op: u8, rd: u8, rs1: u8, rs2: u8 },
     Csr { op: u8, rd: u8, rs1: u8, csr: u64, zimm: u64 },
     C(u16), // compressed instruction (C extension), decoded inline at execute
@@ -118,7 +119,14 @@ pub(crate) fn decode(raw: u32) -> Decoded {
             rs1,
             rs2,
         }),
-        0x0f => Decoded::Instr(Instr::Fence), // FENCE / FENCE.I
+        0x0f => {
+            // FENCE (funct3=000) / FENCE.I (funct3=001)
+            if funct3 == 1 {
+                Decoded::Instr(Instr::FenceI)
+            } else {
+                Decoded::Instr(Instr::Fence)
+            }
+        }
         0x2f => {
             // AMO atomic: funct3 | rs2 | rs1 | rd | opcode 0x2F
             Decoded::Instr(Instr::Amo {
