@@ -219,8 +219,7 @@ fn build_riscv_elf(
 }
 
 /// Boot ISO RISC-V64: muat vmlinux (PE32+ EFI stub) + initrd, buat DTB minimal,
-/// jalankan Rv64Cpu. Fase awal multi-arch (Phase 2) — belum lengkap (belum ada
-/// OpenSBI penuh, EFI services terbatas).
+/// jalankan Rv64Cpu. Fase awal multi-arch (Phase 2).
 fn build_rv64_iso(
     mut mem: MemoryMap,
     iso: &Path,
@@ -235,18 +234,19 @@ fn build_rv64_iso(
         .map_err(|e| format!("PE '{}': {}", iso.display(), e))?;
 
     let mut cpu = Rv64Cpu::new();
-    // x10 (a0) = EFI System Table pointer (minimal, di alamat 0x9000_0000),
-    // x11 (a1) = Device Tree pointer (minimal, di alamat 0x9000_1000).
-    // DTB dan EFI ST dibuat di bawah ini (placeholder minimal).
+    // x10 (a0) = EFI System Table pointer, x11 (a1) = Device Tree pointer
     let efi_st_addr: u64 = 0x9000_0000;
     let dtb_addr: u64 = 0x9000_1000;
+
+    // Install EFI System Table with Boot Services
+    let (st_addr, bs_addr, _rt_addr) = crate::uefi::EfiSystemTable::install(&mut mem, efi_st_addr)?;
+
+    // Install DTB untuk RISC-V Linux (memory, chosen, cpus)
     let dtb = build_minimal_dtb(0x8000_0000, 0x1_0000_0000, dtb_addr.wrapping_add(0x2000));
     write_checked(&mut mem, dtb_addr, &dtb)?;
-    // EFI System Table minimal (hanya header valid untuk EFI stub Linux).
-    write_efi_system_table_stub(&mut mem, efi_st_addr)?;
 
-    cpu.reg_write(10, efi_st_addr); // a0 = EFI System Table
-    cpu.reg_write(11, dtb_addr);     // a1 = Device Tree
+    cpu.reg_write(10, st_addr); // a0 = EFI System Table
+    cpu.reg_write(11, dtb_addr); // a1 = Device Tree
     cpu.set_pc(entry);
     Ok((Box::new(cpu), mem))
 }

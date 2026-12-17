@@ -33,6 +33,7 @@ pub mod dump;
 pub mod elf;
 pub mod pe;
 pub mod iso;
+pub mod uefi;
 pub mod machine;
 pub mod mem;
 pub mod mhir;
