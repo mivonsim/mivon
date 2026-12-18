@@ -257,6 +257,7 @@ Hasil (2026-12-15):
 | RAM 4 GiB, 10 juta instr (x86 amd64, E2E 2026-12-17) | **berjalan tanpa crash/fault** — max-steps tercapai, pc=0x00009104 (GRUB protected mode 32-bit, belum long mode); interpreter terlalu lambat untuk boot kernel lengkap, butuh JIT ≥5–10× |
 | RAM 4 GiB, 5 juta instr (RISC-V64 ISO, E2E 2026-12-17) | **berjalan tanpa crash/fault** — max-steps tercapai, pc=0x0e70; PE32+ EFI stub dimuat, UEFI System Table + Boot Services diinstall, OpenSBI cold boot (sedeleg/sie/stvec) diterapkan, interpreter RISC-V64 jalankan 5 juta instr tanpa access fault, tapi kernel belum mencapai userspace (butuh UEFI runtime services lengkap + kernel paging setup - Phase 2) |
 | RAM 4 GiB, 5 juta instr (RISC-V64 ISO, E2E 2026-12-17 v2) | **berjalan tanpa crash/fault** — UEFI Runtime Services (AllocatePages/LoadImage/ExitBootServices) dengan trampoline code diimplementasi, kernel entry point transfer diimplementasi, interpreter RISC-V64 jalankan 5 juta instr tanpa crash/fault, tapi kernel belum mencapai userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
+| RAM 4 GiB, 10 juta instr (RISC-V64 ISO, E2E 2026-12-17 v3) | **berjalan tanpa crash/fault** — UEFI Runtime Services lengkap (AllocatePages/LoadImage/ExitBootServices) dengan PE section loading, interpreter RISC-V64 jalankan 5 juta instr tanpa crash/fault, tapi kernel belum mencapai userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
 
 Interpretasi:
 
