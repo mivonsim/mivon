@@ -88,14 +88,31 @@ impl CpuCore for Rv64Cpu {
                 });
             }
         };
-        let raw = match mem.read(pa, 4) {
-            Ok(v) => v as u32,
+        // ── Baca 2 byte pertama, cek apakah instruksi terkompresi (C extension) ──
+        let raw16 = match mem.read(pa, 2) {
+            Ok(v) => v as u16,
             Err(_) => {
                 return Err(CpuFault {
                     pc,
                     reason: format!("instruction access fault @0x{pa:x}"),
                 });
             }
+        };
+        let raw = if raw16 & 3 != 3 {
+            // Instruksi terkompresi (C extension): 16-bit
+            raw16 as u32
+        } else {
+            // Instruksi 32-bit: baca 2 byte lagi
+            let raw_hi = match mem.read(pa + 2, 2) {
+                Ok(v) => v as u32,
+                Err(_) => {
+                    return Err(CpuFault {
+                        pc,
+                        reason: format!("instruction access fault @0x{:x}", pa + 2),
+                    });
+                }
+            };
+            (raw_hi << 16) | raw16 as u32
         };
 
         match decode(raw) {
