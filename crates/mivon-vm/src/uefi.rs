@@ -295,7 +295,6 @@ pub fn handle_uefi_ecall(
         UEFI_LOAD_IMAGE => {
             // a0 = ImageHandle (parent), a1 = DevicePath (PTR), a2 = BufferSize (IN OUT),
             // a3 = Buffer (PTR), a4 = ImageHandle OUT
-            // Simplified: assume Buffer points to PE image in memory
             let buffer_addr = cpu.reg_read(11);
             let buffer_size = cpu.reg_read(12);
             let image_handle_ptr = cpu.reg_read(13);
@@ -313,6 +312,35 @@ pub fn handle_uefi_ecall(
             let entry_offset = pe_header_addr + 0x18;
             let entry_point = mem.read(entry_offset, 4).unwrap_or(0);
 
+            // Muat section-section PE ke memori
+            let num_sections = mem.read(pe_header_addr + 6, 2).unwrap_or(0) as u32;
+            let opt_header_size = mem.read(pe_header_addr + 20, 2).unwrap_or(0) as u32;
+            let section_table_addr = pe_header_addr + 24 + opt_header_size as u64;
+
+            for i in 0..num_sections {
+                let sec_offset = section_table_addr + i as u64 * 40;
+                let sec_vaddr = mem.read(sec_offset + 12, 4).unwrap_or(0);
+                let sec_vsize = mem.read(sec_offset + 8, 4).unwrap_or(0);
+                let sec_raddr = mem.read(sec_offset + 20, 4).unwrap_or(0);
+                let sec_rsize = mem.read(sec_offset + 16, 4).unwrap_or(0);
+
+                if sec_vaddr != 0 && sec_rsize > 0 {
+                    // Baca data section dari buffer (per 8 byte)
+                    for offset in (0..sec_rsize).step_by(8) {
+                        let src_addr = buffer_addr + sec_raddr as u64 + offset;
+                        let read_size = if sec_rsize - offset >= 8 { 8 } else { sec_rsize - offset };
+                        let data = mem.read(src_addr, read_size as u8).unwrap_or(0);
+                        // Tulis ke memori guest di VirtualAddress (per byte)
+                        for (i, byte) in data.to_le_bytes().iter().enumerate() {
+                            let target = sec_vaddr as u64 + offset + i as u64;
+                            if target < sec_vaddr as u64 + sec_rsize as u64 {
+                                let _ = mem.write(target, 1, *byte as u64);
+                            }
+                        }
+                    }
+                }
+            }
+
             // Simpan image handle ke pointer
             let image_handle = buffer_addr; // Gunakan base address sebagai image handle
             mem.write(image_handle_ptr, 8, image_handle)
@@ -323,7 +351,7 @@ pub fn handle_uefi_ecall(
         }
         UEFI_EXIT_BOOT_SERVICES => {
             // a0 = ImageHandle, a1 = MapSize
-            // Transfer control ke kernel entry point yang telah dimuat
+            // Transfer control ke kernel entry point segera
             cpu.reg_write(10, EFI_SUCCESS);
             cpu.uefi_exit_boot_services_called = true;
             // Gunakan image handle sebagai entry point (dijelaskan oleh LoadImage)
