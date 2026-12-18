@@ -354,12 +354,12 @@ pub fn handle_uefi_ecall(
             // Transfer control ke kernel entry point segera
             cpu.reg_write(10, EFI_SUCCESS);
             cpu.uefi_exit_boot_services_called = true;
-            // Gunakan image handle sebagai entry point (dijelaskan oleh LoadImage)
-            let entry_point = cpu.reg_read(10);
+            // Gunakan kernel_entry_point yang disimpan saat load_image
+            let entry_point = cpu.kernel_entry_point();
             if entry_point != 0 {
                 cpu.set_pc_direct(entry_point);
             } else {
-                cpu.set_pc_direct(cpu.kernel_entry_point);
+                cpu.set_pc_direct(cpu.kernel_entry_point());
             }
             Ok(false) // pc already set, caller should NOT advance
         }

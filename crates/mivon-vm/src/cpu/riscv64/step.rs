@@ -52,6 +52,14 @@ impl CpuCore for Rv64Cpu {
     fn step(&mut self, mem: &mut dyn MemoryPort) -> Result<CpuStep, CpuFault> {
         self.cycles += 1;
 
+        // Debug output for first 50 instructions and every 100k after
+        if self.cycles <= 50 || self.cycles % 100000 == 0 {
+            let raw = mem.read(self.pc, 4).unwrap_or(0);
+            eprintln!("DEBUG step: cycles={} pc=0x{:x} raw=0x{:08x} mstatus=0x{:x} priv={:?} regs[10]=0x{:x} regs[11]=0x{:x} regs[17]=0x{:x}",
+                self.cycles, self.pc, raw, self.mstatus, self.priv_mode,
+                self.reg_read(10), self.reg_read(11), self.reg_read(17));
+        }
+
         // ── CLINT timer check ──
         self.check_clint_timer();
 
@@ -183,7 +191,14 @@ impl CpuCore for Rv64Cpu {
                 }
             }
             Decoded::Instr(instr) => match self.execute(pc, instr, mem) {
-                Ok(()) => {}
+                Ok(()) => {
+                    // PC only advances if execute() didn't change it (JAL/JALR set PC directly)
+                    if self.pc == pc {
+                        // C instructions are 2 bytes, others are 4 bytes
+                        let is_c = raw16 & 3 != 3;
+                        self.pc = pc.wrapping_add(if is_c { 2 } else { 4 });
+                    }
+                }
                 Err(ExecErr::LoadFault(addr)) => {
                     return Err(CpuFault {
                         pc,

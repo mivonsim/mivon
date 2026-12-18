@@ -179,6 +179,11 @@ impl Rv64Cpu {
         self.kernel_entry_point = entry;
     }
 
+    /// Baca kernel entry point (dipakai oleh UEFI ExitBootServices handler).
+    pub fn kernel_entry_point(&self) -> u64 {
+        self.kernel_entry_point
+    }
+
     /// Set PC (program counter) untuk UEFI ExitBootServices handler.
     pub fn set_pc_direct(&mut self, pc: u64) {
         self.pc = pc;
