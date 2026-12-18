@@ -556,14 +556,20 @@ impl<'a> TechMapper<'a> {
     }
 
     /// Net 1-bit hasil LUT (`init` atas input yang diberikan).
+    ///
+    /// Modul LUT yang di-emit selalu 6 input (`i0`..`i5`, lihat
+    /// `cell_module`/`lut_module`), sehingga sisa input di atas
+    /// `self.lut_inputs` WAJIB di-tie ke `0` — kalau dibiarkan floating,
+    /// case di dalam `always_comb` jatuh ke `default` → output selalu 0
+    /// dan seluruh rangkaian mati (terjadi pada preset `asic` K=2).
+    const LUT_WIDTH: usize = 6;
+
     fn emit_lut(&mut self, init: u64, inputs: Vec<OneBit>) -> OneBit {
         let name = format!("lut{}", self.lut_counter);
         let out = self.nl.add_net(Symbol::intern(&name), 1);
-        let mut pins = Vec::with_capacity(self.lut_inputs);
-        for (i, inp) in inputs.iter().enumerate() {
-            if i >= self.lut_inputs {
-                break;
-            }
+        let mut pins = Vec::with_capacity(Self::LUT_WIDTH);
+        let real = inputs.len().min(self.lut_inputs).min(Self::LUT_WIDTH);
+        for (i, inp) in inputs.iter().enumerate().take(real) {
             pins.push(PinConn {
                 net: inp.net,
                 pin: format!("i{}", i),
@@ -571,7 +577,7 @@ impl<'a> TechMapper<'a> {
             });
         }
         let tie = self.const_net(0, 1);
-        for i in inputs.len().min(self.lut_inputs)..self.lut_inputs {
+        for i in real..Self::LUT_WIDTH {
             pins.push(PinConn {
                 net: tie,
                 pin: format!("i{}", i),

@@ -14,22 +14,25 @@
 //! Pilih arsitektur di CLI: `mivon synth --preset generic|fpga|asic|custom`.
 
 pub mod arch;
+pub mod asic;
 pub mod fpga;
 pub mod generic;
 pub mod liberty;
 
 pub use arch::TechArch;
+pub use asic::AsicArch;
 pub use fpga::FpgaX7Arch;
 pub use generic::GenericArch;
 pub use liberty::{load_mdb, parse_liberty, save_mdb};
 pub use liberty::{LibertyCell, LibertyLibrary, LibertyPin, PinDir, TimingArc};
 
 /// Ambil arsitektur berdasarkan nama preset (bukan teknologi — mapping di
-/// `mivon-synth`). Preset `asic`/`custom` belum punya back-end → `None`.
+/// `mivon-synth`).
 pub fn arch_for(name: &str) -> Option<Box<dyn TechArch>> {
     match name {
         "generic" => Some(Box::new(GenericArch)),
         "fpga" => Some(Box::new(FpgaX7Arch)),
+        "asic" => Some(Box::new(AsicArch)),
         _ => None,
     }
 }
@@ -45,7 +48,7 @@ mod tests {
     fn arch_for_presets() {
         assert!(arch_for("generic").is_some());
         assert!(arch_for("fpga").is_some());
-        assert!(arch_for("asic").is_none(), "asi c belum punya back-end");
-        assert!(arch_for("custom").is_none());
+        assert!(arch_for("asic").is_some(), "asic back-end tersedia phase 7");
+        assert!(arch_for("custom").is_none(), "custom masih menyusul");
     }
 }

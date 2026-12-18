@@ -281,6 +281,35 @@ pub(crate) fn dispatch_synth(a: &crate::cli::SynthArgs) -> ! {
     exit_tool(mivon_api::tools::synth::run(&args));
 }
 
+pub(crate) fn dispatch_mimpl(a: &crate::cli::MimplArgs) -> ! {
+    let args = mivon_api::tools::mimpl::MimplArgs {
+        targets: &a.targets,
+        incdirs: &a.incdirs,
+        defines: &a.defines,
+        top: a.top.as_deref(),
+        output: a.output.clone(),
+        grid: a.grid.clone(),
+        seed: a.seed,
+        report_timing: a.report_timing,
+        constraint: a.constraint.clone(),
+        quiet: a.quiet,
+    };
+    exit_tool(mivon_api::tools::mimpl::run(&args));
+}
+
+pub(crate) fn dispatch_msta(a: &crate::cli::MstaArgs) -> ! {
+    let args = mivon_api::tools::msta::MstaArgs {
+        targets: &a.targets,
+        incdirs: &a.incdirs,
+        defines: &a.defines,
+        top: a.top.as_deref(),
+        output: a.output.clone(),
+        constraint: a.constraint.clone(),
+        quiet: a.quiet,
+    };
+    exit_tool(mivon_api::tools::msta::run(&args));
+}
+
 pub(crate) fn dispatch_update(a: &crate::cli::UpdateArgs) -> ! {
     let check_only = matches!(a.cmd, Some(crate::cli::UpdateCmd::Check));
     let args = mivon_api::tools::update::UpdateArgs {

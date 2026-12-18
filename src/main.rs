@@ -26,7 +26,7 @@ use dispatch::{
     dispatch_project, dispatch_regression, dispatch_requirements, dispatch_rtl, dispatch_sdc,
     dispatch_sim, dispatch_synth, dispatch_tbgen, dispatch_tcl, dispatch_trace, dispatch_transaction,
     dispatch_update, dispatch_vault, dispatch_verif_dashboard, dispatch_waiver, dispatch_vm,
-    dispatch_wave, dispatch_web_dashboard,
+    dispatch_wave, dispatch_mimpl, dispatch_msta, dispatch_web_dashboard,
 };
 use run_legacy::run;
 use std::process;
@@ -527,6 +527,8 @@ fn real_main() {
             crate::cli::MivonCmd::Check(a) => dispatch_check(a),
             crate::cli::MivonCmd::Bench(a) => dispatch_bench(a),
             crate::cli::MivonCmd::Synth(a) => dispatch_synth(a),
+            crate::cli::MivonCmd::Mimpl(a) => dispatch_mimpl(a),
+            crate::cli::MivonCmd::Msta(a) => dispatch_msta(a),
             crate::cli::MivonCmd::Update(a) => dispatch_update(a),
             crate::cli::MivonCmd::Rtl(a) => dispatch_rtl(a),
             crate::cli::MivonCmd::Trace(a) => dispatch_trace(a),

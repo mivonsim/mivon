@@ -41,6 +41,18 @@ mod synth_phase4;
 #[cfg(test)]
 mod synth_phase5;
 
+/// Phase 7 — ASIC mapping preset (`arch_for("asic")` sekarang `Some`).
+#[cfg(test)]
+mod synth_phase7_asic;
+
+/// E2E `mivon mimpl` — place & route FPGA.
+#[cfg(test)]
+mod mimpl_e2e;
+
+/// E2E `mivon msta` — static timing analysis mandiri.
+#[cfg(test)]
+mod msta_e2e;
+
 #[cfg(test)]
 mod parallel_emi_tests;
 

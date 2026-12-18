@@ -69,11 +69,12 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
     let device = match args.device.as_str() {
         "fpga-x7" => DeviceKind::FpgaX7,
         "generic" => DeviceKind::Generic,
+        "asic" => DeviceKind::Generic,
         other => {
             return Err(SimError::with_diag(
                 mivon_core::diagnostics::DiagCode::InvalidSyntax,
                 format!(
-                    "device '{}' tidak dikenal — pakai 'fpga-x7' (default) atau 'generic' (ASIC menyusul S4)",
+                    "device '{}' tidak dikenal — pakai 'fpga-x7' (default), 'generic' atau 'asic' (ASIC mapping menyusul S4)",
                     other
                 ),
             ));
@@ -192,7 +193,7 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                 "fpga-x7" => "fpga",
                 other => other,
             })
-            .expect("device generic/fpga punya back-end");
+            .expect("device punya back-end (generic/fpga/asic)");
             let res = mivon_synth::tech_map(&sir_opt, arch.as_ref());
             section(&format!("Tech Mapping (phase 4 — {})", arch.name()));
             for s in &res.skipped {

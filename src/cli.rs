@@ -48,6 +48,12 @@ pub enum MivonCmd {
     /// Nama lama: `msynth` (alias)
     #[command(name = "synth", alias = "msynth")]
     Synth(SynthArgs),
+    /// mimpl — place & route FPGA (netlist → routed netlist, SYNTHESIS.md §10.2)
+    #[command(name = "mimpl", alias = "mplace")]
+    Mimpl(MimplArgs),
+    /// msta — static timing analysis mandiri (netlist → timing.rpt, SYNTHESIS.md §10.2)
+    #[command(name = "msta")]
+    Msta(MstaArgs),
     /// mupdate — auto-update Mivon dari release resmi (manifest + checksum +
     /// rollback). `mivon update check` untuk deteksi, `mivon update` untuk
     /// memasang.
@@ -767,6 +773,84 @@ pub struct SynthArgs {
     /// Laporan FSM extraction (deteksi state register + transisi)
     #[arg(long = "fsm-report")]
     pub fsm_report: bool,
+
+    /// Tambahkan include search path
+    #[arg(short = 'I', long = "incdir", num_args = 1)]
+    pub incdirs: Vec<String>,
+
+    /// Define preprocessor macro
+    #[arg(short = 'D', long = "define", num_args = 1)]
+    pub defines: Vec<String>,
+
+    /// Suppress output
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+}
+
+/// mimpl — Place & Route FPGA (netlist → routed netlist + place report).
+/// Fase 8 SYNTHESIS.md §10.2.
+#[derive(clap::Args, Clone)]
+pub struct MimplArgs {
+    /// Target input: file .sv, direktori, atau file list (.f/.mivon)
+    #[arg(required = true)]
+    pub targets: Vec<String>,
+
+    /// Top module name
+    #[arg(short = 't', long = "top")]
+    pub top: Option<String>,
+
+    /// Prefix output (default: nama top) → <prefix>.routed.mvnet + .place.rpt
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+
+    /// Grid P&R `WxH` (default 64x64)
+    #[arg(long, default_value = "64x64")]
+    pub grid: String,
+
+    /// Seed acak place (digunakan versi mendatang; sekarang deterministik)
+    #[arg(long, default_value = "0")]
+    pub seed: u64,
+
+    /// Juga jalankan STA setelah route → <prefix>.timing.rpt
+    #[arg(long = "report-timing")]
+    pub report_timing: bool,
+
+    /// File constraint `.mcs` (dipakai --report-timing)
+    #[arg(long = "constraint")]
+    pub constraint: Option<String>,
+
+    /// Tambahkan include search path
+    #[arg(short = 'I', long = "incdir", num_args = 1)]
+    pub incdirs: Vec<String>,
+
+    /// Define preprocessor macro
+    #[arg(short = 'D', long = "define", num_args = 1)]
+    pub defines: Vec<String>,
+
+    /// Suppress output
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+}
+
+/// msta — Static Timing Analysis mandiri (netlist → timing.rpt + area.rpt).
+/// Fase 8 SYNTHESIS.md §10.2.
+#[derive(clap::Args, Clone)]
+pub struct MstaArgs {
+    /// Target input: file .sv, direktori, atau file list (.f/.mivon)
+    #[arg(required = true)]
+    pub targets: Vec<String>,
+
+    /// Top module name
+    #[arg(short = 't', long = "top")]
+    pub top: Option<String>,
+
+    /// Prefix output (default: nama top) → <prefix>.timing.rpt + .area.rpt
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+
+    /// File constraint `.mcs` (default: period 10ns, delay 0)
+    #[arg(long = "constraint")]
+    pub constraint: Option<String>,
 
     /// Tambahkan include search path
     #[arg(short = 'I', long = "incdir", num_args = 1)]

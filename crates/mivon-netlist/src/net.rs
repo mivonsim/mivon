@@ -53,6 +53,9 @@ pub struct Net {
     /// Konstanta yang menggerakkan net ini (None = net biasa). Net konstanta
     /// TIDAK punya driver sel — nilainya disuntikkan saat emit Verilog.
     pub const_value: Option<u64>,
+    /// Delay perutean (wire delay) dalam ps, diisi oleh `mivon mimpl`.
+    /// `None` sebelum route.
+    pub wire_delay_ps: Option<u32>,
 }
 
 /// Netlist gate-level hasil mapping SIR.
@@ -89,6 +92,7 @@ impl Netlist {
             is_reset: false,
             is_io: false,
             const_value: None,
+            wire_delay_ps: None,
         });
         id
     }

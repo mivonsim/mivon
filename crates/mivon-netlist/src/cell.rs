@@ -251,6 +251,9 @@ pub struct CellInstance {
     pub in_width: usize,
     pub inputs: Vec<PinConn>,
     pub outputs: Vec<PinConn>,
+    /// Lokasi fisik pada grid place & route (baris, kolom, slot slice).
+    /// `None` sebelum place. Diisi oleh `mivon mimpl`.
+    pub loc: Option<(usize, usize, usize)>,
 }
 
 impl CellInstance {
@@ -262,6 +265,7 @@ impl CellInstance {
             in_width: width,
             inputs: Vec::new(),
             outputs: Vec::new(),
+            loc: None,
         }
     }
 }
