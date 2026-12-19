@@ -75,9 +75,9 @@ impl MivonApp {
                     "HighContrast" => ThemeVariant::HighContrast,
                     _ => ThemeVariant::Dark,
                 };
-                if let Some(root) = saved.project_root.map(std::path::PathBuf::from) {
+                if let Some(root) = saved.project_root.clone().map(std::path::PathBuf::from) {
                     if root.is_dir() {
-                        state.project_name = saved.project_name;
+                        state.project_name = saved.project_name.clone();
                         state.files = crate::backend::scan_tree(&root);
                         state.project_root = Some(root);
                         if let Some(path) = first_source_file(&state.files) {
@@ -93,6 +93,41 @@ impl MivonApp {
                             root.display()
                         ));
                     }
+                }
+                // Restore layout UI: workspace/halaman aktif, bottom panel,
+                // sidebar, dan VM terpilih.
+                if let Some(tag) = saved.active_workspace.as_deref() {
+                    let ws = match tag {
+                        "EDITOR" => Some(WorkspaceId::Editor),
+                        "SIMULATION" => Some(WorkspaceId::Simulation),
+                        "SYNTHESIS" => Some(WorkspaceId::Synthesis),
+                        "VM" => Some(WorkspaceId::Vm),
+                        _ => None,
+                    };
+                    if let Some(ws) = ws {
+                        workspace.set_workspace(ws);
+                        if let Some(num) = saved.active_page {
+                            if let Some(page) = crate::app::navigation::pages_of(ws)
+                                .into_iter()
+                                .find(|p| p.number() == num)
+                            {
+                                workspace.set_page(page);
+                            }
+                        }
+                    }
+                }
+                workspace.bottom_open = saved.bottom_open;
+                if let Some(tab) = saved.bottom_tab.as_deref() {
+                    workspace.bottom_tab = match tab {
+                        "Terminal" => crate::app::workspace::BottomTab::Terminal,
+                        "Logs" => crate::app::workspace::BottomTab::Logs,
+                        "Task Queue" => crate::app::workspace::BottomTab::Tasks,
+                        _ => crate::app::workspace::BottomTab::Diagnostics,
+                    };
+                }
+                workspace.sidebar_expanded = saved.sidebar_expanded;
+                if saved.vm_selected.is_some() {
+                    state.vm_selected = saved.vm_selected.clone();
                 }
             }
         }
@@ -146,7 +181,7 @@ impl MivonApp {
         session.build_config = format!("max_time={}", state.max_time);
         session.observe_source(source_fingerprint(&state));
         if state.project_root.is_some() {
-            crate::state::save_workspace(&mut state);
+            crate::state::save_workspace_with_shell(&mut state, &workspace);
         }
         state.refresh_vm();
         Self {
@@ -350,6 +385,10 @@ impl MivonApp {
                         inner.workspace.set_page(PageId::EditorEditor);
                     }
                 }
+                crate::state::save_workspace_with_shell(
+                    &mut inner.state,
+                    &inner.workspace,
+                );
             }
             GuiEvent::CompileRequested => {
                 if inner.state.project_root.is_some() {
@@ -374,6 +413,16 @@ impl MivonApp {
             }
             GuiEvent::TogglePaletteRequested => {
                 inner.command_palette.toggle();
+            }
+            GuiEvent::ExportDiagnosticsRequested => {
+                match export_diagnostics_report(&inner.state, &inner.workspace, &inner.session) {
+                    Ok(path) => inner
+                        .state
+                        .log(format!("🧾 Diagnostics diekspor: {}", path.display())),
+                    Err(e) => inner
+                        .state
+                        .log(format!("❌ Export diagnostics gagal: {}", e)),
+                }
             }
         }
     }
@@ -489,6 +538,7 @@ impl MivonApp {
         if page.workspace() == WorkspaceId::Vm {
             self.inner.state.refresh_vm();
         }
+        crate::state::save_workspace_with_shell(&mut self.inner.state, &self.inner.workspace);
     }
 
     pub(crate) fn set_workspace(&mut self, ws: WorkspaceId) {
@@ -502,6 +552,7 @@ impl MivonApp {
         if ws == WorkspaceId::Vm {
             self.inner.state.refresh_vm();
         }
+        crate::state::save_workspace_with_shell(&mut self.inner.state, &self.inner.workspace);
     }
 
     /// Rebuild artifact yang stale pada workspace aktif. Memilih aksi sesuai
@@ -533,14 +584,17 @@ impl MivonApp {
     pub(crate) fn set_bottom_tab(&mut self, tab: crate::app::workspace::BottomTab) {
         self.inner.workspace.bottom_tab = tab;
         self.inner.workspace.bottom_open = true;
+        crate::state::save_workspace_with_shell(&mut self.inner.state, &self.inner.workspace);
     }
 
     pub(crate) fn toggle_bottom(&mut self) {
         self.inner.workspace.bottom_open = !self.inner.workspace.bottom_open;
+        crate::state::save_workspace_with_shell(&mut self.inner.state, &self.inner.workspace);
     }
 
     pub(crate) fn toggle_sidebar(&mut self) {
         self.inner.workspace.sidebar_expanded = !self.inner.workspace.sidebar_expanded;
+        crate::state::save_workspace_with_shell(&mut self.inner.state, &self.inner.workspace);
     }
 
     pub(crate) fn toggle_theme(&mut self) {
@@ -550,7 +604,7 @@ impl MivonApp {
             ThemeVariant::HighContrast => ThemeVariant::Dark,
         };
         apply_theme(&self.inner.state);
-        crate::state::save_workspace(&mut self.inner.state);
+        crate::state::save_workspace_with_shell(&mut self.inner.state, &self.inner.workspace);
     }
 
     pub(crate) fn close_palette(&mut self) {
@@ -1071,6 +1125,146 @@ impl MivonApp {
             .log(format!("💾 Device tree diekspor: {}", path.display()));
         Ok(path)
     }
+}
+
+/// Tulis laporan diagnostik lengkap (project, artifact, diagnostik, log,
+/// runtime, sistem, path log) ke `.mivon/diagnostics.txt` (atau direktori
+/// konfigurasi bila belum ada project). Mengembalikan path file yang ditulis.
+fn export_diagnostics_report(
+    state: &GuiState,
+    shell: &WorkspaceShell,
+    session: &DesignSession,
+) -> Result<std::path::PathBuf, String> {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    out.push_str("MIVON GUI DIAGNOSTICS REPORT\n");
+    out.push_str(&format!(
+        "project: {} ({})\n",
+        state.project_name,
+        state
+            .project_root
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "—".to_string())
+    ));
+    out.push_str(&format!(
+        "workspace: {} / {:02} {}\n",
+        shell.active_workspace.tag(),
+        shell.active_page.number(),
+        shell.active_page.label()
+    ));
+    out.push_str(&format!("theme: {}\n", state.theme.label()));
+    out.push_str(&format!("source_rev: r{}\n", session.source_rev));
+    out.push_str(&format!("build_config: {}\n", session.build_config));
+    out.push_str("artifacts:\n");
+    for kind in [
+        ArtifactKind::Elaborated,
+        ArtifactKind::Simulation,
+        ArtifactKind::Netlist,
+        ArtifactKind::Vm,
+    ] {
+        let status = match session.revision_of(kind) {
+            Some(rev) => format!(
+                "r{}{}",
+                rev,
+                if session.is_stale(kind) {
+                    " STALE"
+                } else {
+                    " fresh"
+                }
+            ),
+            None => "—".to_string(),
+        };
+        out.push_str(&format!("  {}: {}\n", kind.label(), status));
+    }
+    let errors = state
+        .diagnostics
+        .iter()
+        .filter(|d| {
+            matches!(
+                d.level,
+                crate::state::DiagLevel::Fatal
+                    | crate::state::DiagLevel::Bug
+                    | crate::state::DiagLevel::Error
+            )
+        })
+        .count();
+    let warnings = state
+        .diagnostics
+        .iter()
+        .filter(|d| d.level == crate::state::DiagLevel::Warning)
+        .count();
+    out.push_str(&format!(
+        "diagnostics: {} total ({} error, {} warning)\n",
+        state.diagnostics.len(),
+        errors,
+        warnings
+    ));
+    out.push_str("\n--- diagnostics (maks 50) ---\n");
+    if state.diagnostics.is_empty() {
+        out.push_str("(tidak ada)\n");
+    }
+    for d in state.diagnostics.iter().take(50) {
+        let _ = writeln!(out, "[{:?}] {}:{} {}", d.level, d.file, d.line, d.message);
+    }
+    out.push_str("\n--- recent log (maks 50) ---\n");
+    let recent: Vec<&String> = state.debug_events.iter().rev().take(50).collect();
+    for line in recent.into_iter().rev() {
+        let _ = writeln!(out, "{}", line);
+    }
+    out.push_str("\n--- runtime ---\n");
+    out.push_str(&format!(
+        "sim: running={} paused={} max_time={}\n",
+        state.is_running, state.is_paused, state.max_time
+    ));
+    out.push_str(&format!(
+        "lsp: connected={} info={}\n",
+        state.lsp_connected,
+        state.lsp_server_info.as_deref().unwrap_or("—")
+    ));
+    out.push_str(&format!(
+        "vm_selected: {}\n",
+        state.vm_selected.as_deref().unwrap_or("—")
+    ));
+    if let Some(rt) = state.vm_active_runtime() {
+        let _ = writeln!(
+            out,
+            "vm_runtime: state={} pc=0x{:08x} cycles={} instructions={} mode={} (cfg {})",
+            rt.state.label(),
+            rt.pc,
+            rt.cycles,
+            rt.instructions,
+            rt.mode_effective.label(),
+            rt.mode_config.label()
+        );
+    }
+    out.push_str("\n--- system ---\n");
+    let _ = writeln!(
+        out,
+        "os: {} arch: {}\ncpu_cores: {} memory_gb: {:.1}",
+        state.tool_environment.system.os,
+        std::env::consts::ARCH,
+        state.tool_environment.system.cpu_cores,
+        state.tool_environment.system.memory_gb
+    );
+    out.push_str("\n--- log files ---\n");
+    let _ = writeln!(out, "gui: {}", crate::diagnostics::gui_log_path().display());
+    let _ = writeln!(out, "crash: {}", crate::diagnostics::crash_log_path().display());
+    let _ = writeln!(out, "session: {}", crate::diagnostics::session_log_path().display());
+
+    let path = match &state.project_root {
+        Some(root) => root.join(".mivon").join("diagnostics.txt"),
+        None => crate::diagnostics::config_dir()
+            .join("mivon")
+            .join("diagnostics.txt"),
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("gagal membuat {}: {}", parent.display(), e))?;
+    }
+    std::fs::write(&path, out)
+        .map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
+    Ok(path)
 }
 
 /// Fingerprint isi file `.sv`/`.svh` pada tree project.

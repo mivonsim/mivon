@@ -73,6 +73,11 @@ pub fn render(
                 .border_b_1()
                 .border_color(theme::border_soft())
                 .child(tabs)
+                .child(if shell.bottom_tab == BottomTab::Diagnostics {
+                    export_button(cx).into_any_element()
+                } else {
+                    div().into_any_element()
+                })
                 .child(toggle_button(false, cx)),
         )
         .child(
@@ -233,6 +238,29 @@ fn toggle_button(collapsed: bool, cx: &mut Context<MivonApp>) -> Div {
             gpui::MouseButton::Left,
             cx.listener(|this, _, _, cx| {
                 this.toggle_bottom();
+                cx.notify();
+            }),
+        )
+}
+
+/// Tombol export laporan diagnostik (project, artifact, log, runtime).
+fn export_button(cx: &mut Context<MivonApp>) -> Div {
+    div()
+        .flex_shrink_0()
+        .px(px(theme::SP2))
+        .py(px(2.0))
+        .rounded_lg()
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::border())
+        .hover(|style| style.bg(theme::row_hover()))
+        .text_color(theme::text())
+        .text_size(px(theme::FONT_XS))
+        .child("Export")
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                let _ = this.tx().send(crate::state::GuiEvent::ExportDiagnosticsRequested);
                 cx.notify();
             }),
         )

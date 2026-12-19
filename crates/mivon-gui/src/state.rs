@@ -357,6 +357,7 @@ pub enum GuiEvent {
     StopRequested,
     RestartRequested,
     TogglePaletteRequested,
+    ExportDiagnosticsRequested,
 }
 
 /// Hasil compile + elaborate.
@@ -1619,6 +1620,8 @@ pub struct TermLine {
 }
 
 pub const MAX_TERM_LINES: usize = 2000;
+/// Batas ring buffer log di memori (`debug_events`); event lebih lama dibuang.
+pub const MAX_LOG_EVENTS: usize = 2000;
 
 #[allow(clippy::new_without_default)]
 impl GuiState {
@@ -1736,8 +1739,12 @@ impl GuiState {
 
     pub fn log(&mut self, msg: impl Into<String>) {
         let msg = msg.into();
-        self.debug_events.push(msg.clone());
-        // TODO: tambahkan ke console panel untuk tampilan visual
+        crate::diagnostics::log_event(&msg);
+        self.debug_events.push(msg);
+        if self.debug_events.len() > MAX_LOG_EVENTS {
+            let excess = self.debug_events.len() - MAX_LOG_EVENTS;
+            self.debug_events.drain(0..excess);
+        }
     }
 
     /// Runtime VM aktif hanya bila mesinnya sama dengan VM terpilih.
@@ -2163,13 +2170,30 @@ fn is_sv_keyword(w: &str) -> bool {
     )
 }
 
-/// State workspace untuk persistence (simpan/restore).
+fn default_true() -> bool {
+    true
+}
+
+/// State workspace untuk persistence (simpan/restore). Field UI memakai
+/// `#[serde(default)]` agar file workspace.json versi lama tetap terbaca.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceState {
     pub project_name: String,
     pub project_root: Option<String>,
     pub max_time: u64,
     pub theme: String,
+    #[serde(default)]
+    pub active_workspace: Option<String>,
+    #[serde(default)]
+    pub active_page: Option<usize>,
+    #[serde(default = "default_true")]
+    pub bottom_open: bool,
+    #[serde(default)]
+    pub bottom_tab: Option<String>,
+    #[serde(default)]
+    pub sidebar_expanded: bool,
+    #[serde(default)]
+    pub vm_selected: Option<String>,
 }
 
 impl WorkspaceState {
@@ -2181,25 +2205,64 @@ impl WorkspaceState {
         Self::config_dir().map(|d| d.join("workspace.json"))
     }
 
+    /// Tulis atomik: tulis ke `workspace.json.tmp` lalu rename, sehingga file
+    /// lama tidak korup bila proses berhenti di tengah penulisan.
+    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let json = serde_json::to_string_pretty(self)?;
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, json)?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    pub fn load_from(path: &std::path::Path) -> Option<Self> {
+        let content = fs::read_to_string(path).ok()?;
+        serde_json::from_str(&content).ok()
+    }
+
     pub fn save(&self) -> std::io::Result<()> {
         if let Some(path) = Self::workspace_path() {
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            let json = serde_json::to_string_pretty(self)?;
-            fs::write(path, json)?;
+            self.save_to(&path)?;
         }
         Ok(())
     }
 
     pub fn load() -> Option<Self> {
         let path = Self::workspace_path()?;
-        let content = fs::read_to_string(path).ok()?;
-        serde_json::from_str(&content).ok()
+        Self::load_from(&path)
     }
 }
 
-/// Simpan workspace state saat ini ke file konfigurasi.
+/// Simpan workspace state + layout UI (workspace/halaman aktif, bottom panel,
+/// sidebar, VM terpilih) ke file konfigurasi.
+pub fn save_workspace_with_shell(
+    state: &mut GuiState,
+    shell: &crate::app::workspace::WorkspaceShell,
+) {
+    let ws = WorkspaceState {
+        project_name: state.project_name.clone(),
+        project_root: state
+            .project_root
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string()),
+        max_time: state.max_time,
+        theme: state.theme.label().to_string(),
+        active_workspace: Some(shell.active_workspace.tag().to_string()),
+        active_page: Some(shell.active_page.number()),
+        bottom_open: shell.bottom_open,
+        bottom_tab: Some(shell.bottom_tab.label().to_string()),
+        sidebar_expanded: shell.sidebar_expanded,
+        vm_selected: state.vm_selected.clone(),
+    };
+    if let Err(e) = ws.save() {
+        state.log(format!("⚠ Gagal menyimpan workspace: {}", e));
+    }
+}
+
+/// Simpan workspace state saat ini ke file konfigurasi (tanpa layout UI).
 pub fn save_workspace(state: &mut GuiState) {
     let ws = WorkspaceState {
         project_name: state.project_name.clone(),
@@ -2209,6 +2272,12 @@ pub fn save_workspace(state: &mut GuiState) {
             .map(|p| p.to_string_lossy().to_string()),
         max_time: state.max_time,
         theme: state.theme.label().to_string(),
+        active_workspace: None,
+        active_page: None,
+        bottom_open: true,
+        bottom_tab: None,
+        sidebar_expanded: false,
+        vm_selected: state.vm_selected.clone(),
     };
     if let Err(e) = ws.save() {
         state.log(format!("⚠ Gagal menyimpan workspace: {}", e));
@@ -2218,4 +2287,54 @@ pub fn save_workspace(state: &mut GuiState) {
 /// Muat workspace state dari file konfigurasi.
 pub fn load_workspace() -> Option<WorkspaceState> {
     WorkspaceState::load()
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+
+    #[test]
+    fn workspace_state_roundtrip_and_legacy_json() {
+        let dir = std::env::temp_dir().join(format!(
+            "mivon_gui_ws_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = dir.join("workspace.json");
+        let ws = WorkspaceState {
+            project_name: "demo".to_string(),
+            project_root: Some("/tmp/demo".to_string()),
+            max_time: 500,
+            theme: "Dark".to_string(),
+            active_workspace: Some("VM".to_string()),
+            active_page: Some(35),
+            bottom_open: false,
+            bottom_tab: Some("Logs".to_string()),
+            sidebar_expanded: true,
+            vm_selected: Some("vm0".to_string()),
+        };
+        ws.save_to(&path).unwrap();
+        let loaded = WorkspaceState::load_from(&path).unwrap();
+        assert_eq!(loaded.project_name, "demo");
+        assert_eq!(loaded.active_workspace.as_deref(), Some("VM"));
+        assert_eq!(loaded.active_page, Some(35));
+        assert!(!loaded.bottom_open);
+        assert!(loaded.sidebar_expanded);
+        assert_eq!(loaded.vm_selected.as_deref(), Some("vm0"));
+        // File lama tanpa field UI tetap bisa dibaca dengan default.
+        let legacy = r#"{"project_name":"old","project_root":null,"max_time":100,"theme":"Light"}"#;
+        let old = WorkspaceState::load_from(&{
+            let p = dir.join("legacy.json");
+            std::fs::write(&p, legacy).unwrap();
+            p
+        })
+        .unwrap();
+        assert_eq!(old.project_name, "old");
+        assert!(old.bottom_open);
+        assert!(old.active_workspace.is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

@@ -57,6 +57,7 @@ impl CommandPalette {
             ("Pause (F8)", GuiEvent::PauseRequested),
             ("Stop (F9)", GuiEvent::StopRequested),
             ("Restart (F10)", GuiEvent::RestartRequested),
+            ("Export Diagnostics", GuiEvent::ExportDiagnosticsRequested),
         ];
 
         let filtered: Vec<(&'static str, GuiEvent)> = if self.filter.is_empty() {

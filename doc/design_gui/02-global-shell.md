@@ -124,3 +124,4 @@ isi sidebar (panel konteks), tombol top navbar, dan isi main canvas.
 - P0 ✅ Shell 5 zona aktif: `shell/sidebar.rs` (4 workspace), `shell/navbar.rs` (nav per workspace + aksi global), `shell/inspector.rs`, `shell/bottom_panel.rs` (Terminal/Diagnostics/Logs/Task Queue), `shell/statusbar.rs` (build state, rev, RSS, tasks, LSP), `shell/palette.rs`.
 - P0 ✅ Routing 50 halaman via `app/navigation.rs` + `workspaces/mod.rs` (halaman workspace diisi pada tahap P1–P4).
 - P5 ✅ Navbar menampilkan badge stale per workspace + tombol `Rebuild`; banner stale di atas main canvas (semua halaman) memakai `DesignSession::stale_artifacts_for` dan aksi `MivonApp::rebuild_workspace`.
+- P6 ✅ Persistence layout UI (workspace/halaman, bottom panel, sidebar, VM terpilih) + tema lewat `workspace.json` atomik; tab Diagnostics punya tombol `Export` (laporan ke `.mivon/diagnostics.txt`); log event persisten di `session.log` (rotasi 2 MiB).

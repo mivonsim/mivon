@@ -38,6 +38,14 @@ pub fn crash_log_path() -> PathBuf {
     config_dir().join("mivon").join("crash.log")
 }
 
+/// Path log event sesi GUI: `<config>/mivon/session.log`.
+pub fn session_log_path() -> PathBuf {
+    config_dir().join("mivon").join("session.log")
+}
+
+/// Batas ukuran session.log sebelum dirotasi ke `session.log.1` (2 MiB).
+const SESSION_LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
 fn append(path: &PathBuf, text: &str) {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -67,6 +75,20 @@ fn timestamp() -> String {
 pub fn log(msg: impl AsRef<str>) {
     let line = format!("[{}] {}", timestamp(), msg.as_ref());
     append(&gui_log_path(), &line);
+}
+
+/// Catat satu event sesi ke `session.log` (append, timestamp, rotasi 2 MiB).
+/// Dipanggil dari `GuiState::log` agar log UI persisten untuk post-mortem.
+pub fn log_event(msg: impl AsRef<str>) {
+    let path = session_log_path();
+    if let Ok(meta) = std::fs::metadata(&path) {
+        if meta.len() > SESSION_LOG_MAX_BYTES {
+            let rotated = path.with_extension("log.1");
+            let _ = std::fs::rename(&path, &rotated);
+        }
+    }
+    let line = format!("[{}] {}", timestamp(), msg.as_ref());
+    append(&path, &line);
 }
 
 /// Pasang panic hook: selain pesan stderr (meniru default hook), tulis crash
@@ -151,5 +173,6 @@ mod tests {
     fn log_paths_live_in_mivon_dir() {
         assert!(gui_log_path().ends_with("gui.log"));
         assert!(crash_log_path().ends_with("crash.log"));
+        assert!(session_log_path().ends_with("session.log"));
     }
 }
