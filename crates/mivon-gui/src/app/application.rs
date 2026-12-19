@@ -436,6 +436,7 @@ impl MivonApp {
                                                 page,
                                                 &mut self.inner.state,
                                                 &self.inner.workspace,
+                                                &self.inner.session,
                                                 cx,
                                             )),
                                     )
@@ -526,6 +527,45 @@ impl MivonApp {
     pub(crate) fn set_cursor(&mut self, line: usize, col: usize) {
         self.inner.state.editor_cursor_line = line;
         self.inner.state.editor_cursor_col = col;
+    }
+
+    /// Akses state mutable untuk halaman workspace (mis. cursor waveform).
+    pub(crate) fn state_mut(&mut self) -> &mut GuiState {
+        &mut self.inner.state
+    }
+
+    /// Ekspor laporan simulasi ke `sim_report.txt` di project root (atau cwd).
+    pub(crate) fn export_sim_report(&mut self) -> Result<std::path::PathBuf, String> {
+        let state = &self.inner.state;
+        let mut out = String::new();
+        out.push_str("MIVON SIMULATION REPORT\n");
+        out.push_str(&format!("project: {}\n", state.project_name));
+        out.push_str(&format!("cycles: {}\n", state.cycles));
+        out.push_str(&format!("sim_time_ms: {:.3}\n", state.sim_time_ms));
+        out.push_str(&format!("signals: {}\n", state.signals.len()));
+        out.push_str(&format!("events: {}\n", state.events.len()));
+        out.push_str(&format!("assertions: {}\n", state.assertions.len()));
+        out.push_str(&format!(
+            "coverage_line_percent: {:.1}\n",
+            state.coverage.line_percent()
+        ));
+        out.push_str(&format!("diagnostics: {}\n", state.diagnostics.len()));
+        for d in &state.diagnostics {
+            out.push_str(&format!(
+                "  {:?} {}:{} {}\n",
+                d.level, d.file, d.line, d.message
+            ));
+        }
+        let dir = state
+            .project_root
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+        let path = dir.join("sim_report.txt");
+        std::fs::write(&path, out).map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
+        self.inner
+            .state
+            .log(format!("💾 Laporan simulasi: {}", path.display()));
+        Ok(path)
     }
 }
 

@@ -21,6 +21,7 @@ pub fn render(
     page: PageId,
     state: &mut GuiState,
     shell: &WorkspaceShell,
+    _session: &DesignSession,
     cx: &mut Context<MivonApp>,
 ) -> AnyElement {
     match page {

@@ -14,6 +14,7 @@ pub fn render(
     page: PageId,
     _state: &mut GuiState,
     _shell: &WorkspaceShell,
+    _session: &DesignSession,
     _cx: &mut Context<MivonApp>,
 ) -> AnyElement {
     common::not_implemented(page)

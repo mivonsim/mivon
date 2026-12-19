@@ -1271,6 +1271,9 @@ pub enum SelectedRow {
     Symbol(String),
     Outline(usize),
     File(String),
+    Assertion(usize),
+    Event(usize),
+    Process(usize),
 }
 
 /// State utama GUI.

@@ -89,7 +89,7 @@ Total: **8 + 12 + 14 + 16 = 50 fitur navigasi**.
 |-------|--------|--------|
 | P0 | GUI Shell (sidebar 4 workspace, navbar per workspace, 5 zona, routing 50 halaman, tema hitam default/putih) | ✅ selesai |
 | P1 | Editor (8 halaman aktif) | ✅ selesai |
-| P2 | Simulation (12 halaman aktif) | ⏳ belum |
+| P2 | Simulation (12 halaman aktif) | ✅ selesai |
 | P3 | Synthesis (14 halaman aktif) | ⏳ belum |
 | P4 | VM (16 halaman aktif) | ⏳ belum |
 | P5 | Integration (shared state, artifact revision, stale tracking) | ⏳ belum |

@@ -166,3 +166,7 @@ timeline dapat diinspeksi nilai sinyalnya. Tanpa rekaman → empty state.
 - Daftar error/warning dari diagnostik & assertion.
 - Export laporan (teks/JSON) — desain tombol; implementasi menyusul.
 - Tanpa run → `Belum ada laporan simulasi`.
+
+## Status implementasi
+
+- P2 ✅ 15 Event Inspector, 16 Process Monitor (dari IR process), 17 Assertion Monitor, 18 Coverage, 19 Replay Studio (snapshot rekonstruksi, step timeline, compare, catatan failure jujur), 20 Simulation Reports (export `sim_report.txt`).

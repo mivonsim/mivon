@@ -163,3 +163,7 @@ Mode (sesuai spesifikasi):
 - Menampilkan time precision dari source/timescale.
 - Tombol `Jump to failure` menuju timestamp kegagalan assertion/error.
 - Semua nilai dari `trace_t_max`, cursor, dan state simulasi nyata.
+
+## Status implementasi
+
+- P2 ✅ 09 Overview, 10 Run Control (mode jujur + breakpoints), 11 Testbench, 12 Waveform (mini-trace, zoom, cursor A/B), 13 Signal Browser, 14 Time Controller (timeline, checkpoint, precision).

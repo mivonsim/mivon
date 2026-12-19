@@ -20,13 +20,14 @@ pub fn render(
     page: PageId,
     state: &mut GuiState,
     shell: &WorkspaceShell,
+    session: &DesignSession,
     cx: &mut Context<MivonApp>,
 ) -> AnyElement {
     match page.workspace() {
-        WorkspaceId::Editor => editor::render(page, state, shell, cx),
-        WorkspaceId::Simulation => simulation::render(page, state, shell, cx),
-        WorkspaceId::Synthesis => synthesis::render(page, state, shell, cx),
-        WorkspaceId::Vm => vm::render(page, state, shell, cx),
+        WorkspaceId::Editor => editor::render(page, state, shell, session, cx),
+        WorkspaceId::Simulation => simulation::render(page, state, shell, session, cx),
+        WorkspaceId::Synthesis => synthesis::render(page, state, shell, session, cx),
+        WorkspaceId::Vm => vm::render(page, state, shell, session, cx),
     }
 }
 

@@ -2,10 +2,11 @@
 //! empty state, baris tabel, placeholder inspector).
 
 use gpui::prelude::*;
-use gpui::{div, px, AnyElement, Div, IntoElement};
+use gpui::{div, px, AnyElement, Context, Div, IntoElement};
 
 use crate::app::navigation::PageId;
 use crate::app::session::{ArtifactKind, DesignSession};
+use crate::app::MivonApp;
 use crate::theme;
 use crate::ui;
 
@@ -218,5 +219,108 @@ pub fn file_role(path: &std::path::Path) -> &'static str {
         "rtl"
     } else {
         "file"
+    }
+}
+
+/// Tombol aksi yang mengirim `GuiEvent` ke worker melalui channel state.
+pub fn action_button(
+    label: &'static str,
+    key: &'static str,
+    event: crate::state::GuiEvent,
+    cx: &mut Context<MivonApp>,
+) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .flex_shrink_0()
+        .gap(px(theme::SP1))
+        .px(px(theme::SP3))
+        .py(px(5.0))
+        .rounded_lg()
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::border())
+        .hover(|style| style.bg(theme::row_hover()))
+        .child(
+            div()
+                .text_color(theme::text())
+                .text_size(px(theme::FONT_SM))
+                .child(label),
+        )
+        .child(
+            div()
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_XS))
+                .child(key),
+        )
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                let _ = this.tx().send(event.clone());
+                cx.notify();
+            }),
+        )
+}
+
+/// Nilai sinyal pada waktu `t` (transisi terakhir dengan time <= t).
+pub fn value_at(trace: &[(u64, String)], t: u64) -> &str {
+    let mut current = "";
+    for (time, value) in trace {
+        if *time <= t {
+            current = value.as_str();
+        } else {
+            break;
+        }
+    }
+    current
+}
+
+/// Semua waktu transisi unik dari seluruh waveform, urut menaik.
+pub fn event_times(waveform: &[crate::state::WaveformSignal]) -> Vec<u64> {
+    let mut times: Vec<u64> = waveform
+        .iter()
+        .flat_map(|w| w.trace.iter().skip(1).map(|(t, _)| *t))
+        .collect();
+    times.sort_unstable();
+    times.dedup();
+    times
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::WaveformSignal;
+
+    fn wf(name: &str, trace: Vec<(u64, &str)>) -> WaveformSignal {
+        WaveformSignal {
+            name: name.into(),
+            width: 1,
+            trace: trace.into_iter().map(|(t, v)| (t, v.to_string())).collect(),
+        }
+    }
+
+    #[test]
+    fn value_at_returns_last_transition_not_after_t() {
+        let trace = vec![(0, "0".to_string()), (10, "1".to_string()), (20, "0".to_string())];
+        assert_eq!(value_at(&trace, 0), "0");
+        assert_eq!(value_at(&trace, 9), "0");
+        assert_eq!(value_at(&trace, 10), "1");
+        assert_eq!(value_at(&trace, 25), "0");
+    }
+
+    #[test]
+    fn event_times_are_unique_and_sorted() {
+        let waveform = vec![
+            wf("clk", vec![(0, "0"), (10, "1"), (20, "0")]),
+            wf("data", vec![(0, "0"), (10, "1"), (30, "0")]),
+        ];
+        assert_eq!(event_times(&waveform), vec![10, 20, 30]);
+    }
+
+    #[test]
+    fn event_times_empty_when_no_transitions() {
+        let waveform = vec![wf("clk", vec![(0, "0")])];
+        assert!(event_times(&waveform).is_empty());
     }
 }

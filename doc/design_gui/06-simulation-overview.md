@@ -86,3 +86,7 @@ RSS · CPU%`
 | Belum simulasi | Waveform: `Tidak ada waveform — jalankan simulasi (F5)` |
 | Simulasi gagal | Banner `ERR` + log error di bottom panel |
 | Replay belum ada | Replay Studio: `Belum ada rekaman sesi` |
+
+## Status implementasi
+
+- P2 ✅ Workspace SIMULATION aktif: sidebar signal hierarchy, 12 halaman, inspector, bottom logs/tasks, statusbar time/cycles/events.
