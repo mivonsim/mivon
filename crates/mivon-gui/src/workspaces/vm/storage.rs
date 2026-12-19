@@ -185,9 +185,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .text_color(theme::text_dim())
                     .text_size(px(theme::FONT_XS))
                     .child(
-                        "Block device MMIO @0x10010000: state + hitungan akses register read/write \
-                         dari runtime interpreter; ukuran sektor/used belum dilacak. Attach/detach \
-                         dilakukan lewat machine.toml.",
+                        "Block device MMIO @0x10010000: state + hitungan akses register + sektor \
+                         baca/tulis (r/w) dari runtime interpreter; nilai used belum dilacak. \
+                         Attach/detach dilakukan lewat machine.toml.",
                     ),
             ),
     )
@@ -249,7 +249,7 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                         if b.irq_pending { "yes" } else { "no" },
                     ))
                     .child(common::kv(
-                        "reads / writes",
+                        "reg reads / writes",
                         format!("{} / {}", b.reads, b.writes),
                     ))
                     .child(common::kv("detail", b.detail.clone())),

@@ -1,6 +1,9 @@
 // PLIC - Platform Level Interrupt Controller
 // PLIC (Platform Level Interrupt Controller) — RISC-V standard.
 use std::collections::HashMap;
+
+/// Versi blob state PLIC (bump bila layout berubah).
+const PLIC_SNAPSHOT_VER: u8 = 1;
 //
 // PLIC mengelola interrupt dari multiple source (UART, block, timer, dll)
 // dan route ke CPU target dengan priority dan threshold. Setiap CPU hart
@@ -183,12 +186,11 @@ impl Plic {
         // Pending register: 0x0020_4000 + (source_id / 32) * 4
         if offset >= 0x204000 && offset < 0x208000 {
             let word_offset = (offset - 0x204000) / 4;
-            let bit_offset = ((offset - 0x204000) % 4) * 8;
             let mut val: u64 = 0;
             for i in 0..32 {
                 let source_id = word_offset * 32 + i as u64;
                 if source_id < self.max_sources && self.pending[source_id as usize] {
-                    val |= 1u64 << bit_offset;
+                    val |= 1u64 << i;
                 }
             }
             return Ok(val);
@@ -251,12 +253,11 @@ impl Plic {
         if offset >= 0x201000 && offset < 0x202000 {
             let hart_id = (offset - 0x201000) / 0x100;
             let word_offset = ((offset - 0x201000) % 0x100) / 4;
-            let bit_offset = ((offset - 0x201000) % 0x100) % 4 * 8;
             if let Some(enable) = self.enable.get_mut(&hart_id) {
                 for i in 0..32 {
                     let source_id = word_offset * 32 + i as u64;
                     if source_id < self.max_sources {
-                        enable[source_id as usize] = (val >> bit_offset) & 1 == 1;
+                        enable[source_id as usize] = (val >> i) & 1 == 1;
                     }
                 }
             }
@@ -302,6 +303,81 @@ impl Plic {
     /// Base address PLIC.
     pub fn base_addr(&self) -> u64 {
         self.base_addr
+    }
+
+    /// Serialisasi state PLIC (prioritas, pending, enable/threshold per hart,
+    /// total interrupt).
+    pub fn snapshot_state(&self) -> Vec<u8> {
+        let mut w = crate::snapshot::Writer::new();
+        w.u8(PLIC_SNAPSHOT_VER);
+        w.u64(self.max_sources);
+        w.u64(self.max_harts);
+        for &p in &self.priorities {
+            w.u32(p);
+        }
+        for &p in &self.pending {
+            w.u8(u8::from(p));
+        }
+        for hart in 0..self.max_harts {
+            let enable = self.enable.get(&hart);
+            for s in 0..self.max_sources as usize {
+                let on = enable.and_then(|e| e.get(s).copied()).unwrap_or(false);
+                w.u8(u8::from(on));
+            }
+            w.u32(self.threshold.get(&hart).copied().unwrap_or(0));
+        }
+        w.u64(self.total_interrupts);
+        w.buf
+    }
+
+    /// Restore state hasil [`Plic::snapshot_state`]; dimensi harus cocok.
+    pub fn restore_state(&mut self, blob: &[u8]) -> Result<(), String> {
+        use crate::snapshot::Reader;
+        let mut r = Reader::new(blob);
+        let ver = r.u8()?;
+        if ver != PLIC_SNAPSHOT_VER {
+            return Err(format!(
+                "plic snapshot: versi {} (didukung {})",
+                ver, PLIC_SNAPSHOT_VER
+            ));
+        }
+        let max_sources = r.u64()?;
+        let max_harts = r.u64()?;
+        if max_sources != self.max_sources || max_harts != self.max_harts {
+            return Err(format!(
+                "plic snapshot: dimensi {} source × {} hart ≠ {} × {}",
+                max_sources, max_harts, self.max_sources, self.max_harts
+            ));
+        }
+        let mut priorities = Vec::with_capacity(max_sources as usize);
+        for _ in 0..max_sources {
+            priorities.push(r.u32()?);
+        }
+        let mut pending = Vec::with_capacity(max_sources as usize);
+        for _ in 0..max_sources {
+            pending.push(r.u8()? != 0);
+        }
+        let mut enable = HashMap::new();
+        let mut threshold = HashMap::new();
+        for hart in 0..max_harts {
+            let mut bits = Vec::with_capacity(max_sources as usize);
+            for _ in 0..max_sources {
+                bits.push(r.u8()? != 0);
+            }
+            let thr = r.u32()?;
+            enable.insert(hart, bits);
+            threshold.insert(hart, thr);
+        }
+        let total_interrupts = r.u64()?;
+        if !r.done() {
+            return Err("plic snapshot: byte sisa setelah state".into());
+        }
+        self.priorities = priorities;
+        self.pending = pending;
+        self.enable = enable;
+        self.threshold = threshold;
+        self.total_interrupts = total_interrupts;
+        Ok(())
     }
 }
 
@@ -374,5 +450,40 @@ mod tests {
         // Read priority source 5.
         let val = plic.read(0x0C00_0100 + 4 * 4, 4).unwrap();
         assert_eq!(val, 3);
+    }
+
+    #[test]
+    fn plic_enable_and_pending_registers_bit_indexed() {
+        let mut plic = Plic::new(0x0C00_0000, 0x1000_0000, 64, 1);
+        plic.write(0x0C20_1000, 4, 1 << 10).unwrap();
+        assert!(plic.enable.get(&0).unwrap()[10]);
+        assert!(!plic.enable.get(&0).unwrap()[0]);
+        assert_eq!(plic.read(0x0C20_1000, 4).unwrap(), 1 << 10);
+        plic.set_pending(10, true).unwrap();
+        assert_eq!(plic.read(0x0C20_4000, 4).unwrap(), 1 << 10);
+    }
+
+    #[test]
+    fn plic_snapshot_roundtrip() {
+        let mut plic = Plic::new(0x0C00_0000, 0x1000_0000, 64, 1);
+        plic.set_priority(10, 4).unwrap();
+        plic.set_enable(0, 10, true).unwrap();
+        plic.set_threshold(0, 1).unwrap();
+        plic.set_pending(10, true).unwrap();
+        assert!(plic.any_pending(0));
+        assert_eq!(plic.claim(0).unwrap(), 10);
+        let blob = plic.snapshot_state();
+
+        let mut back = Plic::new(0x0C00_0000, 0x1000_0000, 64, 1);
+        back.restore_state(&blob).unwrap();
+        assert!(back.any_pending(0));
+        assert_eq!(back.total_interrupts(), 1);
+        assert_eq!(back.priorities[10], 4);
+        assert_eq!(back.threshold.get(&0).copied(), Some(1));
+        assert!(back.enable.get(&0).map(|e| e[10]).unwrap_or(false));
+        assert!(back.pending[10]);
+
+        let mut other = Plic::new(0x0C00_0000, 0x1000_0000, 32, 1);
+        assert!(other.restore_state(&blob).unwrap_err().contains("dimensi"));
     }
 }

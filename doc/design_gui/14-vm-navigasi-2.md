@@ -166,7 +166,7 @@
 
 - Daftar snapshot: nama, waktu, cycles, ukuran.
 - Aksi save/restore/delete/compare (dengan konfirmasi).
-- Inspector menunjukkan mode & revision hardware saat snapshot diambil.
+- Inspector menunjukkan mode & revision hardware saat snapshot diambil, region memori, dan state device MMIO yang tersimpan (`MIVSNAP1` v2).
 
 ---
 
@@ -199,9 +199,10 @@
 - ✅ Implementasi P4 selesai untuk Device Tree, Boot, Storage, Network, Runtime Monitor, Hardware Debugger, Snapshots, Reports.
 - Device Tree: mode Tree/DTS, expand/collapse, export FDT ke `device-tree.dtb` (`FdtBuilder`).
 - Boot: scan ELF/raw `.bin`/ISO (ISO valid tapi runtime GUI baru mendukung ELF/raw `.bin`), boot stage nyata dari `VmRuntime`.
-- Storage: daftar image dari config machine; statistik I/O `—` (I/O belum tersedia).
+- Storage: daftar image dari config machine; statistik sektor baca/tulis dari runtime block device (P8), nilai `used` `—` (belum dilacak).
 - Network: empty state jujur bila `[network] controller` belum dikonfigurasi.
 - Runtime Monitor + Hardware Debugger: register file 32 reg, PC/SP, console, recent events, breakpoint, hex dump memori, bus trace, IRQ list; mode efektif selalu `FUNCTIONAL`/`DEBUG`.
 - Snapshots: simpan `.mivsnap` + metadata `.json` (`mode`, `hw_rev`), restore, hapus (konfirmasi dua klik), compare delta cycles/steps/size.
 - Reports: export `vm_report.txt` berisi ringkasan runtime + hardware model.
 - P7 ✅ Runtime Monitor/Hardware Debugger/Storage: console menerima output UART MMIO (append, cap 64 KiB); tab Interrupts menampilkan garis IRQ device (CLINT timer=7/soft=3, PLIC/block external=11) + pending + rising-edge total; Storage menampilkan state block device + hitungan akses register; Reports memuat `[runtime_devices]`. Batasan jujur: state device belum disnapshot, statistik sektor/used belum dilacak.
+- P8 ✅ Snapshots/Debugger/Storage: format `MIVSNAP1` v2 menyimpan state device MMIO (UART/CLINT/PLIC/block) + hitungan akses; halaman Snapshots menampilkan daftar device tersnapshot di inspector dan delta jumlah device di Compare. Tab Interrupts menjelaskan jalur IRQ (UART→PLIC src 10, block→PLIC src 1, PLIC→external 11). Block device melaporkan statistik sektor baca/tulis (`sektor rN wM`) dan command Write benar-benar menulis sector ke image. Batasan jujur: nilai `used` storage belum dilacak; decode MMIO claim/threshold PLIC masih memakai peta internal yang sama dengan enable.

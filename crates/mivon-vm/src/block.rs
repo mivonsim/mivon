@@ -15,11 +15,14 @@
 //!   0x18: IRQ_ENABLE (0=disable, 1=enable)
 //!   0x1C: IRQ_STATUS (read: pending, write 1=clear)
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 
 /// Sektor ukuran standar (512 bytes).
 pub const SECTOR_SIZE: u64 = 512;
+
+/// Versi blob state block device (bump bila layout berubah).
+const BLOCK_SNAPSHOT_VER: u8 = 1;
 
 /// Block device command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +67,10 @@ pub struct BlockDevice {
     base_addr: u64,
     /// Data buffer cache (untuk membaca sector dari file).
     data_buffer: Vec<u8>,
+    /// Jumlah sektor yang berhasil dibaca (command Read).
+    sectors_read: u64,
+    /// Jumlah sektor yang berhasil ditulis (command Write ke image).
+    sectors_written: u64,
 }
 
 impl BlockDevice {
@@ -82,12 +89,18 @@ impl BlockDevice {
             irq_pending: false,
             base_addr,
             data_buffer: vec![0u8; SECTOR_SIZE as usize],
+            sectors_read: 0,
+            sectors_written: 0,
         }
     }
 
     /// Buat block device dengan disk image file.
     pub fn with_image(base_addr: u64, image_path: &str) -> Result<Self, String> {
-        let file = File::open(image_path)
+        // Buka read+write agar command Write benar-benar bisa menulis image.
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(image_path)
             .map_err(|e| format!("cannot open disk image '{}': {}", image_path, e))?;
         let disk_size = file
             .metadata()
@@ -107,6 +120,8 @@ impl BlockDevice {
             irq_pending: false,
             base_addr,
             data_buffer: vec![0u8; SECTOR_SIZE as usize],
+            sectors_read: 0,
+            sectors_written: 0,
         })
     }
 
@@ -161,13 +176,25 @@ impl BlockDevice {
                 let data = self.read_sector(sector)?;
                 self.data_buffer = data;
                 self.data_offset = 0;
+                self.sectors_read = self.sectors_read.saturating_add(1);
                 self.status = BlockStatus::Done;
                 if self.irq_enable {
                     self.irq_pending = true;
                 }
             }
             BlockCmd::Write => {
-                // Write: data buffer akan ditulis sector per sector.
+                // Tulis isi data buffer ke sector pertama (bila ada image).
+                let sector = ((self.sector_h as u64) << 32) | (self.sector_l as u64);
+                if sector >= self.disk_size / SECTOR_SIZE {
+                    self.status = BlockStatus::Error;
+                    return Err("block device: sector out of range".into());
+                }
+                if self.image.is_some() {
+                    let data = self.data_buffer.clone();
+                    self.write_sector(sector, &data)?;
+                    self.sectors_written = self.sectors_written.saturating_add(1);
+                }
+                self.data_offset = 0;
                 self.status = BlockStatus::Done;
                 if self.irq_enable {
                     self.irq_pending = true;
@@ -327,6 +354,94 @@ impl BlockDevice {
     pub fn disk_size(&self) -> u64 {
         self.disk_size
     }
+
+    /// Jumlah sektor yang berhasil dibaca sejak reset.
+    pub fn sectors_read(&self) -> u64 {
+        self.sectors_read
+    }
+
+    /// Jumlah sektor yang berhasil ditulis ke image sejak reset.
+    pub fn sectors_written(&self) -> u64 {
+        self.sectors_written
+    }
+
+    /// Serialisasi state register + data buffer + statistik sektor.
+    /// Image file (host config) tidak ikut — dipertahankan saat restore.
+    pub fn snapshot_state(&self) -> Vec<u8> {
+        let mut w = crate::snapshot::Writer::new();
+        w.u8(BLOCK_SNAPSHOT_VER);
+        w.u64(self.disk_size);
+        w.u32(self.sector_l);
+        w.u32(self.sector_h);
+        w.u32(self.sector_count);
+        w.u32(self.data_offset);
+        w.u8(self.cmd as u8);
+        w.u8(self.status as u8);
+        w.u8(u8::from(self.irq_enable));
+        w.u8(u8::from(self.irq_pending));
+        w.blob(&self.data_buffer);
+        w.u64(self.sectors_read);
+        w.u64(self.sectors_written);
+        w.buf
+    }
+
+    /// Restore state hasil [`BlockDevice::snapshot_state`]; ukuran disk harus
+    /// cocok dengan image yang sedang terpasang.
+    pub fn restore_state(&mut self, blob: &[u8]) -> Result<(), String> {
+        use crate::snapshot::Reader;
+        let mut r = Reader::new(blob);
+        let ver = r.u8()?;
+        if ver != BLOCK_SNAPSHOT_VER {
+            return Err(format!(
+                "block snapshot: versi {} (didukung {})",
+                ver, BLOCK_SNAPSHOT_VER
+            ));
+        }
+        let disk_size = r.u64()?;
+        if disk_size != self.disk_size {
+            return Err(format!(
+                "block snapshot: ukuran disk {} ≠ {} (cek image storage)",
+                disk_size, self.disk_size
+            ));
+        }
+        let sector_l = r.u32()?;
+        let sector_h = r.u32()?;
+        let sector_count = r.u32()?;
+        let data_offset = r.u32()?;
+        let cmd = match r.u8()? {
+            0 => BlockCmd::Read,
+            1 => BlockCmd::Write,
+            2 => BlockCmd::Flush,
+            v => return Err(format!("block snapshot: command tidak dikenal {}", v)),
+        };
+        let status = match r.u8()? {
+            0 => BlockStatus::Idle,
+            1 => BlockStatus::Busy,
+            2 => BlockStatus::Error,
+            3 => BlockStatus::Done,
+            v => return Err(format!("block snapshot: status tidak dikenal {}", v)),
+        };
+        let irq_enable = r.u8()? != 0;
+        let irq_pending = r.u8()? != 0;
+        let data_buffer = r.blob()?.to_vec();
+        let sectors_read = r.u64()?;
+        let sectors_written = r.u64()?;
+        if !r.done() {
+            return Err("block snapshot: byte sisa setelah state".into());
+        }
+        self.sector_l = sector_l;
+        self.sector_h = sector_h;
+        self.sector_count = sector_count;
+        self.data_offset = data_offset;
+        self.cmd = cmd;
+        self.status = status;
+        self.irq_enable = irq_enable;
+        self.irq_pending = irq_pending;
+        self.data_buffer = data_buffer;
+        self.sectors_read = sectors_read;
+        self.sectors_written = sectors_written;
+        Ok(())
+    }
 }
 
 impl Default for BlockDevice {
@@ -399,5 +514,50 @@ mod tests {
 
         dev.write(0x1001_001C, 4, 1).unwrap(); // Clear IRQ.
         assert!(!dev.irq_pending());
+    }
+
+    #[test]
+    fn block_sector_stats_and_write_persist() {
+        let dir = std::env::temp_dir().join(format!("mivon_block_rw_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let img_path = dir.join("disk.img");
+        std::fs::write(&img_path, vec![0u8; 1024]).unwrap();
+
+        let mut dev = BlockDevice::with_image(0x1001_0000, img_path.to_str().unwrap()).unwrap();
+        assert_eq!(dev.sectors_read(), 0);
+        assert_eq!(dev.sectors_written(), 0);
+
+        // Tulis 0x11223344 ke sector 1 lewat DATA_BUFFER + CMD Write.
+        dev.write(0x1001_0000, 4, 1).unwrap();
+        dev.write(0x1001_0008, 4, 1).unwrap();
+        dev.write(0x1001_000C, 4, 0x1122_3344).unwrap();
+        dev.write(0x1001_0010, 4, 1).unwrap();
+        dev.trigger_cmd().unwrap();
+        assert_eq!(dev.sectors_written(), 1);
+
+        // Baca kembali sector 1 lewat CMD Read.
+        dev.write(0x1001_0010, 4, 0).unwrap();
+        dev.trigger_cmd().unwrap();
+        assert_eq!(dev.sectors_read(), 1);
+        assert_eq!(dev.read(0x1001_000C, 4).unwrap(), 0x1122_3344);
+        // Trigger Read lagi agar data_offset kembali 0 sebelum snapshot.
+        dev.trigger_cmd().unwrap();
+        assert_eq!(dev.sectors_read(), 2);
+
+        // State (register + statistik) ikut snapshot; ukuran disk harus cocok.
+        let blob = dev.snapshot_state();
+        let mut back = BlockDevice::new(0x1001_0000, 1024);
+        back.restore_state(&blob).unwrap();
+        assert_eq!(back.sectors_read(), 2);
+        assert_eq!(back.sectors_written(), 1);
+        assert_eq!(back.sector_address(), 1);
+        assert_eq!(back.read(0x1001_000C, 4).unwrap(), 0x1122_3344);
+        let mut wrong = BlockDevice::new(0x1001_0000, 2048);
+        assert!(wrong
+            .restore_state(&blob)
+            .unwrap_err()
+            .contains("ukuran disk"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -97,8 +97,15 @@ impl Serial16550 {
                     self.ier
                 }
             }
-            // IIR: tidak ada interrupt pending (bit 0 = 1).
-            2 => 0x01,
+            // IIR: received-data-available (0x04) bila RX + IER ERBFI aktif,
+            // selain itu tidak ada interrupt pending (bit 0 = 1).
+            2 => {
+                if self.irq_pending() {
+                    0x04
+                } else {
+                    0x01
+                }
+            }
             3 => self.lcr,
             4 => self.mcr,
             // LSR: THRE (bit 5) + TEMT (bit 6) selalu siap; DR (bit 0) bila RX.
@@ -201,9 +208,15 @@ impl Serial16550 {
         Ok(())
     }
 
-    /// Cek apakah IRQ pending (DR bit di LSR = 1 artinya ada data RX).
+    /// Cek apakah IRQ pending: ada data RX DAN interrupt receive di-enable
+    /// (IER bit 0 / ERBFI).
     pub fn irq_pending(&self) -> bool {
-        self.rx_pending()
+        self.rx_pending() && (self.ier & 0x01 != 0)
+    }
+
+    /// Nilai register IER (interrupt enable).
+    pub fn ier(&self) -> u8 {
+        self.ier
     }
 
     /// Dapatkan semua byte output console UART.
@@ -271,6 +284,24 @@ mod tests {
     #[test]
     fn test_iir_no_pending_interrupt() {
         let mut uart = Serial16550::new();
+        assert_eq!(uart.read(2, 1), 0x01);
+    }
+
+    #[test]
+    fn test_irq_pending_requires_ier_receive_enable() {
+        let mut uart = Serial16550::new();
+        uart.push_rx(b'R');
+        // IER bit 0 belum aktif → IRQ belum asserted, IIR = 0x01.
+        assert!(!uart.irq_pending());
+        assert_eq!(uart.read(2, 1), 0x01);
+        // Aktifkan ERBFI (IER bit 0) → IRQ asserted, IIR = received-data (0x04).
+        uart.write(1, 1, 0x01);
+        assert_eq!(uart.ier(), 0x01);
+        assert!(uart.irq_pending());
+        assert_eq!(uart.read(2, 1), 0x04);
+        // Baca RBR menghabiskan RX → IRQ hilang.
+        assert_eq!(uart.read(0, 1), b'R' as u64);
+        assert!(!uart.irq_pending());
         assert_eq!(uart.read(2, 1), 0x01);
     }
 

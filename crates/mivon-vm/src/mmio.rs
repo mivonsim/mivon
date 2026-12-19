@@ -38,6 +38,20 @@ pub trait MmioDevice {
     fn info(&self) -> MmioDeviceInfo {
         MmioDeviceInfo::default()
     }
+    /// Serialisasi state device untuk snapshot mesin. `None` = device belum
+    /// mendukung snapshot (dilewati; restore membiarkan state default).
+    fn snapshot_state(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// Restore state device hasil [`MmioDevice::snapshot_state`].
+    fn restore_state(&mut self, _blob: &[u8]) -> Result<(), String> {
+        Err("device tidak mendukung restore snapshot".into())
+    }
+    /// Level sumber IRQ eksternal (source id PLIC, asserted) — dipakai
+    /// `MemoryMap` untuk sinkronisasi device → PLIC.
+    fn irq_sources(&self, _out: &mut Vec<(u32, bool)>) {}
+    /// Update bit pending sumber di PLIC (dipanggil `MemoryMap`).
+    fn set_plic_pending(&mut self, _source: u32, _level: bool) {}
 }
 
 /// Satu region MMIO terdaftar di `MemoryMap`.
@@ -84,5 +98,21 @@ impl MmioRegion {
 
     pub fn info(&self) -> MmioDeviceInfo {
         self.device.borrow().info()
+    }
+
+    pub fn snapshot_state(&self) -> Option<Vec<u8>> {
+        self.device.borrow().snapshot_state()
+    }
+
+    pub fn restore_state(&mut self, blob: &[u8]) -> Result<(), String> {
+        self.device.get_mut().restore_state(blob)
+    }
+
+    pub fn irq_sources(&self, out: &mut Vec<(u32, bool)>) {
+        self.device.borrow().irq_sources(out);
+    }
+
+    pub fn set_plic_pending(&mut self, source: u32, level: bool) {
+        self.device.get_mut().set_plic_pending(source, level);
     }
 }

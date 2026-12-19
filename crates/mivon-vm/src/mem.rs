@@ -394,10 +394,29 @@ impl MemoryMap {
             .find(|r| addr >= r.base && addr < r.base + r.size)
     }
 
-    /// Majukan semua device MMIO sejumlah `cycles` (timer dsb).
+    /// Majukan semua device MMIO sejumlah `cycles` (timer dsb), lalu
+    /// sinkronkan level IRQ device ke PLIC.
     pub fn tick_devices(&mut self, cycles: u64) {
         for r in &mut self.mmio {
             r.tick(cycles);
+        }
+        self.sync_plic_sources();
+    }
+
+    /// Sinkronkan level IRQ device (UART/block) ke bit pending PLIC.
+    pub fn sync_plic_sources(&mut self) {
+        let mut sources = Vec::new();
+        for r in &self.mmio {
+            r.irq_sources(&mut sources);
+        }
+        if sources.is_empty() {
+            return;
+        }
+        let Some(idx) = self.mmio.iter().position(|r| r.name.as_str() == "plic") else {
+            return;
+        };
+        for (source, level) in sources {
+            self.mmio[idx].set_plic_pending(source, level);
         }
     }
 

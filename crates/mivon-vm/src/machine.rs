@@ -111,6 +111,8 @@ impl Machine {
         if self.mem.mmio.is_empty() {
             return;
         }
+        // Device yang menghasilkan IRQ eksternal (UART/block) → bit pending PLIC.
+        self.mem.sync_plic_sources();
         let mut want = [false; 32];
         for (irq, level) in self.mem.device_irq_levels() {
             if (irq as usize) < want.len() {
@@ -213,11 +215,26 @@ impl Machine {
                 pages: crate::snapshot::MachineSnapshot::encode_pages(r.bytes()),
             })
             .collect();
+        let devices = self
+            .mem
+            .mmio
+            .iter()
+            .filter_map(|r| {
+                r.snapshot_state()
+                    .map(|state| crate::snapshot::DeviceSnapshot {
+                        name: r.name.as_str().to_string(),
+                        base: r.base,
+                        size: r.size,
+                        state,
+                    })
+            })
+            .collect();
         Ok(crate::snapshot::MachineSnapshot {
             steps: self.steps,
             cycles: self.cycles,
             cpu,
             regions,
+            devices,
         })
     }
 
@@ -228,8 +245,6 @@ impl Machine {
     pub fn restore(&mut self, snap: &crate::snapshot::MachineSnapshot) -> Result<(), String> {
         // 1. State CPU dulu — gagal = tak ada perubahan apa pun.
         self.cpu.restore(&snap.cpu)?;
-        self.irq_levels = [false; 32];
-        self.poll_device_irqs();
 
         // 2. Validasi pasangan region dua arah (snapshot ↔ map).
         let mut matched = vec![false; self.mem.regions.len()];
@@ -288,8 +303,49 @@ impl Machine {
                     .map_err(|e| e.to_string())?;
             }
         }
+        // 4. State device MMIO: validasi pasangan dua arah lalu restore.
+        for ds in &snap.devices {
+            if !self
+                .mem
+                .mmio
+                .iter()
+                .any(|r| r.name.as_str() == ds.name && r.base == ds.base && r.size == ds.size)
+            {
+                return Err(format!(
+                    "snapshot: device MMIO '{}' (0x{:x}, {} byte) tidak cocok dengan memory map",
+                    ds.name, ds.base, ds.size
+                ));
+            }
+        }
+        for r in &self.mem.mmio {
+            if r.snapshot_state().is_some()
+                && !snap
+                    .devices
+                    .iter()
+                    .any(|d| d.name == r.name.as_str() && d.base == r.base && d.size == r.size)
+            {
+                return Err(format!(
+                    "snapshot: device MMIO '{}' (0x{:x}) tidak ada di snapshot — \
+                     snapshot dibuat dari memory map berbeda",
+                    r.name.as_str(),
+                    r.base
+                ));
+            }
+        }
+        for ds in &snap.devices {
+            let region = self
+                .mem
+                .mmio
+                .iter_mut()
+                .find(|r| r.name.as_str() == ds.name && r.base == ds.base && r.size == ds.size)
+                .expect("validated above");
+            region.restore_state(&ds.state)?;
+        }
         self.steps = snap.steps;
         self.cycles = snap.cycles;
+        // Resync garis IRQ setelah seluruh state (CPU + device) pulih.
+        self.irq_levels = [false; 32];
+        self.poll_device_irqs();
         Ok(())
     }
 }
@@ -509,5 +565,67 @@ mod tests {
         let m = Machine::new(Box::new(NoSnap), mem, 1);
         let err = m.snapshot().unwrap_err();
         assert!(err.contains("belum didukung"), "pesan: {}", err);
+    }
+
+    struct TestDev {
+        value: u64,
+    }
+
+    impl crate::mmio::MmioDevice for TestDev {
+        fn read(&mut self, _addr: u64, _size: u8) -> Result<u64, String> {
+            Ok(self.value)
+        }
+        fn write(&mut self, _addr: u64, _size: u8, val: u64) -> Result<(), String> {
+            self.value = val;
+            Ok(())
+        }
+        fn snapshot_state(&self) -> Option<Vec<u8>> {
+            let mut w = crate::snapshot::Writer::new();
+            w.u64(self.value);
+            Some(w.buf)
+        }
+        fn restore_state(&mut self, blob: &[u8]) -> Result<(), String> {
+            let mut r = crate::snapshot::Reader::new(blob);
+            self.value = r.u64()?;
+            Ok(())
+        }
+    }
+
+    fn mem_with_test_device() -> MemoryMap {
+        let mut mem = snap_mem_empty();
+        mem.add_mmio(crate::mmio::MmioRegion::new(
+            "testdev",
+            0x1000_0000,
+            0x1000,
+            Box::new(TestDev { value: 0 }),
+        ))
+        .unwrap();
+        mem
+    }
+
+    #[test]
+    fn test_machine_snapshot_restores_mmio_device_state() {
+        let mut mem = mem_with_test_device();
+        mem.write(0x1000_0000, 8, 0xCAFE).unwrap();
+        let a = Machine::new(Box::new(Rv32Cpu::new()), mem, 1);
+        let snap = a.snapshot().unwrap();
+        assert_eq!(snap.devices.len(), 1);
+        assert_eq!(snap.devices[0].name, "testdev");
+
+        let mut b = Machine::new(Box::new(Rv32Cpu::new()), mem_with_test_device(), 1);
+        b.restore(&snap).unwrap();
+        assert_eq!(b.mem.read(0x1000_0000, 8).unwrap(), 0xCAFE);
+
+        // Snapshot device yang tidak ada di memory map → error jelas.
+        let mut c = Machine::new(Box::new(Rv32Cpu::new()), snap_mem_empty(), 1);
+        let err = c.restore(&snap).unwrap_err();
+        assert!(err.contains("device MMIO"), "pesan: {}", err);
+
+        // Snapshot tanpa device ke mesin yang punya device → error jelas.
+        let plain = Machine::new(Box::new(Rv32Cpu::new()), snap_mem_empty(), 1);
+        let snap_plain = plain.snapshot().unwrap();
+        let mut d = Machine::new(Box::new(Rv32Cpu::new()), mem_with_test_device(), 1);
+        let err = d.restore(&snap_plain).unwrap_err();
+        assert!(err.contains("tidak ada di snapshot"), "pesan: {}", err);
     }
 }

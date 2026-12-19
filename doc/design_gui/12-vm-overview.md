@@ -109,3 +109,4 @@ Setiap tampilan runtime wajib menampilkan badge mode aktif + label akurasi.
 - Status bar workspace VM menampilkan `vm <name> · <state> · <mode efektif> (cfg <mode config>) · <cycles> cyc`.
 - Kontrak akurasi: runtime interpreter selalu `FUNCTIONAL`/`DEBUG`; konfigurasi `rtl`/`cycle` ditandai di UI sebagai tidak diklaim cycle-accurate.
 - Empty state jujur: belum ada hardware model, belum ada VM, VM stopped.
+- P8 ✅ Snapshot `MIVSNAP1` v2 menyimpan state device MMIO (UART/CLINT/PLIC/block) bersama CPU + region memori; restore memvalidasi pasangan device (nama/base/size) dua arah dan menyinkronkan ulang garis IRQ.

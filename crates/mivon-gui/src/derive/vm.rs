@@ -263,6 +263,7 @@ pub struct VmSnapshotRow {
     pub valid: bool,
     pub error: Option<String>,
     pub regions: Vec<(String, u64, u64, usize)>,
+    pub devices: Vec<(String, u64, u64, usize)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1136,19 +1137,24 @@ pub fn list_snapshots(selected: Option<&VmMachineRow>) -> Vec<VmSnapshotRow> {
             .map(|d| fmt_epoch_hms(d.as_secs()))
             .unwrap_or_else(|| "—".to_string());
         let (mode, hw_rev) = read_snapshot_meta(&path);
-        let (valid, steps, cycles, error, regions) = match MachineSnapshot::load_file(&path) {
-            Ok(snap) => (
-                true,
-                snap.steps,
-                snap.cycles,
-                None,
-                snap.regions
-                    .iter()
-                    .map(|r| (r.name.clone(), r.base, r.size, r.pages.len()))
-                    .collect(),
-            ),
-            Err(e) => (false, 0, 0, Some(e), Vec::new()),
-        };
+        let (valid, steps, cycles, error, regions, devices) =
+            match MachineSnapshot::load_file(&path) {
+                Ok(snap) => (
+                    true,
+                    snap.steps,
+                    snap.cycles,
+                    None,
+                    snap.regions
+                        .iter()
+                        .map(|r| (r.name.clone(), r.base, r.size, r.pages.len()))
+                        .collect(),
+                    snap.devices
+                        .iter()
+                        .map(|d| (d.name.clone(), d.base, d.size, d.state.len()))
+                        .collect(),
+                ),
+                Err(e) => (false, 0, 0, Some(e), Vec::new(), Vec::new()),
+            };
         rows.push(VmSnapshotRow {
             name,
             file_name,
@@ -1162,6 +1168,7 @@ pub fn list_snapshots(selected: Option<&VmMachineRow>) -> Vec<VmSnapshotRow> {
             valid,
             error,
             regions,
+            devices,
         });
     }
     rows.sort_by(|a, b| a.name.cmp(&b.name));
@@ -2035,8 +2042,11 @@ impl VmRuntime {
         self.refresh_devices();
         self.sync_regs();
         self.push_event(format!(
-            "restore snapshot — {} instr / {} cyc @ 0x{:08x}",
-            snap.steps, snap.cycles, self.pc
+            "restore snapshot — {} instr / {} cyc @ 0x{:08x} ({} device MMIO)",
+            snap.steps,
+            snap.cycles,
+            self.pc,
+            snap.devices.len()
         ));
         Ok(())
     }

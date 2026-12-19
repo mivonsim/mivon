@@ -207,8 +207,8 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                             .text_color(theme::text_dim())
                             .text_size(px(theme::FONT_XS))
                             .child(format!(
-                                "Garis IRQ device MMIO (CLINT timer=7/soft=3, PLIC/block external=11) \
-                                 · rising-edge total: {}",
+                                "Garis IRQ device MMIO: CLINT timer=7/soft=3; UART→PLIC src 10, \
+                                 block→PLIC src 1, PLIC→external=11 · rising-edge total: {}",
                                 rt.map(|r| r.interrupts).unwrap_or(0)
                             )),
                     )

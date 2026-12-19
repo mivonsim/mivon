@@ -15,6 +15,9 @@
 
 use std::collections::HashMap;
 
+/// Versi blob state CLINT (bump bila layout berubah).
+const CLINT_SNAPSHOT_VER: u8 = 1;
+
 /// CLINT controller.
 pub struct Clint {
     /// MSIP (Machine Software Interrupt Pending) per hart.
@@ -176,6 +179,53 @@ impl Clint {
     pub fn mtime(&self) -> u64 {
         self.mtime
     }
+
+    /// Serialisasi state CLINT (mtime + msip/mtimecmp per hart).
+    pub fn snapshot_state(&self) -> Vec<u8> {
+        let mut w = crate::snapshot::Writer::new();
+        w.u8(CLINT_SNAPSHOT_VER);
+        w.u64(self.max_harts);
+        w.u64(self.mtime);
+        for hart in 0..self.max_harts {
+            w.u32(self.msip.get(&hart).copied().unwrap_or(0));
+            w.u64(self.mtimecmp.get(&hart).copied().unwrap_or(0));
+        }
+        w.buf
+    }
+
+    /// Restore state hasil [`Clint::snapshot_state`]; jumlah hart harus cocok.
+    pub fn restore_state(&mut self, blob: &[u8]) -> Result<(), String> {
+        use crate::snapshot::Reader;
+        let mut r = Reader::new(blob);
+        let ver = r.u8()?;
+        if ver != CLINT_SNAPSHOT_VER {
+            return Err(format!(
+                "clint snapshot: versi {} (didukung {})",
+                ver, CLINT_SNAPSHOT_VER
+            ));
+        }
+        let harts = r.u64()?;
+        if harts != self.max_harts {
+            return Err(format!(
+                "clint snapshot: max_harts {} ≠ {}",
+                harts, self.max_harts
+            ));
+        }
+        let mtime = r.u64()?;
+        let mut msip = HashMap::new();
+        let mut mtimecmp = HashMap::new();
+        for hart in 0..harts {
+            msip.insert(hart, r.u32()?);
+            mtimecmp.insert(hart, r.u64()?);
+        }
+        if !r.done() {
+            return Err("clint snapshot: byte sisa setelah state".into());
+        }
+        self.mtime = mtime;
+        self.msip = msip;
+        self.mtimecmp = mtimecmp;
+        Ok(())
+    }
 }
 
 impl Default for Clint {
@@ -225,5 +275,27 @@ mod tests {
         // Full MTIME.
         let full = clint.mtime();
         assert_eq!(full, 0xABCD_12345678);
+    }
+
+    #[test]
+    fn clint_snapshot_roundtrip() {
+        let mut clint = Clint::new(0x0200_0000, 2);
+        clint.set_msip(0, true);
+        clint.set_mtimecmp(0, 500);
+        clint.set_mtime(700);
+        let blob = clint.snapshot_state();
+
+        let mut back = Clint::new(0x0200_0000, 2);
+        back.restore_state(&blob).unwrap();
+        assert_eq!(back.mtime(), 700);
+        assert!(back.msip_pending(0));
+        assert!(!back.msip_pending(1));
+        assert!(back.timer_pending(0));
+        // Dimensi hart beda → error jelas.
+        let mut other = Clint::new(0x0200_0000, 4);
+        assert!(other
+            .restore_state(&blob)
+            .unwrap_err()
+            .contains("max_harts"));
     }
 }

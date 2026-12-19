@@ -1,8 +1,9 @@
 //! Machine snapshot — EMULATOR.md §14 (fase R5, slice pertama).
 //!
 //! Satu snapshot = state CPU (blob biner per-ISA) + seluruh region memori
-//! guest + counter langkah. Format file sendiri (little-endian, tanpa
-//! dependensi serde/bincode) — lihat `MachineSnapshot::save_file`.
+//! guest + state device MMIO + counter langkah. Format file sendiri
+//! (little-endian, tanpa dependensi serde/bincode) — lihat
+//! `MachineSnapshot::save_file`.
 //!
 //! Memori di-encode SPARSE per halaman 4 KB: halaman sepenuhnya nol tidak
 //! ditulis (RAM 2 GB berisi sedikit data → file kecil). Restore meng-zero
@@ -17,7 +18,7 @@ use std::path::Path;
 /// Magic file snapshot (`MIVSNAP1`).
 pub const MAGIC: &[u8; 8] = b"MIVSNAP1";
 /// Versi format file (bump bila layout berubah → pesan error jelas).
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 /// Ukuran halaman memori untuk encoding sparse.
 pub const PAGE: usize = 4096;
 
@@ -123,7 +124,16 @@ pub struct RegionSnapshot {
     pub pages: Vec<(u32, Vec<u8>)>,
 }
 
-/// Snapshot mesin: state CPU + memori + counter langkah kumulatif.
+/// State satu device MMIO dalam snapshot (blob milik device).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceSnapshot {
+    pub name: String,
+    pub base: u64,
+    pub size: u64,
+    pub state: Vec<u8>,
+}
+
+/// Snapshot mesin: state CPU + memori + device MMIO + counter langkah kumulatif.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineSnapshot {
     /// Instruksi kumulatif pada saat snapshot (termasuk run sebelumnya).
@@ -133,6 +143,8 @@ pub struct MachineSnapshot {
     /// Blob state CPU (format per-ISA, di-encode `CpuCore::snapshot`).
     pub cpu: Vec<u8>,
     pub regions: Vec<RegionSnapshot>,
+    /// State device MMIO yang mendukung snapshot (UART/CLINT/PLIC/block).
+    pub devices: Vec<DeviceSnapshot>,
 }
 
 impl MachineSnapshot {
@@ -165,6 +177,13 @@ impl MachineSnapshot {
                 w.u32(*idx);
                 w.blob(data);
             }
+        }
+        w.u32(self.devices.len() as u32);
+        for d in &self.devices {
+            w.string(&d.name);
+            w.u64(d.base);
+            w.u64(d.size);
+            w.blob(&d.state);
         }
         w.buf
     }
@@ -208,11 +227,26 @@ impl MachineSnapshot {
                 pages,
             });
         }
+        let nd = r.u32()? as usize;
+        let mut devices = Vec::with_capacity(nd.min(1024));
+        for _ in 0..nd {
+            let name = r.string()?;
+            let base = r.u64()?;
+            let size = r.u64()?;
+            let state = r.blob()?.to_vec();
+            devices.push(DeviceSnapshot {
+                name,
+                base,
+                size,
+                state,
+            });
+        }
         Ok(MachineSnapshot {
             steps,
             cycles,
             cpu,
             regions,
+            devices,
         })
     }
 
@@ -303,6 +337,12 @@ mod tests {
                 size: 0x2000,
                 pages: vec![(0, vec![1u8; 64]), (1, vec![2u8; PAGE])],
             }],
+            devices: vec![DeviceSnapshot {
+                name: "uart".into(),
+                base: 0x1000_0000,
+                size: 0x1000,
+                state: vec![9, 8, 7],
+            }],
         };
         let bytes = snap.to_bytes();
         let back = MachineSnapshot::from_bytes(&bytes).expect("roundtrip");
@@ -335,6 +375,7 @@ mod tests {
                 size: PAGE as u64,
                 pages: vec![(0, vec![9u8; 16])],
             }],
+            devices: Vec::new(),
         };
         snap.save_file(&path).expect("save");
         let back = MachineSnapshot::load_file(&path).expect("load");

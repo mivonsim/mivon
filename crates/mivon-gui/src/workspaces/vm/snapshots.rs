@@ -165,6 +165,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .child(common::kv(
                         "regions",
                         format!("{} → {}", base.regions.len(), cur.regions.len()),
+                    ))
+                    .child(common::kv(
+                        "devices",
+                        format!("{} → {}", base.devices.len(), cur.devices.len()),
                     ));
                 if base.name == cur.name {
                     body = body.child(
@@ -189,7 +193,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         ),
     )
     .child(toolbar(
-        "Format snapshot MIVSNAP1 (CPU + region memori)",
+        "Format snapshot MIVSNAP1 (CPU + region memori + state device MMIO)",
         div()
             .flex()
             .flex_row()
@@ -257,6 +261,23 @@ pub fn inspector(state: &GuiState, session: &DesignSession) -> AnyElement {
             .collect::<Vec<_>>()
             .join("; ")
     };
+    let devices = if s.devices.is_empty() {
+        "—".to_string()
+    } else {
+        s.devices
+            .iter()
+            .map(|(name, base, size, bytes)| {
+                format!(
+                    "{} @ {} ({}, {} B state)",
+                    name,
+                    crate::derive::vm::hex_addr(*base),
+                    crate::derive::vm::fmt_size(*size),
+                    bytes
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
     div()
         .flex()
         .flex_col()
@@ -285,6 +306,7 @@ pub fn inspector(state: &GuiState, session: &DesignSession) -> AnyElement {
                 .unwrap_or_else(|| "—".to_string()),
         ))
         .child(common::kv("regions", regions))
+        .child(common::kv("devices", devices))
         .child(common::kv(
             "current hw rev",
             session
