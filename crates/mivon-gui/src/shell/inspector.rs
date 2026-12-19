@@ -6,15 +6,17 @@ use gpui::{div, px, AnyElement, Div};
 
 use crate::app::navigation::PageId;
 use crate::app::session::DesignSession;
+use crate::app::workspace::WorkspaceShell;
 use crate::state::GuiState;
 use crate::theme;
 
 pub fn render(
     page: PageId,
     state: &GuiState,
+    shell: &WorkspaceShell,
     session: &DesignSession,
 ) -> Div {
-    let body: AnyElement = crate::workspaces::inspector(page, state, session);
+    let body: AnyElement = crate::workspaces::inspector(page, state, shell, session);
 
     div()
         .flex()

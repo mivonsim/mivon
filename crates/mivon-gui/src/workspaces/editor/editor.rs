@@ -1,0 +1,311 @@
+//! 02 — Editor: multi-tab code editor (read-only) dengan nomor baris dan
+//! highlight baris aktif.
+
+use gpui::prelude::*;
+use gpui::{div, px, AnyElement, Context, IntoElement};
+
+use crate::app::navigation::PageId;
+use crate::app::workspace::WorkspaceShell;
+use crate::app::MivonApp;
+use crate::state::GuiState;
+use crate::theme;
+
+use super::super::common;
+
+pub fn render(
+    state: &GuiState,
+    shell: &WorkspaceShell,
+    cx: &mut Context<MivonApp>,
+) -> AnyElement {
+    let Some(path) = shell.active_source.clone() else {
+        return common::page(PageId::EditorEditor, "belum ada file")
+            .child(common::empty_state(
+                "Belum ada file terbuka — pilih file di Explorer (Ctrl+O)",
+            ))
+            .into_any_element();
+    };
+
+    let mut tabs = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(theme::SP1))
+        .flex_shrink_0()
+        .px(px(theme::SP2))
+        .py(px(theme::SP1))
+        .bg(theme::surface())
+        .border_b_1()
+        .border_color(theme::border())
+        .overflow_hidden();
+    for tab in &shell.open_tabs {
+        let is_active = tab == &path;
+        let name = tab
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| tab.display().to_string());
+        let tab_path = tab.clone();
+        let mut item = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .flex_shrink_0()
+            .gap(px(theme::SP1))
+            .px(px(theme::SP2))
+            .py(px(3.0))
+            .rounded_lg()
+            .bg(if is_active {
+                theme::card()
+            } else {
+                theme::surface()
+            })
+            .border_t_1()
+            .border_color(if is_active {
+                theme::accent()
+            } else {
+                theme::surface()
+            })
+            .text_color(if is_active {
+                theme::text()
+            } else {
+                theme::text_muted()
+            })
+            .text_size(px(theme::FONT_XS))
+            .child(name);
+        if !is_active {
+            item = item.hover(|style| style.bg(theme::row_hover()));
+        }
+        tabs = tabs.child(item.on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                let _ = this.open_source(tab_path.clone());
+                cx.notify();
+            }),
+        ));
+    }
+
+    let body = if let Some(error) = shell.source_error() {
+        div()
+            .px(px(theme::SP3))
+            .py(px(theme::SP2))
+            .text_color(theme::danger())
+            .text_size(px(theme::FONT_SM))
+            .child(format!("ERR {}", error))
+            .into_any_element()
+    } else if let Some(text) = shell.source_text() {
+        let total_lines = text.lines().count();
+        let max_lines = 500usize;
+        let active_line = state.editor_cursor_line.min(total_lines.saturating_sub(1));
+        let mut lines_col = div().flex().flex_col();
+        for (idx, line) in text.lines().take(max_lines).enumerate() {
+            let is_active = idx == active_line;
+            let line_text = line.to_string();
+            let line_no = idx;
+            let mut row = div()
+                .flex()
+                .flex_row()
+                .flex_shrink_0()
+                .w_full()
+                .bg(if is_active {
+                    theme::accent_soft()
+                } else {
+                    theme::bg()
+                })
+                .border_l_2()
+                .border_color(if is_active {
+                    theme::accent()
+                } else {
+                    theme::bg()
+                });
+            row = row.on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    this.set_cursor(line_no, 0);
+                    cx.notify();
+                }),
+            );
+            lines_col = lines_col.child(
+                row.child(
+                    div()
+                        .w(px(44.0))
+                        .flex_shrink_0()
+                        .pr(px(theme::SP2))
+                        .text_color(theme::text_dim())
+                        .text_size(px(theme::FONT_SM))
+                        .child(format!("{:>4}", idx + 1)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_color(theme::text())
+                        .text_size(px(theme::FONT_SM))
+                        .child(line_text),
+                ),
+            );
+        }
+        let mut col = div().flex().flex_col().flex_1().min_h(px(0.0));
+        if total_lines > max_lines {
+            col = col.child(
+                div()
+                    .flex_shrink_0()
+                    .px(px(theme::SP3))
+                    .py(px(2.0))
+                    .text_color(theme::text_dim())
+                    .text_size(px(theme::FONT_XS))
+                    .child(format!(
+                        "… {} baris lainnya tidak dirender (batas {} baris)",
+                        total_lines - max_lines,
+                        max_lines
+                    )),
+            );
+        }
+        col = col.child(
+            div()
+                .id("editor-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_y_scroll()
+                .child(lines_col),
+        );
+        col.into_any_element()
+    } else {
+        common::empty_state("File kosong").into_any_element()
+    };
+
+    let title = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.display().to_string());
+
+    common::page(PageId::EditorEditor, format!("read-only · {}", title))
+        .child(tabs)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h(px(0.0))
+                .child(body),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(theme::SP2))
+                .flex_shrink_0()
+                .px(px(theme::SP3))
+                .py(px(2.0))
+                .bg(theme::surface())
+                .border_t_1()
+                .border_color(theme::border())
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_XS))
+                .child(format!(
+                    "Ln {} · Col {}",
+                    state.editor_cursor_line + 1,
+                    state.editor_cursor_col + 1
+                ))
+                .child("Spaces: 2 · SystemVerilog"),
+        )
+        .into_any_element()
+}
+
+/// Token identifier di posisi (line, col) 0-based pada teks sumber.
+pub fn token_at(text: &str, line: usize, col: usize) -> Option<String> {
+    let line_text = text.lines().nth(line)?;
+    let bytes = line_text.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    let col = col.min(bytes.len().saturating_sub(1));
+    let is_word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$';
+    if !is_word(bytes[col]) {
+        return None;
+    }
+    let mut start = col;
+    while start > 0 && is_word(bytes[start - 1]) {
+        start -= 1;
+    }
+    let mut end = col + 1;
+    while end < bytes.len() && is_word(bytes[end]) {
+        end += 1;
+    }
+    Some(line_text[start..end].to_string())
+}
+
+pub fn inspector(
+    state: &GuiState,
+    shell: &WorkspaceShell,
+) -> AnyElement {
+    let token = shell
+        .source_text
+        .as_deref()
+        .and_then(|t| token_at(t, state.editor_cursor_line, state.editor_cursor_col))
+        .unwrap_or_else(|| "—".to_string());
+    let info = state.compile_info.as_ref().and_then(|ci| {
+        ci.signal_info.get(&token).cloned().map(|(kind, width)| (kind, width))
+    });
+    let param = state
+        .compile_info
+        .as_ref()
+        .and_then(|ci| ci.param_index.iter().find(|p| p.name == token));
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .gap(px(theme::SP1))
+        .child(common::kv(
+            "Cursor",
+            format!(
+                "Ln {} Col {}",
+                state.editor_cursor_line + 1,
+                state.editor_cursor_col + 1
+            ),
+        ))
+        .child(common::kv("Token", token.clone()))
+        .child(common::kv(
+            "Scope",
+            state
+                .design
+                .as_ref()
+                .map(|d| d.top.name.to_string())
+                .unwrap_or_else(|| "—".to_string()),
+        ));
+    if let Some((kind, width)) = info {
+        col = col
+            .child(common::kv("Type", format!("{} ({} bit)", kind, width)));
+    }
+    if let Some(p) = param {
+        col = col.child(common::kv("Parameter", p.module.clone()));
+    }
+    if let Some(sym) = state
+        .compile_info
+        .as_ref()
+        .and_then(|ci| ci.symbol_files.get(&token))
+    {
+        col = col.child(common::kv("Decl file", sym.display().to_string()));
+    }
+    col.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_at_extracts_identifier_under_cursor() {
+        let text = "module chip_top (\n  input logic clk\n);\n";
+        assert_eq!(token_at(text, 0, 8).as_deref(), Some("chip_top"));
+        assert_eq!(token_at(text, 1, 16).as_deref(), Some("clk"));
+        assert_eq!(token_at(text, 0, 3), Some("module".to_string()));
+    }
+
+    #[test]
+    fn token_at_returns_none_on_punctuation() {
+        let text = "assign a = b;\n";
+        assert_eq!(token_at(text, 0, 7), Some("a".to_string()));
+        assert_eq!(token_at(text, 0, 8), None);
+    }
+}

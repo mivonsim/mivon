@@ -435,12 +435,14 @@ impl MivonApp {
                                             .child(workspaces::render(
                                                 page,
                                                 &mut self.inner.state,
+                                                &self.inner.workspace,
                                                 cx,
                                             )),
                                     )
                                     .child(shell::inspector::render(
                                         page,
                                         &self.inner.state,
+                                        &self.inner.workspace,
                                         &self.inner.session,
                                     )),
                             )
@@ -511,6 +513,19 @@ impl MivonApp {
 
     pub(crate) fn select_row(&mut self, row: crate::state::SelectedRow) {
         self.inner.state.selected_row = Some(row);
+    }
+
+    /// Pindah ke baris tertentu (0-based) di Editor.
+    pub(crate) fn goto_line(&mut self, line: usize) {
+        self.inner.state.editor_cursor_line = line;
+        self.inner.state.editor_cursor_col = 0;
+        self.inner.workspace.set_page(PageId::EditorEditor);
+    }
+
+    /// Set posisi kursor editor (0-based).
+    pub(crate) fn set_cursor(&mut self, line: usize, col: usize) {
+        self.inner.state.editor_cursor_line = line;
+        self.inner.state.editor_cursor_col = col;
     }
 }
 

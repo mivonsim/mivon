@@ -42,6 +42,8 @@ pub struct WorkspaceShell {
     pub active_source: Option<PathBuf>,
     pub source_text: Option<String>,
     pub source_error: Option<String>,
+    /// Tab file yang pernah dibuka (urut buka, tanpa duplikat).
+    pub open_tabs: Vec<PathBuf>,
 }
 
 impl Default for WorkspaceShell {
@@ -61,6 +63,7 @@ impl WorkspaceShell {
             active_source: None,
             source_text: None,
             source_error: None,
+            open_tabs: Vec::new(),
         }
     }
 
@@ -98,6 +101,9 @@ impl WorkspaceShell {
         self.active_source = Some(path.clone());
         self.source_text = None;
         self.source_error = None;
+        if !self.open_tabs.contains(&path) {
+            self.open_tabs.push(path.clone());
+        }
 
         match std::fs::read_to_string(&path) {
             Ok(source) => {

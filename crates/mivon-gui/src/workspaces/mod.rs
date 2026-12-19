@@ -11,6 +11,7 @@ use gpui::Context;
 
 use crate::app::navigation::{PageId, WorkspaceId};
 use crate::app::session::DesignSession;
+use crate::app::workspace::WorkspaceShell;
 use crate::app::MivonApp;
 use crate::state::GuiState;
 
@@ -18,13 +19,14 @@ use crate::state::GuiState;
 pub fn render(
     page: PageId,
     state: &mut GuiState,
+    shell: &WorkspaceShell,
     cx: &mut Context<MivonApp>,
 ) -> AnyElement {
     match page.workspace() {
-        WorkspaceId::Editor => editor::render(page, state, cx),
-        WorkspaceId::Simulation => simulation::render(page, state, cx),
-        WorkspaceId::Synthesis => synthesis::render(page, state, cx),
-        WorkspaceId::Vm => vm::render(page, state, cx),
+        WorkspaceId::Editor => editor::render(page, state, shell, cx),
+        WorkspaceId::Simulation => simulation::render(page, state, shell, cx),
+        WorkspaceId::Synthesis => synthesis::render(page, state, shell, cx),
+        WorkspaceId::Vm => vm::render(page, state, shell, cx),
     }
 }
 
@@ -32,12 +34,13 @@ pub fn render(
 pub fn inspector(
     page: PageId,
     state: &GuiState,
+    shell: &WorkspaceShell,
     session: &DesignSession,
 ) -> AnyElement {
     match page.workspace() {
-        WorkspaceId::Editor => editor::inspector(page, state, session),
-        WorkspaceId::Simulation => simulation::inspector(page, state, session),
-        WorkspaceId::Synthesis => synthesis::inspector(page, state, session),
-        WorkspaceId::Vm => vm::inspector(page, state, session),
+        WorkspaceId::Editor => editor::inspector(page, state, shell, session),
+        WorkspaceId::Simulation => simulation::inspector(page, state, shell, session),
+        WorkspaceId::Synthesis => synthesis::inspector(page, state, shell, session),
+        WorkspaceId::Vm => vm::inspector(page, state, shell, session),
     }
 }

@@ -135,3 +135,7 @@ Kemampuan:
 - Setelah apply, source revision naik → artifact lama ditandai `STALE`.
 - Bila target tidak ditemukan / belum ada project: empty state jujur.
 - Tidak ada perubahan otomatis tanpa persetujuan pengguna.
+
+## Status implementasi
+
+- P1 ✅ 05 Code Intelligence (kandidat autocomplete, type resolution, port top module), 06 Lint & Diagnostics (gabungan diagnostik + klik ke source), 07 Dependency Graph (tree + deteksi cycle), 08 Refactoring (preview rename + import management).

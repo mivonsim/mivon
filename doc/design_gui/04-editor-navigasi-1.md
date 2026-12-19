@@ -111,3 +111,7 @@ Semua halaman memakai shell yang sama (lihat `02-global-shell.md` dan
 - Keyboard: `↑/↓` pilih, `Enter` buka, `Tab` pindah kategori.
 - Sumber: index simbol parser/elaborator (nyata), bukan hardcode.
 - Empty state: `Tidak ada symbol cocok`.
+
+## Status implementasi
+
+- P1 ✅ 01 Explorer, 02 Editor (tab + nomor baris + highlight baris aktif), 03 Outline (ekstraksi deklarasi source), 04 Symbol Search (index compile nyata).

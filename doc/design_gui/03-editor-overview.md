@@ -95,3 +95,7 @@ Verilog, dan SVH. Editor **tidak** menjalankan simulasi atau synthesis.
 | Belum ada file terbuka | Tab kosong + hint `Ctrl+P untuk membuka file` |
 | LSP belum aktif | Status bar `LSP ○`, inspector menampilkan data statis parser |
 | File gagal dibaca | Banner `ERR` di atas canvas dengan path + pesan |
+
+## Status implementasi
+
+- P1 ✅ Workspace EDITOR aktif: sidebar file tree (Explorer), tab multi-file (`WorkspaceShell.open_tabs`), shell 5 zona.

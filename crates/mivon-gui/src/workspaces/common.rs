@@ -146,3 +146,77 @@ fn artifact_label(session: &DesignSession, kind: ArtifactKind) -> String {
         None => "—".to_string(),
     }
 }
+
+/// Sel tabel dengan lebar tetap.
+pub fn col(label: impl Into<String>, width: f32) -> Div {
+    div()
+        .w(px(width))
+        .flex_shrink_0()
+        .truncate()
+        .child(label.into())
+}
+
+/// Sel tabel fleksibel (mengisi sisa lebar).
+pub fn flex_cell(text: impl Into<String>) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(0.0))
+        .truncate()
+        .child(text.into())
+}
+
+/// Kumpulkan path file dari pohon `FileNode` (DFS, dibatasi `limit`).
+pub fn collect_files(
+    nodes: &[crate::backend::FileNode],
+    out: &mut Vec<std::path::PathBuf>,
+    limit: usize,
+) {
+    if out.len() >= limit {
+        return;
+    }
+    for node in nodes {
+        if out.len() >= limit {
+            return;
+        }
+        if node.is_dir {
+            collect_files(&node.children, out, limit);
+        } else {
+            out.push(node.path.clone());
+        }
+    }
+}
+
+/// Label relatif terhadap project root (fallback path penuh).
+pub fn rel_path(
+    path: &std::path::Path,
+    root: Option<&std::path::Path>,
+) -> String {
+    root.and_then(|r| path.strip_prefix(r).ok())
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
+/// Role ringkas file untuk badge (berdasarkan nama ekstensi & heuristik).
+pub fn file_role(path: &std::path::Path) -> &'static str {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if ext == "svh" || ext == "vh" || ext == "h" {
+        "inc"
+    } else if name.starts_with("tb") || name.contains("testbench") || name.contains("_tb") {
+        "tb"
+    } else if name.contains("pkg") {
+        "pkg"
+    } else if ext == "sv" || ext == "v" {
+        "rtl"
+    } else {
+        "file"
+    }
+}

@@ -1267,6 +1267,10 @@ pub enum SelectedRow {
     Signal(String),
     CoverageBin(String),
     Failure(String),
+    Diagnostic(usize),
+    Symbol(String),
+    Outline(usize),
+    File(String),
 }
 
 /// State utama GUI.
