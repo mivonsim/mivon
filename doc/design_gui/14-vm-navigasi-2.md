@@ -193,3 +193,14 @@
 - Ringkasan run VM: state, cycles, instruksi, interrupt, mode, boot stages.
 - Daftar error/warning runtime.
 - Export laporan (desain tombol; implementasi menyusul).
+
+## Status implementasi
+
+- ✅ Implementasi P4 selesai untuk Device Tree, Boot, Storage, Network, Runtime Monitor, Hardware Debugger, Snapshots, Reports.
+- Device Tree: mode Tree/DTS, expand/collapse, export FDT ke `device-tree.dtb` (`FdtBuilder`).
+- Boot: scan ELF/raw `.bin`/ISO (ISO valid tapi runtime GUI baru mendukung ELF/raw `.bin`), boot stage nyata dari `VmRuntime`.
+- Storage: daftar image dari config machine; statistik I/O `—` (I/O belum tersedia).
+- Network: empty state jujur bila `[network] controller` belum dikonfigurasi.
+- Runtime Monitor + Hardware Debugger: register file 32 reg, PC/SP, console, recent events, breakpoint, hex dump memori, bus trace, IRQ list; mode efektif selalu `FUNCTIONAL`/`DEBUG`.
+- Snapshots: simpan `.mivsnap` + metadata `.json` (`mode`, `hw_rev`), restore, hapus (konfirmasi dua klik), compare delta cycles/steps/size.
+- Reports: export `vm_report.txt` berisi ringkasan runtime + hardware model.

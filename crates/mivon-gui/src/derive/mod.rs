@@ -9,6 +9,7 @@ pub mod fsm;
 pub mod metrics;
 pub mod signals;
 pub mod synth;
+pub mod vm;
 
 pub use analysis::{coverage_bins, failures, verification};
 pub use env::tool_environment;

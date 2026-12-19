@@ -147,6 +147,7 @@ impl MivonApp {
         if state.project_root.is_some() {
             crate::state::save_workspace(&mut state);
         }
+        state.refresh_vm();
         Self {
             inner: Box::new(MivonAppImpl {
                 state,
@@ -187,6 +188,7 @@ impl MivonApp {
                     inner.state.design = Some(design);
                     inner.state.compile_info = Some(info);
                     inner.session.record(ArtifactKind::Elaborated, "compile");
+                    inner.state.refresh_vm();
                     inner.state.log("✅ Compile selesai");
                 }
                 Err(diags) => {
@@ -415,6 +417,11 @@ impl MivonApp {
                     .flex_1()
                     .min_h(px(0.0))
                     .child(shell::sidebar::render(&self.inner.workspace, cx))
+                    .child(if self.inner.workspace.active_workspace == WorkspaceId::Vm {
+                        workspaces::vm::sidebar(&self.inner.state, cx).into_any_element()
+                    } else {
+                        div().into_any_element()
+                    })
                     .child(
                         div()
                             .flex()
@@ -472,10 +479,16 @@ impl MivonApp {
 
     pub(crate) fn navigate(&mut self, page: PageId) {
         self.inner.workspace.set_page(page);
+        if page.workspace() == WorkspaceId::Vm {
+            self.inner.state.refresh_vm();
+        }
     }
 
     pub(crate) fn set_workspace(&mut self, ws: WorkspaceId) {
         self.inner.workspace.set_workspace(ws);
+        if ws == WorkspaceId::Vm {
+            self.inner.state.refresh_vm();
+        }
     }
 
     pub(crate) fn set_bottom_tab(&mut self, tab: crate::app::workspace::BottomTab) {
@@ -535,6 +548,10 @@ impl MivonApp {
     }
 
     /// Akses state mutable untuk halaman workspace (mis. cursor waveform).
+    pub(crate) fn state(&self) -> &GuiState {
+        &self.inner.state
+    }
+
     pub(crate) fn state_mut(&mut self) -> &mut GuiState {
         &mut self.inner.state
     }
@@ -618,6 +635,401 @@ impl MivonApp {
         self.inner
             .state
             .log(format!("💾 Laporan sintesis: {}", path.display()));
+        Ok(path)
+    }
+
+    // ── Aksi workspace VM ──
+
+    fn vm_ensure_runtime(&mut self) -> Result<String, String> {
+        let Some(sel) = self.inner.state.vm_data.selected.clone() else {
+            return Err("Belum ada VM — buat instance di VM Manager".into());
+        };
+        if self
+            .inner
+            .state
+            .vm_runtime
+            .as_ref()
+            .map(|rt| rt.machine_name == sel.name)
+            .unwrap_or(false)
+        {
+            return Ok(sel.name);
+        }
+        let idx = self.inner.state.vm_boot_selected;
+        let boot = self
+            .inner
+            .state
+            .vm_data
+            .boot_images
+            .get(idx)
+            .or_else(|| self.inner.state.vm_data.boot_images.first())
+            .cloned();
+        let boot_path = boot.as_ref().filter(|b| b.valid).map(|b| b.path.clone());
+        let rt = crate::derive::vm::VmRuntime::build(
+            &sel.dir,
+            &sel.name,
+            boot_path.as_deref(),
+            sel.mode_config,
+        )?;
+        self.inner.state.vm_runtime = Some(Box::new(rt));
+        Ok(sel.name)
+    }
+
+    pub(crate) fn vm_select(&mut self, name: String) {
+        self.inner.state.vm_selected = Some(name);
+        self.inner.state.vm_pending_delete = None;
+        self.inner.state.refresh_vm();
+    }
+
+    pub(crate) fn vm_new(&mut self) {
+        let arch = self
+            .inner
+            .state
+            .vm_data
+            .hardware
+            .cpu
+            .as_ref()
+            .map(|c| c.arch.clone())
+            .or_else(|| {
+                self.inner
+                    .state
+                    .vm_data
+                    .selected
+                    .as_ref()
+                    .map(|m| m.architecture.clone())
+            })
+            .filter(|a| a != "—")
+            .unwrap_or_else(|| "riscv32".to_string());
+        let existing: Vec<String> = self
+            .inner
+            .state
+            .vm_data
+            .machines
+            .iter()
+            .map(|m| m.name.clone())
+            .collect();
+        let name = crate::derive::vm::next_machine_name(&existing, "vm");
+        let ram_base = mivon_vm::config::default_ram_base(Some(&arch));
+        match crate::derive::vm::create_machine(
+            self.inner.state.project_root.as_deref(),
+            &name,
+            &arch,
+            "generic",
+            ram_base,
+            128 * 1024,
+            64 * 1024,
+            "functional",
+        ) {
+            Ok(()) => {
+                self.inner.state.vm_selected = Some(name.clone());
+                self.inner
+                    .state
+                    .log(format!("✅ VM '{}' dibuat ({})", name, arch));
+                self.inner.session.record(ArtifactKind::Vm, "vm create");
+                self.inner.state.refresh_vm();
+            }
+            Err(e) => self.inner.state.log(format!("❌ VM create gagal: {}", e)),
+        }
+    }
+
+    pub(crate) fn vm_clone(&mut self) {
+        let Some(src) = self.inner.state.vm_data.selected.as_ref().map(|m| m.name.clone()) else {
+            self.inner.state.log("❌ Pilih VM dulu untuk clone");
+            return;
+        };
+        let existing: Vec<String> = self
+            .inner
+            .state
+            .vm_data
+            .machines
+            .iter()
+            .map(|m| m.name.clone())
+            .collect();
+        let dst = crate::derive::vm::next_machine_name(&existing, &src);
+        match crate::derive::vm::clone_machine(
+            self.inner.state.project_root.as_deref(),
+            &src,
+            &dst,
+        ) {
+            Ok(()) => {
+                self.inner.state.vm_selected = Some(dst.clone());
+                self.inner
+                    .state
+                    .log(format!("✅ VM '{}' di-clone → '{}'", src, dst));
+                self.inner.state.refresh_vm();
+            }
+            Err(e) => self.inner.state.log(format!("❌ VM clone gagal: {}", e)),
+        }
+    }
+
+    pub(crate) fn vm_delete(&mut self, name: &str) {
+        match crate::derive::vm::delete_machine(self.inner.state.project_root.as_deref(), name) {
+            Ok(()) => {
+                if self.inner.state.vm_selected.as_deref() == Some(name) {
+                    self.inner.state.vm_selected = None;
+                }
+                if self
+                    .inner
+                    .state
+                    .vm_runtime
+                    .as_ref()
+                    .map(|rt| rt.machine_name == name)
+                    .unwrap_or(false)
+                {
+                    self.inner.state.vm_runtime = None;
+                }
+                self.inner.state.vm_pending_delete = None;
+                self.inner.state.log(format!("🗑 VM '{}' dihapus", name));
+                self.inner.state.refresh_vm();
+            }
+            Err(e) => self.inner.state.log(format!("❌ VM delete gagal: {}", e)),
+        }
+    }
+
+    pub(crate) fn vm_start(&mut self) {
+        if let Err(e) = self.vm_ensure_runtime() {
+            self.inner.state.log(format!("❌ VM start gagal: {}", e));
+            return;
+        }
+        let breakpoints = self.inner.state.breakpoints.clone();
+        let outcome = {
+            let Some(rt) = self.inner.state.vm_runtime.as_mut() else {
+                return;
+            };
+            let steps = rt.max_chunk;
+            rt.start(&breakpoints, steps).map(|_| {
+                (
+                    rt.machine_name.clone(),
+                    rt.instructions,
+                    rt.cycles,
+                    rt.pc,
+                    rt.state.label(),
+                )
+            })
+        };
+        match outcome {
+            Ok((name, instr, cycles, pc, state)) => {
+                self.inner.state.log(format!(
+                    "▶ VM '{}' — {} instr / {} cyc @ 0x{:08x} ({})",
+                    name, instr, cycles, pc, state
+                ));
+                let _ = crate::derive::vm::set_machine_status(
+                    self.inner.state.project_root.as_deref(),
+                    &name,
+                    true,
+                );
+                self.inner.session.record(ArtifactKind::Vm, "vm start");
+            }
+            Err(e) => self.inner.state.log(format!("❌ VM start: {}", e)),
+        }
+        self.inner.state.refresh_vm();
+    }
+
+    pub(crate) fn vm_pause(&mut self) {
+        let outcome = self.inner.state.vm_runtime.as_mut().map(|rt| {
+            rt.pause();
+            (rt.machine_name.clone(), rt.pc)
+        });
+        if let Some((name, pc)) = outcome {
+            self.inner
+                .state
+                .log(format!("⏸ VM '{}' paused @ 0x{:08x}", name, pc));
+            let _ = crate::derive::vm::set_machine_status(
+                self.inner.state.project_root.as_deref(),
+                &name,
+                false,
+            );
+        }
+        self.inner.state.refresh_vm();
+    }
+
+    pub(crate) fn vm_step(&mut self) {
+        if let Err(e) = self.vm_ensure_runtime() {
+            self.inner.state.log(format!("❌ VM step gagal: {}", e));
+            return;
+        }
+        let breakpoints = self.inner.state.breakpoints.clone();
+        let outcome = {
+            let Some(rt) = self.inner.state.vm_runtime.as_mut() else {
+                return;
+            };
+            rt.step(&breakpoints).map(|_| {
+                (
+                    rt.machine_name.clone(),
+                    rt.instructions,
+                    rt.pc,
+                    rt.state.label(),
+                )
+            })
+        };
+        match outcome {
+            Ok((name, instr, pc, state)) => {
+                self.inner.state.log(format!(
+                    "⏭ VM '{}' step → {} instr @ 0x{:08x} ({})",
+                    name, instr, pc, state
+                ));
+                let _ = crate::derive::vm::set_machine_status(
+                    self.inner.state.project_root.as_deref(),
+                    &name,
+                    false,
+                );
+            }
+            Err(e) => self.inner.state.log(format!("❌ VM step: {}", e)),
+        }
+        self.inner.state.refresh_vm();
+    }
+
+    pub(crate) fn vm_reset(&mut self) {
+        let outcome = match self.inner.state.vm_runtime.as_mut() {
+            Some(rt) => rt.reset().map(|_| (rt.machine_name.clone(), rt.pc)),
+            None => Err("VM belum berjalan — Start dulu".to_string()),
+        };
+        match outcome {
+            Ok((name, pc)) => {
+                self.inner
+                    .state
+                    .log(format!("⟲ VM '{}' reset @ 0x{:08x}", name, pc));
+                let _ = crate::derive::vm::set_machine_status(
+                    self.inner.state.project_root.as_deref(),
+                    &name,
+                    false,
+                );
+            }
+            Err(e) => self.inner.state.log(format!("❌ VM reset: {}", e)),
+        }
+        self.inner.state.refresh_vm();
+    }
+
+    pub(crate) fn vm_save_snapshot(&mut self) {
+        if let Err(e) = self.vm_ensure_runtime() {
+            self.inner.state.log(format!("❌ Snapshot gagal: {}", e));
+            return;
+        }
+        let Some(sel) = self.inner.state.vm_data.selected.clone() else {
+            self.inner.state.log("❌ Belum ada VM");
+            return;
+        };
+        let snap_res = match self.inner.state.vm_runtime.as_ref() {
+            Some(rt) => rt.snapshot(),
+            None => Err("VM belum berjalan — Start dulu".to_string()),
+        };
+        let snap = match snap_res {
+            Ok(s) => s,
+            Err(e) => {
+                self.inner.state.log(format!("❌ Snapshot gagal: {}", e));
+                return;
+            }
+        };
+        let cycles = snap.cycles;
+        let base_name = format!("snap-{}", cycles);
+        let mut name = base_name.clone();
+        let mut idx = 2;
+        while self.inner.state.vm_data.snapshots.iter().any(|s| s.name == name) {
+            name = format!("{}-{}", base_name, idx);
+            idx += 1;
+        }
+        let mode = self
+            .inner
+            .state
+            .vm_runtime
+            .as_ref()
+            .map(|rt| rt.mode_effective)
+            .unwrap_or(sel.mode_effective);
+        match crate::derive::vm::save_snapshot(
+            &sel.dir,
+            &name,
+            &snap,
+            mode,
+            self.inner.session.source_rev,
+        ) {
+            Ok(path) => {
+                self.inner
+                    .state
+                    .log(format!("📷 Snapshot '{}' disimpan: {}", name, path.display()));
+                self.inner.state.refresh_vm();
+            }
+            Err(e) => self.inner.state.log(format!("❌ Snapshot gagal: {}", e)),
+        }
+    }
+
+    pub(crate) fn vm_restore_snapshot(&mut self, file_name: &str) {
+        let Some(sel) = self.inner.state.vm_data.selected.clone() else {
+            self.inner.state.log("❌ Belum ada VM");
+            return;
+        };
+        let path = sel.dir.join("snapshots").join(file_name);
+        let snap = match mivon_vm::snapshot::MachineSnapshot::load_file(&path) {
+            Ok(s) => s,
+            Err(e) => {
+                self.inner.state.log(format!("❌ Restore gagal: {}", e));
+                return;
+            }
+        };
+        if let Err(e) = self.vm_ensure_runtime() {
+            self.inner.state.log(format!("❌ Restore gagal: {}", e));
+            return;
+        }
+        let outcome = self
+            .inner
+            .state
+            .vm_runtime
+            .as_mut()
+            .map(|rt| rt.restore(&snap).map(|_| (rt.pc, rt.cycles)));
+        match outcome {
+            Some(Ok((pc, cycles))) => {
+                self.inner.state.log(format!(
+                    "♻ Snapshot '{}' dipulihkan — {} cyc @ 0x{:08x}",
+                    file_name, cycles, pc
+                ));
+                let _ = crate::derive::vm::set_machine_status(
+                    self.inner.state.project_root.as_deref(),
+                    &sel.name,
+                    false,
+                );
+            }
+            Some(Err(e)) => self.inner.state.log(format!("❌ Restore gagal: {}", e)),
+            None => self.inner.state.log("❌ Restore gagal: runtime tidak tersedia"),
+        }
+        self.inner.state.refresh_vm();
+    }
+
+    pub(crate) fn vm_delete_snapshot(&mut self, file_name: &str) {
+        let Some(sel) = self.inner.state.vm_data.selected.clone() else {
+            return;
+        };
+        match crate::derive::vm::delete_snapshot(&sel.dir, file_name) {
+            Ok(()) => {
+                self.inner.state.vm_pending_snapshot_delete = None;
+                self.inner
+                    .state
+                    .log(format!("🗑 Snapshot '{}' dihapus", file_name));
+                self.inner.state.refresh_vm();
+            }
+            Err(e) => self.inner.state.log(format!("❌ Hapus snapshot gagal: {}", e)),
+        }
+    }
+
+    pub(crate) fn vm_export_report(&mut self) -> Result<std::path::PathBuf, String> {
+        let text = crate::derive::vm::build_report(&self.inner.state);
+        let dir = self
+            .inner
+            .state
+            .project_root
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+        let path = dir.join("vm_report.txt");
+        std::fs::write(&path, text)
+            .map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
+        self.inner
+            .state
+            .log(format!("💾 Laporan VM: {}", path.display()));
+        Ok(path)
+    }
+
+    pub(crate) fn vm_export_dtb(&mut self) -> Result<std::path::PathBuf, String> {
+        let path = crate::derive::vm::export_dtb(&self.inner.state)?;
+        self.inner
+            .state
+            .log(format!("💾 Device tree diekspor: {}", path.display()));
         Ok(path)
     }
 }

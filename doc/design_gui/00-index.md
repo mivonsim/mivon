@@ -91,7 +91,7 @@ Total: **8 + 12 + 14 + 16 = 50 fitur navigasi**.
 | P1 | Editor (8 halaman aktif) | ✅ selesai |
 | P2 | Simulation (12 halaman aktif) | ✅ selesai |
 | P3 | Synthesis (14 halaman aktif) | ✅ selesai |
-| P4 | VM (16 halaman aktif) | ⏳ belum |
+| P4 | VM (16 halaman aktif) | ✅ selesai |
 | P5 | Integration (shared state, artifact revision, stale tracking) | ⏳ belum |
 | P6 | Enterprise polish (performance, persistence, diagnostics) | ⏳ belum |
 

@@ -18,6 +18,7 @@ mivon-sir = { path = "../mivon-sir" }
 mivon-netlist = { path = "../mivon-netlist" }
 mivon-tech = { path = "../mivon-tech" }
 mivon-timing = { path = "../mivon-timing" }
+mivon-vm = { path = "../mivon-vm" }
 mivon-formal = { path = "../mivon-formal", features = ["formal"] }
 
 # Native GUI: gpui-kit (windowed, GPU-accelerated, tidak lagi ratatui TUI)

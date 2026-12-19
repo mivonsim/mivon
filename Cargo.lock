@@ -4039,6 +4039,7 @@ dependencies = [
  "mivon-synth",
  "mivon-tech",
  "mivon-timing",
+ "mivon-vm",
  "rayon",
  "serde",
  "serde_json",

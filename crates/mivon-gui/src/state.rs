@@ -1444,6 +1444,19 @@ pub enum SelectedRow {
     SynthCellType(String),
     NetlistCell(String),
     TimingPath(usize),
+    VmMachine(String),
+    VmDevice(String),
+    VmMemory(String),
+    VmClock(String),
+    VmReset(String),
+    VmRegister(String),
+    VmBusSlave(String),
+    VmBusTransaction(usize),
+    VmTreeNode(String),
+    VmBootImage(usize),
+    VmSnapshot(String),
+    VmStorage(String),
+    VmNic(String),
 }
 
 /// State utama GUI.
@@ -1546,6 +1559,19 @@ pub struct GuiState {
     pub hierarchy_collapsed: std::collections::HashSet<String>,
     /// Netlist Viewer: true = schematic, false = tabel.
     pub netlist_schematic: bool,
+    // ── Workspace VM ──
+    pub vm_data: crate::derive::vm::VmData,
+    pub vm_selected: Option<String>,
+    pub vm_filter: String,
+    pub vm_runtime: Option<Box<crate::derive::vm::VmRuntime>>,
+    pub vm_debug_tab: crate::derive::vm::VmDebugTab,
+    pub vm_mem_addr: Option<u64>,
+    pub vm_pending_delete: Option<String>,
+    pub vm_pending_snapshot_delete: Option<String>,
+    pub vm_compare_snapshot: Option<String>,
+    pub vm_tree_dts: bool,
+    pub vm_tree_collapsed: std::collections::HashSet<String>,
+    pub vm_boot_selected: usize,
     pub formal_report: Option<FormalReport>,
 
     // ── Verification ──
@@ -1669,6 +1695,18 @@ impl GuiState {
             synth_filter: String::new(),
             hierarchy_collapsed: std::collections::HashSet::new(),
             netlist_schematic: true,
+            vm_data: crate::derive::vm::VmData::default(),
+            vm_selected: None,
+            vm_filter: String::new(),
+            vm_runtime: None,
+            vm_debug_tab: crate::derive::vm::VmDebugTab::default(),
+            vm_mem_addr: None,
+            vm_pending_delete: None,
+            vm_pending_snapshot_delete: None,
+            vm_compare_snapshot: None,
+            vm_tree_dts: false,
+            vm_tree_collapsed: std::collections::HashSet::new(),
+            vm_boot_selected: 0,
             formal_report: None,
             test_runs: Vec::new(),
             checker_results: Vec::new(),
@@ -1700,6 +1738,29 @@ impl GuiState {
         let msg = msg.into();
         self.debug_events.push(msg.clone());
         // TODO: tambahkan ke console panel untuk tampilan visual
+    }
+
+    /// Runtime VM aktif hanya bila mesinnya sama dengan VM terpilih.
+    pub fn vm_active_runtime(&self) -> Option<&crate::derive::vm::VmRuntime> {
+        let selected = self.vm_selected.as_deref()?;
+        self.vm_runtime
+            .as_deref()
+            .filter(|rt| rt.machine_name == selected)
+    }
+
+    /// Muat ulang data VM nyata (MHIR, daftar machine, snapshot, boot image,
+    /// device tree) dari disk. Seleksi dipertahankan bila masih ada.
+    pub fn refresh_vm(&mut self) {
+        let data = crate::derive::vm::vm_data(self);
+        let selection_valid = self
+            .vm_selected
+            .as_deref()
+            .map(|name| data.machines.iter().any(|m| m.name == name))
+            .unwrap_or(false);
+        if !selection_valid {
+            self.vm_selected = data.selected.as_ref().map(|m| m.name.clone());
+        }
+        self.vm_data = data;
     }
 
     pub fn add_breakpoint(&mut self, spec: &str) {

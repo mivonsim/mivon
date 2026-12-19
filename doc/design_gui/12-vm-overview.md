@@ -100,3 +100,12 @@ Setiap tampilan runtime wajib menampilkan badge mode aktif + label akurasi.
 | Belum ada VM | `Belum ada VM — buat instance di VM Manager` |
 | VM stopped | Runtime: `VM berhenti — Start untuk menjalankan` |
 | Belum ada snapshot | Snapshots: `Belum ada snapshot` |
+
+## Status implementasi
+
+- ✅ Implementasi P4 selesai (`workspaces/vm/overview.rs`, `derive/vm.rs`).
+- Kartu ringkasan memakai data nyata: jumlah VM dari `Manager::list`, status runtime interpreter, hardware model dari MHIR, artefak sesi (`DesignSession`).
+- Toolbar Start/Pause/Reset menjalankan `VmRuntime` (interpreter RV32/RV64); badge mode + label akurasi tampil di Overview, Runtime Monitor, dan Reports.
+- Status bar workspace VM menampilkan `vm <name> · <state> · <mode efektif> (cfg <mode config>) · <cycles> cyc`.
+- Kontrak akurasi: runtime interpreter selalu `FUNCTIONAL`/`DEBUG`; konfigurasi `rtl`/`cycle` ditandai di UI sebagai tidak diklaim cycle-accurate.
+- Empty state jujur: belum ada hardware model, belum ada VM, VM stopped.

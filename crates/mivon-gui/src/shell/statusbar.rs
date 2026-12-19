@@ -76,6 +76,7 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, session: &DesignSession)
                 )),
         )
         .child(synth_segment(state, shell))
+        .child(vm_segment(state, shell))
         .child(
             div()
                 .flex_shrink_0()
@@ -108,6 +109,30 @@ fn synth_segment(state: &GuiState, shell: &WorkspaceShell) -> Div {
             format!("synth cells {} · area {}", data.netlist_cells.len(), area)
         }
         None => "synth idle".to_string(),
+    };
+    div().flex_shrink_0().child(text)
+}
+
+/// Segmen status khusus workspace VM: machine, state, mode/akurasi, cycles.
+fn vm_segment(state: &GuiState, shell: &WorkspaceShell) -> Div {
+    if shell.active_workspace != WorkspaceId::Vm {
+        return div();
+    }
+    let text = match &state.vm_data.selected {
+        Some(m) => {
+            let runtime = state.vm_active_runtime();
+            let state_label = runtime
+                .map(|rt| rt.state.label())
+                .unwrap_or("Stopped");
+            let cycles = runtime
+                .map(|rt| format!("{} cyc", rt.cycles))
+                .unwrap_or_else(|| "—".to_string());
+            format!(
+                "vm {} · {} · {} (cfg {}) · {}",
+                m.name, state_label, m.mode_effective.label(), m.mode_config.label(), cycles
+            )
+        }
+        None => "vm none".to_string(),
     };
     div().flex_shrink_0().child(text)
 }
