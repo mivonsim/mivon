@@ -164,7 +164,7 @@ timeline dapat diinspeksi nilai sinyalnya. Tanpa rekaman → empty state.
 
 - Ringkasan run terakhir: status, cycles, events, sim time, assertion, coverage.
 - Daftar error/warning dari diagnostik & assertion.
-- Export laporan (teks/JSON) — desain tombol; implementasi menyusul.
+- Export laporan (teks) — tombol `Export sim_report.txt` (lihat Status implementasi).
 - Tanpa run → `Belum ada laporan simulasi`.
 
 ## Status implementasi

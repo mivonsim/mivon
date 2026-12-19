@@ -171,7 +171,7 @@
 
 - Ringkasan hasil synthesis + semua metrik dengan label `EST/LIB`.
 - Daftar warning/error synthesis.
-- Export laporan (desain tombol; implementasi menyusul).
+- Export laporan — tombol `Export synth_report.txt` (lihat Status implementasi).
 
 ## Status implementasi
 

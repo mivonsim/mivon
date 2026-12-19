@@ -23,7 +23,7 @@
 
 - Tree node perangkat dengan alamat; expand/collapse.
 - Inspector properti node (compatible, reg, interrupts, clocks, status).
-- Mode teks (DTS) dan tree; export desain tombol (implementasi menyusul).
+- Mode teks (DTS) dan tree; export desain tombol (`device-tree.dtb`).
 - Sumber: hardware model / file DTB nyata.
 
 ---
@@ -192,7 +192,7 @@
 
 - Ringkasan run VM: state, cycles, instruksi, interrupt, mode, boot stages.
 - Daftar error/warning runtime.
-- Export laporan (desain tombol; implementasi menyusul).
+- Export laporan — tombol `Export vm_report.txt` (lihat Status implementasi).
 
 ## Status implementasi
 

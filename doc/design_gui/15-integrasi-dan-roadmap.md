@@ -134,13 +134,13 @@ dengan data nyata — bukan 50 halaman kosong.
 
 ## Checklist penilaian desain
 
-- [ ] Empat workspace dan 50 fitur navigasi sudah terpetakan ke 16 file.
-- [ ] Layout 5 zona konsisten di semua workspace.
-- [ ] Tema hitam default + tema putih; tanpa warna selain hitam/putih/abu-abu.
-- [ ] Setiap halaman punya wireframe, komponen, inspector, dan empty state.
-- [ ] Aturan data nyata, stale, estimasi vs sign-off, dan kontrak akurasi VM
+- [x] Empat workspace dan 50 fitur navigasi sudah terpetakan ke 16 file.
+- [x] Layout 5 zona konsisten di semua workspace.
+- [x] Tema hitam default + tema putih; tanpa warna selain hitam/putih/abu-abu.
+- [x] Setiap halaman punya wireframe, komponen, inspector, dan empty state.
+- [x] Aturan data nyata, stale, estimasi vs sign-off, dan kontrak akurasi VM
       tertulis jelas.
-- [ ] Struktur modul software dan roadmap P0–P6 disetujui.
+- [x] Struktur modul software dan roadmap P0–P6 disetujui.
 
 ## Status implementasi
 
