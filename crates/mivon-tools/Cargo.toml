@@ -24,6 +24,7 @@ mivon-timing = { path = "../mivon-timing" }
 mivon-synth = { path = "../mivon-synth" }
 mivon-tech = { path = "../mivon-tech" }
 mivon-formal = { path = "../mivon-formal", features = ["formal"] }
+z3 = "0.20"
 
 # mcov/bench: export coverage/benchmark report sebagai JSON
 serde_json = "1"

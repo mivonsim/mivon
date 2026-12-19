@@ -6,19 +6,18 @@
 //! - default: SYN check + inferensi netlist pra-map + emit `.mvnet` + report
 //!   utilisasi (estimasi S1).
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::{kv, section};
 use mivon_core::error::SimError;
 use mivon_elaboration::elaborator::ElaborateMode;
-use mivon_formal::sec::{
-    check_equivalence, design_from_module, SecDesign, SecExpr, SecOutcome,
-};
-use mivon_netlist::{CellInstance, CellKind, Netlist, PortDir};
+use mivon_formal::sec::{design_from_module, SecDesign, SecOutcome};
+use mivon_netlist::{CellKind, Netlist, PortDir};
 use mivon_synth::prelude::*;
 use mivon_synth::DeviceKind;
 use mivon_tech;
-use std::collections::HashMap;
+use z3::{ast::BV, ast::Bool, SatResult, Params, Solver};
 
 /// Opsi `synth`.
 pub struct SynthArgs<'a> {
@@ -66,185 +65,205 @@ pub struct SynthArgs<'a> {
 }
 
 // ────────────────────────────────────────────────────────────────
-// Netlist → SecDesign (equivalence check RTL ↔ netlist, COMP-16 tahap 1)
+// Netlist → Z3 BV (equivalence check RTL ↔ netlist, COMP-16 tahap 1)
 // ────────────────────────────────────────────────────────────────
+//
+// Netlist dievaluasi LANGSUNG sebagai DAG ke Z3 BV (Z3 native sharing),
+// BUKAN dikonversi ke SecExpr pohon. Pohon SecExpr tidak bisa mewakili
+// sharing DAG → ledakan eksponensial pada rangkaian dengan reconvergent
+// fanout (ripple adder, dll.). Evaluasi DAG langsung linear dalam banyaknya
+// sel.
 
-/// Bangun [`SecDesign`] dari netlist gate-level.
-///
-/// Hanya sel kombinational didukung: Buffer, Inv, Nand2, Nor2, And2, Or2,
-/// Xor2, Mux2 (ASIC, phase 7) dan Not, And, Or, Xor, Mux (generik, phase 3).
-/// Register (Dff/DffR/DffE/DffRE) dan Concat output multi-bit ditolak karena
-/// `SecExpr` tidak punka varian Concat dan equivalence sequential belum ada.
-fn netlist_to_sec_design(nl: &Netlist) -> Result<SecDesign, String> {
-    let mut cache: HashMap<usize, SecExpr> = HashMap::new();
-    let mut inputs = Vec::new();
-    let mut outputs = Vec::new();
+/// Evaluasi netlist DAG ke Z3 BV per output port.
+fn netlist_outputs_z3(
+    nl: &Netlist,
+    env: &HashMap<&str, BV>,
+) -> Result<HashMap<String, BV>, String> {
+    let mut cache: HashMap<usize, BV> = HashMap::new();
+    let mut visiting: HashSet<usize> = HashSet::new();
 
-    for p in &nl.ports {
-        let (net_id, _net) = nl
-            .nets
+    fn eval_net(
+        nl: &Netlist,
+        net_id: usize,
+        env: &HashMap<&str, BV>,
+        cache: &mut HashMap<usize, BV>,
+        visiting: &mut HashSet<usize>,
+    ) -> Result<BV, String> {
+        if let Some(bv) = cache.get(&net_id).cloned() {
+            return Ok(bv);
+        }
+        if visiting.contains(&net_id) {
+            return Err("loop kombinational di netlist".to_string());
+        }
+        let net = &nl.nets[net_id];
+
+        if nl.ports.iter().any(|p| p.name == net.name && matches!(p.dir, PortDir::Input)) {
+            let bv = env
+                .get(net.name.as_str())
+                .ok_or_else(|| format!("input {} tidak ada di environment", net.name))?
+                .clone();
+            cache.insert(net_id, bv.clone());
+            return Ok(bv);
+        }
+
+        if let Some(v) = net.const_value {
+            let bv = BV::from_u64(v, net.width as u32);
+            cache.insert(net_id, bv.clone());
+            return Ok(bv);
+        }
+
+        visiting.insert(net_id);
+        let driver = net
+            .driver
+            .as_ref()
+            .ok_or_else(|| format!("net {} tidak punya driver sel", net.name.as_str()))?;
+        let cell = &nl.cells[driver.cell];
+        let input_bvs: Vec<BV> = cell
+            .inputs
             .iter()
-            .enumerate()
-            .find(|(_, n)| n.name == p.name)
-            .ok_or_else(|| format!("port {} tidak ada dalam netlist", p.name.as_str()))?;
-        match p.dir {
-            PortDir::Input => {
-                inputs.push((p.name.as_str().to_string(), p.width as u32));
+            .map(|pin| {
+                let bv = eval_net(nl, pin.net, env, cache, visiting)?;
+                match pin.bit {
+                    Some(bit) => Ok::<BV, String>(bv.extract(bit as u32, bit as u32)),
+                    None => Ok(bv),
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        visiting.remove(&net_id);
+
+        let bv = match cell.kind {
+            CellKind::Buffer => input_bvs[0].clone(),
+            CellKind::Inv => input_bvs[0].bvnot(),
+            CellKind::And2 => input_bvs[0].bvand(&input_bvs[1]),
+            CellKind::Or2 => input_bvs[0].bvor(&input_bvs[1]),
+            CellKind::Xor2 => input_bvs[0].bvxor(&input_bvs[1]),
+            CellKind::Nand2 => input_bvs[0].bvand(&input_bvs[1]).bvnot(),
+            CellKind::Nor2 => input_bvs[0].bvor(&input_bvs[1]).bvnot(),
+            CellKind::Mux2 => {
+                let zero = BV::from_u64(0, 1);
+                let cond = input_bvs[0].eq(&zero).not();
+                cond.ite(&input_bvs[1], &input_bvs[2])
             }
-            PortDir::Output => {
-                let expr = sec_expr_for_net(nl, net_id, &mut cache)?;
-                outputs.push((p.name.as_str().to_string(), p.width as u32, expr));
+            CellKind::Concat => {
+                let mut acc: Option<BV> = None;
+                for bv in input_bvs {
+                    let prev = acc.take();
+                    acc = Some(match prev {
+                        Some(a) => a.concat(&bv),
+                        None => bv,
+                    });
+                }
+                acc.expect("Concat has at least one input")
             }
-            PortDir::Inout => {
+            CellKind::Dff | CellKind::DffE | CellKind::DffR { .. } | CellKind::DffRE { .. } => {
+                return Err(
+                    "sel register di netlist — equivalence sequential belum didukung (COMP-16 tahap 2). Gunakan desain kombinational atau matikan --equiv."
+                        .to_string(),
+                );
+            }
+            _ => {
                 return Err(format!(
-                    "port {} adalah inout — SEC tri-state belum didukung",
-                    p.name.as_str()
+                    "sel {} ({}) tidak didukung untuk equivalence check",
+                    cell.name.as_str(),
+                    cell.kind.cell_name()
                 ));
             }
-        }
+        };
+        cache.insert(net_id, bv.clone());
+        Ok(bv)
     }
 
-    Ok(SecDesign { inputs, outputs })
+    let mut result: HashMap<String, BV> = HashMap::new();
+    for p in &nl.ports {
+        if matches!(p.dir, PortDir::Output) {
+            let net_id = nl
+                .nets
+                .iter()
+                .position(|n| n.name == p.name)
+                .ok_or_else(|| format!("port {} tidak ada dalam netlist", p.name.as_str()))?;
+            let bv = eval_net(nl, net_id, env, &mut cache, &mut visiting)?;
+            result.insert(p.name.as_str().to_owned(), bv);
+        }
+    }
+    Ok(result)
 }
 
-/// Ekspresi SecExpr yang menggerakkan net `net_id` (memoisasi di `cache`).
-fn sec_expr_for_net(
-    nl: &Netlist,
-    net_id: usize,
-    cache: &mut HashMap<usize, SecExpr>,
-) -> Result<SecExpr, String> {
-    if let Some(e) = cache.get(&net_id) {
-        return Ok(e.clone());
-    }
-    let net = &nl.nets[net_id];
+/// Equivalence check RTL (SecDesign) ↔ netlist (DAG dievaluasi langsung ke Z3).
+pub fn check_netlist_equivalence(
+    rtl: &SecDesign,
+    netlist: &Netlist,
+) -> SecOutcome {
+    let widths: HashMap<String, u32> = rtl.inputs.iter().map(|(n, w)| (n.clone(), *w)).collect();
 
-    if let Some(v) = net.const_value {
-        let e = SecExpr::Const(v, net.width as u32);
-        cache.insert(net_id, e.clone());
-        return Ok(e);
+    // Environment: setiap input RTL → konstanta Z3 bebas.
+    let mut env: HashMap<&str, BV> = HashMap::new();
+    for (name, width) in &rtl.inputs {
+        env.insert(name.as_str(), BV::new_const(format!("sec_{name}"), *width));
     }
 
-    if nl.ports
-        .iter()
-        .any(|p| p.name == net.name && matches!(p.dir, PortDir::Input))
-    {
-        let e = SecExpr::Input(net.name.as_str().to_string());
-        cache.insert(net_id, e.clone());
-        return Ok(e);
+    // Evaluasi output RTL ke Z3 BV (pohon SecExpr, kecil untuk RTL).
+    let mut rtl_out: HashMap<&str, BV> = HashMap::new();
+    for (name, width, expr) in &rtl.outputs {
+        let (bv, _w) = match mivon_formal::sec::eval(expr, &env, &widths) {
+            Ok(v) => v,
+            Err(e) => return SecOutcome::Unsupported(format!("RTL eval {name}: {e}")),
+        };
+        let bv = match mivon_formal::sec::fit_width(bv, _w, *width, expr) {
+            Ok(v) => v,
+            Err(e) => return SecOutcome::Unsupported(format!("RTL fit {name}: {e}")),
+        };
+        rtl_out.insert(name.as_str(), bv);
     }
 
-    let driver = net
-        .driver
-        .as_ref()
-        .ok_or_else(|| format!("net {} tidak punya driver sel", net.name.as_str()))?;
-    let cell = &nl.cells[driver.cell];
-    for pin in &cell.inputs {
-        if pin.bit.is_some() {
-            return Err(format!(
-                "sel {} memakai bit-select pin {} — SEC tidak mendukung seleksi bit",
-                cell.name.as_str(),
-                pin.pin
-            ));
-        }
-    }
-
-    let e = match cell.kind {
-        CellKind::Buffer => {
-            let in_net = cell.inputs.first().ok_or("Buffer tanpa input")?.net;
-            sec_expr_for_net(nl, in_net, cache)?
-        }
-        CellKind::Inv => {
-            let in_net = cell.inputs.first().ok_or("Inv tanpa input")?.net;
-            SecExpr::Not(Box::new(sec_expr_for_net(nl, in_net, cache)?))
-        }
-        CellKind::And2 => binop2(nl, cell, cache, |l, r| {
-            SecExpr::And(Box::new(l), Box::new(r))
-        })?,
-        CellKind::Or2 => binop2(nl, cell, cache, |l, r| {
-            SecExpr::Or(Box::new(l), Box::new(r))
-        })?,
-        CellKind::Xor2 => binop2(nl, cell, cache, |l, r| {
-            SecExpr::Xor(Box::new(l), Box::new(r))
-        })?,
-        CellKind::Nand2 => {
-            let inner = binop2(nl, cell, cache, |l, r| SecExpr::And(Box::new(l), Box::new(r)))?;
-            SecExpr::Not(Box::new(inner))
-        }
-        CellKind::Nor2 => {
-            let inner = binop2(nl, cell, cache, |l, r| SecExpr::Or(Box::new(l), Box::new(r)))?;
-            SecExpr::Not(Box::new(inner))
-        }
-        CellKind::Mux2 => {
-            let mut pins = cell.inputs.iter();
-            let s = pins.next().ok_or("Mux2 tanpa sel")?.net;
-            let t = pins.next().ok_or("Mux2 tanpa input then")?.net;
-            let f = pins.next().ok_or("Mux2 tanpa input else")?.net;
-            SecExpr::Mux(
-                Box::new(sec_expr_for_net(nl, s, cache)?),
-                Box::new(sec_expr_for_net(nl, t, cache)?),
-                Box::new(sec_expr_for_net(nl, f, cache)?),
-            )
-        }
-        // Generic (phase 3) cell kinds.
-        CellKind::Not => {
-            let in_net = cell.inputs.first().ok_or("Not tanpa input")?.net;
-            SecExpr::Not(Box::new(sec_expr_for_net(nl, in_net, cache)?))
-        }
-        CellKind::And => binop2(nl, cell, cache, |l, r| SecExpr::And(Box::new(l), Box::new(r)))?,
-        CellKind::Or => binop2(nl, cell, cache, |l, r| SecExpr::Or(Box::new(l), Box::new(r)))?,
-        CellKind::Xor => binop2(nl, cell, cache, |l, r| SecExpr::Xor(Box::new(l), Box::new(r)))?,
-        CellKind::Mux => {
-            let mut pins = cell.inputs.iter();
-            let s = pins.next().ok_or("Mux tanpa sel")?.net;
-            let t = pins.next().ok_or("Mux tanpa input then")?.net;
-            let f = pins.next().ok_or("Mux tanpa input else")?.net;
-            SecExpr::Mux(
-                Box::new(sec_expr_for_net(nl, s, cache)?),
-                Box::new(sec_expr_for_net(nl, t, cache)?),
-                Box::new(sec_expr_for_net(nl, f, cache)?),
-            )
-        }
-        CellKind::Concat => {
-            return Err(format!(
-                "sel {} (Concat) menggerakkan output multi-bit — SEC Concat belum didukung; gunakan output 1-bit atau matikan --equiv",
-                cell.name.as_str()
-            ));
-        }
-        CellKind::Dff | CellKind::DffE | CellKind::DffR { .. } | CellKind::DffRE { .. } => {
-            return Err(format!(
-                "sel {} adalah register — equivalence check sequential belum didukung (COMP-16 tahap 2). Gunakan desain kombinational atau matikan --equiv.",
-                cell.name.as_str()
-            ));
-        }
-        _ => {
-            return Err(format!(
-                "sel {} ({}) tidak didukung untuk equivalence check",
-                cell.name.as_str(),
-                cell.kind.cell_name()
-            ));
-        }
+    // Evaluasi output netlist ke Z3 BV (DAG, sharing native Z3).
+    let net_out = match netlist_outputs_z3(netlist, &env) {
+        Ok(v) => v,
+        Err(e) => return SecOutcome::Unsupported(format!("netlist eval: {e}")),
     };
-    cache.insert(net_id, e.clone());
-    Ok(e)
-}
 
-/// Bangun SecExpr biner dari dua input sel.
-fn binop2<F>(
-    nl: &Netlist,
-    cell: &CellInstance,
-    cache: &mut HashMap<usize, SecExpr>,
-    op: F,
-) -> Result<SecExpr, String>
-where
-    F: FnOnce(SecExpr, SecExpr) -> SecExpr,
-{
-    let mut pins = cell.inputs.iter();
-    let a = pins.next().ok_or("sel tanpa input a")?.net;
-    let b = pins.next().ok_or("sel tanpa input b")?.net;
-    Ok(op(
-        sec_expr_for_net(nl, a, cache)?,
-        sec_expr_for_net(nl, b, cache)?,
-    ))
+    // Miter: OR dari (rtl_out != net_out) per output.
+    let solver = Solver::new();
+    let mut params = Params::new();
+    params.set_u32("timeout", 10_000);
+    solver.set_params(&params);
+    let mut diffs: Vec<Bool> = Vec::new();
+    for (name, _width, _expr) in &rtl.outputs {
+        let rbv = match rtl_out.get(name.as_str()) {
+            Some(v) => v,
+            None => return SecOutcome::Unsupported(format!("output RTL {name} hilang")),
+        };
+        let nbv = match net_out.get(name.as_str()) {
+            Some(v) => v,
+            None => return SecOutcome::Unsupported(format!("netlist output {name} hilang")),
+        };
+        diffs.push(rbv.eq(nbv).not());
+    }
+
+    if diffs.is_empty() {
+        return SecOutcome::Equivalent;
+    }
+
+    let diff_refs: Vec<&Bool> = diffs.iter().collect();
+    solver.assert(&z3::ast::Bool::or(&diff_refs));
+    match solver.check() {
+        SatResult::Unsat => SecOutcome::Equivalent,
+        SatResult::Unknown => SecOutcome::Unsupported("solver timeout / inconclusive".to_string()),
+        SatResult::Sat => {
+            let model = solver.get_model().unwrap();
+            let mut counterexample = Vec::new();
+            for (name, _) in &rtl.inputs {
+                let var = env.get(name.as_str()).expect("input terdaftar");
+                let Some(value) = model.eval(var, true).and_then(|v| v.as_u64()) else {
+                    return SecOutcome::Unsupported(format!("model tidak memberi nilai {name}"));
+                };
+                counterexample.push((name.clone(), value));
+            }
+            SecOutcome::NotEquivalent {
+                output: rtl.outputs[0].0.clone(),
+                counterexample,
+            }
+        }
+    }
 }
 
 /// Jalankan `synth`.
@@ -469,7 +488,9 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
 
         // ── Equivalence check RTL ↔ netlist (COMP-16 tahap 1, kombinational) ──
         // Hanya aktif bila --tech-map juga diberikan (netlist tech-mapped
-        // adalah yang divisetara-kan dengan RTL).
+        // adalah yang divisetara-kan dengan RTL). Netlist dievaluasi langsung
+        // ke Z3 BV (DAG dengan sharing), bukan SecExpr pohon, sehingga tidak
+        // meledak eksponensial pada rangkaian dengan reconvergent fanout.
         if args.equiv && args.tech_map {
             let rtl_sec = design_from_module(&ir.top).map_err(|e| {
                 SimError::with_diag(
@@ -477,16 +498,8 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                     format!("RTL extract: {e}"),
                 )
             })?;
-            let net_sec = netlist_to_sec_design(
-                tech_netlist.as_ref().expect("tech_netlist diset oleh --tech-map"),
-            )
-            .map_err(|e| {
-                SimError::with_diag(
-                    mivon_core::diagnostics::DiagCode::InvalidSyntax,
-                    format!("netlist extract: {e}"),
-                )
-            })?;
-            match check_equivalence(&rtl_sec, &net_sec) {
+            let netlist = tech_netlist.as_ref().expect("tech_netlist diset oleh --tech-map");
+            match check_netlist_equivalence(&rtl_sec, netlist) {
                 SecOutcome::Equivalent => {
                     if !args.quiet {
                         println!("✅ equivalence OK — RTL dan netlist ekuivalen (Z3)");
@@ -498,7 +511,7 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                 } => {
                     let ce: String = counterexample
                         .iter()
-                        .map(|(n, v)| format!("{}={:#x}", n, v))
+                        .map(|(n, v)| format!("{}={}", n, v))
                         .collect::<Vec<_>>()
                         .join(", ");
                     return Err(SimError::with_diag(

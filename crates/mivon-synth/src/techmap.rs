@@ -1739,14 +1739,21 @@ impl<'a> AsicMapper<'a> {
             SirValue::Node(_) => {
                 let w = self.sir.value_width(rv).max(1);
                 let bit = bit.min(w - 1);
-                if let Some(bitfns) = self.arith_cache.get(&rv) {
-                    let net = self.emit_bitfn(bitfns[bit].clone());
-                    self.bit_nets.insert((vid, bit), net.net);
-                    return OneBit { net: net.net, bit: None };
-                }
-                let f = expand_simple(self.sir, &val_bit(self.sir, rv, bit)).simplify();
-                let net = self.emit_bitfn(f);
-                self.bit_nets.insert((vid, bit), net.net);
+                // Masukkan placeholder (tie-0) SEBELUM emit_bitfn sehingga
+                // rekursi kembali ke (vid, bit) yang sama (self-reference /
+                // expand_simple kehabisan depth) tidak looping tak terbatas.
+                // Untuk DAG acik placeholder tidak pernah digunakan sebagai
+                // input dan ditimpa oleh net sebenarnya di bawah.
+                let placeholder = self.tie_const(false);
+                let _ = self.bit_nets.insert((vid, bit), placeholder.net);
+                let net = if let Some(bitfns) = self.arith_cache.get(&rv) {
+                    self.emit_bitfn(bitfns[bit].clone())
+                } else {
+                    let f = expand_simple(self.sir, &val_bit(self.sir, rv, bit)).simplify();
+                    self.emit_bitfn(f)
+                };
+                let _ = self.bit_nets.insert((vid, bit), net.net);
+                let _ = placeholder;
                 OneBit { net: net.net, bit: None }
             }
             SirValue::Reg(reg_idx) => OneBit {
@@ -1792,56 +1799,43 @@ impl<'a> AsicMapper<'a> {
 
     /// Emit primitif ASIC → OneBit output (komposisi dari NAND2/NOR2/INV bila perlu).
     fn emit_primitive(&mut self, kind: AsicKind, inputs: Vec<OneBit>) -> OneBit {
-        let net_inputs: Vec<NetId> = inputs.iter().map(|i| i.net).collect();
         match kind {
-            AsicKind::Inv => self.cell_inst(AsicKind::Inv, net_inputs),
-            AsicKind::Nand2 => self.cell_inst(AsicKind::Nand2, net_inputs),
-            AsicKind::Nor2 => self.cell_inst(AsicKind::Nor2, net_inputs),
-                AsicKind::And2 => {
+            AsicKind::Inv => self.cell_inst(AsicKind::Inv, inputs),
+            AsicKind::Nand2 => self.cell_inst(AsicKind::Nand2, inputs),
+            AsicKind::Nor2 => self.cell_inst(AsicKind::Nor2, inputs),
+            AsicKind::And2 => {
                 // And2(a,b) = Inv(Nand2(a,b))
                 let n = self.emit_primitive(AsicKind::Nand2, inputs.clone());
-                self.cell_inst(AsicKind::Inv, vec![n.net])
+                self.cell_inst(AsicKind::Inv, vec![n])
             }
             AsicKind::Or2 => {
                 // Or2(a,b) = Inv(Nor2(a,b))
                 let n = self.emit_primitive(AsicKind::Nor2, inputs.clone());
-                self.cell_inst(AsicKind::Inv, vec![n.net])
+                self.cell_inst(AsicKind::Inv, vec![n])
             }
             AsicKind::Xor2 => {
                 // Xor2(a,b) = And2(Or2(a,b), Nand2(a,b))
-                let a = inputs[0].net;
-                let b = inputs[1].net;
-                let ab = self.emit_primitive(AsicKind::Nand2, vec![
-                    OneBit { net: a, bit: None },
-                    OneBit { net: b, bit: None },
-                ]);
-                let aorb = self.emit_primitive(AsicKind::Or2, vec![
-                    OneBit { net: a, bit: None },
-                    OneBit { net: b, bit: None },
-                ]);
+                let a = inputs[0];
+                let b = inputs[1];
+                let ab = self.emit_primitive(AsicKind::Nand2, vec![a.clone(), b.clone()]);
+                let aorb = self.emit_primitive(AsicKind::Or2, vec![a.clone(), b.clone()]);
                 self.emit_primitive(AsicKind::And2, vec![aorb, ab])
             }
             AsicKind::Mux2 => {
                 // Mux2(s,a,b) = Or2(And2(s,a), And2(Inv(s), b))
-                let s = inputs[0].net;
-                let a = inputs[1].net;
-                let b = inputs[2].net;
-                let ns = self.cell_inst(AsicKind::Inv, vec![s]);
-                let sa = self.emit_primitive(AsicKind::And2, vec![
-                    OneBit { net: s, bit: None },
-                    OneBit { net: a, bit: None },
-                ]);
-                let nsb = self.emit_primitive(AsicKind::And2, vec![
-                    OneBit { net: ns.net, bit: None },
-                    OneBit { net: b, bit: None },
-                ]);
+                let s = inputs[0].clone();
+                let a = inputs[1].clone();
+                let b = inputs[2].clone();
+                let ns = self.cell_inst(AsicKind::Inv, vec![s.clone()]);
+                let sa = self.emit_primitive(AsicKind::And2, vec![s.clone(), a.clone()]);
+                let nsb = self.emit_primitive(AsicKind::And2, vec![ns, b]);
                 self.emit_primitive(AsicKind::Or2, vec![sa, nsb])
             }
         }
     }
 
     /// Buat sel library (Inv/Nand2/Nor2 1-bit) → net output.
-    fn cell_inst(&mut self, kind: AsicKind, inputs: Vec<NetId>) -> OneBit {
+    fn cell_inst(&mut self, kind: AsicKind, inputs: Vec<OneBit>) -> OneBit {
         let cell_idx = match kind {
             AsicKind::Inv => self.cells.inv,
             AsicKind::Nand2 => self.cells.nand2,
@@ -1863,14 +1857,14 @@ impl<'a> AsicMapper<'a> {
         ci.inputs = inputs
             .into_iter()
             .enumerate()
-            .map(|(i, net)| PinConn {
-                net,
+            .map(|(i, onebit)| PinConn {
+                net: onebit.net,
                 pin: match i {
                     0 => "a".to_string(),
                     1 => "b".to_string(),
                     _ => "s".to_string(),
                 },
-                bit: None,
+                bit: onebit.bit,
             })
             .collect();
         ci.outputs = vec![PinConn {

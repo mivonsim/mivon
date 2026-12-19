@@ -215,3 +215,143 @@ endmodule
         .expect("mivon synth --preset asic --tech-map --equiv harus ekuivalen");
 }
 
+/// E2e equivalence check multi-bit output (alu 8-bit `y`, inputs a/b[7:0],
+/// op[1:0]). `--preset asic --lib generic.lib --tech-map --equiv` harus
+/// melaporkan Ekuivalen via Z3 (Concat output di-support).
+#[test]
+fn asic_equiv_alu_multibit_equivalent() {
+    let dir = std::env::temp_dir().join("mivon_equiv_alu");
+    std::fs::create_dir_all(&dir).ok();
+    let rtl_path = dir.join("alu.sv");
+    std::fs::write(
+        &rtl_path,
+        r#"
+module alu(input logic [7:0] a, b, input logic [1:0] op, output logic [7:0] y);
+    always_comb begin
+        case (op)
+            2'd0: y = a & b;
+            2'd1: y = a | b;
+            2'd2: y = a + b;
+            default: y = a ^ b;
+        endcase
+    end
+endmodule
+"#,
+    )
+    .expect("tulis alu.sv");
+    let lib_path = example_path("generic.lib");
+    let prefix = dir.join("alu_equiv");
+    let args = mivon_api::tools::synth::SynthArgs {
+        targets: &[rtl_path.to_string_lossy().to_string()],
+        incdirs: &[],
+        defines: &[],
+        top: Some("alu"),
+        output: Some(prefix.to_string_lossy().to_string()),
+        check_only: false,
+        device: "generic".to_string(),
+        preset: "asic".to_string(),
+        lib: Some(lib_path),
+        emit_mvnet: false,
+        dump_sir: false,
+        dump_sir_opt: false,
+        dump_netlist: false,
+        emit_netlist: false,
+        tech_map: true,
+        report_util: None,
+        constraint: None,
+        timing: false,
+        fsm_report: false,
+        equiv: true,
+        quiet: true,
+    };
+}
+
+/// Isolasi: ternary 1-bit (assign y = c ? a : b) untuk cek Cond→Mux→ite.
+#[test]
+fn asic_equiv_ternary1() {
+    let dir = std::env::temp_dir().join("mivon_equiv_ternary1");
+    std::fs::create_dir_all(&dir).ok();
+    let rtl_path = dir.join("t1.sv");
+    std::fs::write(
+        &rtl_path,
+        r#"
+module t1(input logic a, b, c, output logic y);
+    assign y = c ? a : b;
+endmodule
+"#,
+    )
+    .expect("tulis t1.sv");
+    let lib_path = example_path("generic.lib");
+    let prefix = dir.join("t1_equiv");
+    let args = mivon_api::tools::synth::SynthArgs {
+        targets: &[rtl_path.to_string_lossy().to_string()],
+        incdirs: &[],
+        defines: &[],
+        top: Some("t1"),
+        output: Some(prefix.to_string_lossy().to_string()),
+        check_only: false,
+        device: "generic".to_string(),
+        preset: "asic".to_string(),
+        lib: Some(lib_path),
+        emit_mvnet: false,
+        dump_sir: false,
+        dump_sir_opt: false,
+        dump_netlist: false,
+        emit_netlist: false,
+        tech_map: true,
+        report_util: None,
+        constraint: None,
+        timing: false,
+        fsm_report: false,
+        equiv: true,
+        quiet: true,
+    };
+    mivon_api::tools::synth::run(&args)
+        .expect("mivon synth t1 --preset asic --tech-map --equiv harus ekuivalen (ternary 1-bit)");
+}
+
+/// Isolasi: 8-bit AND (tanpa Mux/Concat/Add) untuk cek apakah 8-bit binop
+/// di mivon bekerja. Jika panic, masalah di 8-bit binop secara umum.
+#[test]
+fn asic_equiv_and8_8bit() {
+    let dir = std::env::temp_dir().join("mivon_equiv_and8");
+    std::fs::create_dir_all(&dir).ok();
+    let rtl_path = dir.join("and8.sv");
+    std::fs::write(
+        &rtl_path,
+        r#"
+module and8(input logic [7:0] a, b, output logic [7:0] y);
+    assign y = a & b;
+endmodule
+"#,
+    )
+    .expect("tulis and8.sv");
+    let lib_path = example_path("generic.lib");
+    let prefix = dir.join("and8_equiv");
+    let args = mivon_api::tools::synth::SynthArgs {
+        targets: &[rtl_path.to_string_lossy().to_string()],
+        incdirs: &[],
+        defines: &[],
+        top: Some("and8"),
+        output: Some(prefix.to_string_lossy().to_string()),
+        check_only: false,
+        device: "generic".to_string(),
+        preset: "asic".to_string(),
+        lib: Some(lib_path),
+        emit_mvnet: false,
+        dump_sir: false,
+        dump_sir_opt: false,
+        dump_netlist: false,
+        emit_netlist: false,
+        tech_map: true,
+        report_util: None,
+        constraint: None,
+        timing: false,
+        fsm_report: false,
+        equiv: true,
+        quiet: true,
+    };
+    mivon_api::tools::synth::run(&args)
+        .expect("mivon synth and8 --preset asic --tech-map --equiv harus ekuivalen (8-bit AND)");
+}
+

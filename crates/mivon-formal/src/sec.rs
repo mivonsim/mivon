@@ -44,6 +44,11 @@ pub enum SecExpr {
     Eq(Box<SecExpr>, Box<SecExpr>),
     /// `Mux(sel, then, else)` — sel != 0 memilih `then`.
     Mux(Box<SecExpr>, Box<SecExpr>, Box<SecExpr>),
+    /// `Concat([a, b, c])` — gabungkan operand 1-bit (atau lebih) menjadi satu
+    /// vektor, MSB di indeks 0. Dipakai netlist untuk output multi-bit (Concat
+    /// sel dari mapper ASIC), sehingga equivalence check bisa menangani output
+    /// lebar > 1 bit.
+    Concat(Vec<SecExpr>),
 }
 
 /// Satu desain kombinasional: daftar input (nama, lebar) dan output (nama,
@@ -135,6 +140,11 @@ pub fn check_equivalence(a: &SecDesign, b: &SecDesign) -> SecOutcome {
         }
         let va =
             match eval(expr_a, &env, &widths).and_then(|(v, w)| fit_width(v, w, *width, expr_a)) {
+                Ok(v) => v,
+                Err(e) => return SecOutcome::Unsupported(format!("output {name}: {e}")),
+            };
+        let vb =
+            match eval(expr_b, &env, &widths).and_then(|(v, w)| fit_width(v, w, *width, expr_b)) {
                 Ok(v) => v,
                 Err(e) => return SecOutcome::Unsupported(format!("output {name}: {e}")),
             };
@@ -474,15 +484,15 @@ impl ProcessName for mivon_ir::Process {
     }
 }
 
-/// Konteks ekstraksi: persamaan sinyal + tabel nama/lebar + daftar input.
-struct Extract<'a> {
-    eq: HashMap<usize, &'a mivon_ir::IrExpr>,
+/// Konteks ekstraksi: persamaan sinyal (miliknya) + tabel nama/lebar + daftar input.
+struct Extract {
+    eq: HashMap<usize, mivon_ir::IrExpr>,
     names: Vec<String>,
     widths: Vec<u32>,
     inputs: Vec<usize>,
 }
 
-impl<'a> Extract<'a> {
+impl Extract {
     fn name(&self, id: usize) -> Result<&str, String> {
         self.names
             .get(id)
@@ -500,7 +510,7 @@ impl<'a> Extract<'a> {
     /// proses kombinasional adalah fixed point persamaan. Prasyaratnya
     /// sensitivity list lengkap (dicek `sensitivity_covers_reads`); kalau tidak,
     /// proses itu latch dan model persamaan simultan akan salah.
-    fn collect(&mut self, body: &'a [mivon_ir::IrStmt]) -> Result<(), String> {
+    fn collect(&mut self, body: &[mivon_ir::IrStmt]) -> Result<(), String> {
         use mivon_ir::{IrLValue, IrStmt};
 
         for stmt in body {
@@ -511,7 +521,7 @@ impl<'a> Extract<'a> {
                     delay: None,
                 } => {
                     let name = self.name(*id)?.to_string();
-                    if self.eq.insert(*id, rhs).is_some() {
+                    if self.eq.insert(*id, rhs.clone()).is_some() {
                         return Err(format!("sinyal {name} ditulis lebih dari sekali"));
                     }
                 }
@@ -521,14 +531,168 @@ impl<'a> Extract<'a> {
                 IrStmt::BlockingAssign { .. } => {
                     return Err("assignment ke seleksi bit/array tidak didukung SEC".to_string())
                 }
+                IrStmt::Case {
+                    expr: case_expr,
+                    items,
+                    default,
+                    ..
+                } => self.collect_case(case_expr, items, default)?,
+                IrStmt::If {
+                    cond,
+                    true_branch,
+                    false_branch,
+                } => self.collect_if(cond, true_branch, false_branch)?,
                 other => {
                     return Err(format!(
-                        "statement {other:?} belum didukung ekstraksi SEC (hanya BlockingAssign)"
+                        "statement {other:?} belum didukung ekstraksi SEC (hanya BlockingAssign, case, if)"
                     ))
                 }
             }
         }
         Ok(())
+    }
+
+    /// Konversi case ke nested cond ? val : ... : default dan catat ke eq.
+    ///
+    /// Hanya didukung bila semua cabang serta default meng-assign ke satu
+    /// sinyal yang sama (mis. always_comb case yang meng-assign y).
+    fn collect_case(
+        &mut self,
+        case_expr: &mivon_ir::IrExpr,
+        items: &[mivon_ir::IrCaseItem],
+        default: &[mivon_ir::IrStmt],
+    ) -> Result<(), String> {
+        use mivon_ir::IrStmt;
+        let mut assigned: Option<usize> = None;
+        let mut branches: Vec<(mivon_ir::IrExpr, mivon_ir::IrExpr)> = Vec::new();
+        for item in items {
+            let cond = self.case_condition(case_expr, &item.labels)?;
+            let val = self.case_branch_value(&item.body, &mut assigned)?;
+            branches.push((cond, val));
+        }
+        let default_val = self.default_value(default, &mut assigned)?;
+        let nested = Self::build_nested_cond(branches, default_val);
+        if let Some(id) = assigned {
+            self.eq.insert(id, nested);
+        }
+        Ok(())
+    }
+
+    /// Konversi `if cond { ... } else { ... }` ke `cond ? true_val : false_val`.
+    fn collect_if(
+        &mut self,
+        cond: &mivon_ir::IrExpr,
+        true_branch: &[mivon_ir::IrStmt],
+        false_branch: &[mivon_ir::IrStmt],
+    ) -> Result<(), String> {
+        use mivon_ir::IrStmt;
+        let mut assigned: Option<usize> = None;
+        let true_val = self.case_branch_value(true_branch, &mut assigned)?;
+        let false_val = self.case_branch_value(false_branch, &mut assigned)?;
+        let nested = mivon_ir::IrExpr::Cond(
+            Box::new(cond.clone()),
+            Box::new(true_val),
+            Box::new(false_val),
+        );
+        if let Some(id) = assigned {
+            self.eq.insert(id, nested);
+        }
+        Ok(())
+    }
+
+    /// Kondisi case = OR over label dari `(case_expr == label)`.
+    fn case_condition(
+        &self,
+        case_expr: &mivon_ir::IrExpr,
+        labels: &[mivon_ir::IrExpr],
+    ) -> Result<mivon_ir::IrExpr, String> {
+        let mut cond: Option<mivon_ir::IrExpr> = None;
+        for label in labels {
+            let eq = mivon_ir::IrExpr::BinaryOp(
+                mivon_ir::BinaryIrOp::Eq,
+                Box::new(case_expr.clone()),
+                Box::new(label.clone()),
+            );
+            cond = Some(match cond {
+                Some(c) => mivon_ir::IrExpr::BinaryOp(
+                    mivon_ir::BinaryIrOp::BitOr,
+                    Box::new(c),
+                    Box::new(eq),
+                ),
+                None => eq,
+            });
+        }
+        Ok(cond.unwrap_or(mivon_ir::IrExpr::Const(
+            mivon_core::LogicVec::from_u64(0, 1),
+        )))
+    }
+
+    /// Nilai RHS dari satu BlockingAssign ke sinyal; catat sinyal yang di-assign.
+    fn case_branch_value(
+        &mut self,
+        body: &[mivon_ir::IrStmt],
+        assigned: &mut Option<usize>,
+    ) -> Result<mivon_ir::IrExpr, String> {
+        use mivon_ir::{IrLValue, IrStmt};
+        // Elaborasi sering membungkus cabang case/if dalam Block { ... }.
+        let body = match body {
+            [IrStmt::Block { stmts }] => &stmts[..],
+            b => b,
+        };
+        match body {
+            [IrStmt::BlockingAssign {
+                lhs: IrLValue::Signal(id, _),
+                rhs,
+                delay: None,
+            }] => {
+                if let Some(prev) = assigned {
+                    if *prev != *id {
+                        return Err(format!(
+                            "case/if meng-assign ke beberapa sinyal ({} dan {}) — SEC belum mendukung",
+                            self.name(*prev)?,
+                            self.name(*id)?
+                        ));
+                    }
+                }
+                *assigned = Some(*id);
+                Ok(rhs.clone())
+            }
+            _ => Err(format!(
+                "case/if body harus satu BlockingAssign ke sinyal, dapat {n} pernyataan: {body:?}",
+                n = body.len(),
+                body = body
+            )),
+        }
+    }
+
+    /// Nilai default (bisa kosong → 0).
+    fn default_value(
+        &mut self,
+        body: &[mivon_ir::IrStmt],
+        assigned: &mut Option<usize>,
+    ) -> Result<mivon_ir::IrExpr, String> {
+        if body.is_empty() {
+            return Ok(mivon_ir::IrExpr::Const(
+                mivon_core::LogicVec::from_u64(0, 1),
+            ));
+        }
+        self.case_branch_value(body, assigned)
+    }
+
+    /// Susun nested `cond ? val : ... : default` (fold kanan-ke-kiri).
+    fn build_nested_cond(
+        branches: Vec<(mivon_ir::IrExpr, mivon_ir::IrExpr)>,
+        default: mivon_ir::IrExpr,
+    ) -> mivon_ir::IrExpr {
+        let mut acc = default;
+        for (cond, val) in branches.into_iter().rev() {
+            acc = mivon_ir::IrExpr::Cond(
+                Box::new(cond),
+                Box::new(val),
+                Box::new(acc),
+            );
+        }
+        acc
     }
 
     /// Ekspresi SEC untuk sinyal: persamaan (jika ada) lalu substitusi
@@ -594,6 +758,9 @@ impl<'a> Extract<'a> {
                 Box::new(recur(s)?),
                 Box::new(recur(t)?),
                 Box::new(recur(f)?),
+            ),
+            SecExpr::Concat(parts) => SecExpr::Concat(
+                parts.iter().map(|p| recur(p)).collect::<Result<Vec<_>, _>>()?,
             ),
         })
     }
@@ -762,6 +929,10 @@ fn natural_width(expr: &SecExpr, names: &[String], widths: &[u32]) -> u32 {
         SecExpr::Mux(_, t, f) => {
             natural_width(t, names, widths).max(natural_width(f, names, widths))
         }
+        SecExpr::Concat(parts) => parts
+            .iter()
+            .map(|p| natural_width(p, names, widths))
+            .sum(),
     }
 }
 
@@ -864,7 +1035,7 @@ fn input_widths(d: &SecDesign) -> Result<HashMap<String, u32>, String> {
 }
 
 /// Evaluasi ekspresi menjadi BV Z3 + lebarnya.
-fn eval(
+pub fn eval(
     expr: &SecExpr,
     env: &HashMap<&str, z3::ast::BV>,
     widths: &HashMap<String, u32>,
@@ -949,8 +1120,7 @@ fn eval(
             let one = z3::ast::BV::from_u64(1, 1);
             let zero = z3::ast::BV::from_u64(0, 1);
             Ok((lv.eq(&rv).ite(&one, &zero), 1))
-        }
-        SecExpr::Mux(sel, t, f) => {
+        }        SecExpr::Mux(sel, t, f) => {
             let (sv, sw) = eval(sel, env, widths)?;
             let (tv, tw) = eval(t, env, widths)?;
             let (fv, fw) = eval(f, env, widths)?;
@@ -958,6 +1128,26 @@ fn eval(
             let cond = sv.eq(&zero).not();
             let (tv, fv, w) = widen(tv, tw, fv, fw, t, f)?;
             Ok((cond.ite(&tv, &fv), w))
+        }
+        SecExpr::Concat(parts) => {
+            if parts.is_empty() {
+                return Err("Concat tanpa operand".to_string());
+            }
+            let mut total_w = 0u32;
+            let mut acc: Option<z3::ast::BV> = None;
+            for p in parts {
+                let (v, w) = eval(p, env, widths)?;
+                total_w += w;
+                let prev = acc.take();
+                acc = Some(match prev {
+                    Some(a) => a.concat(&v),
+                    None => v,
+                });
+            }
+            if total_w == 0 || total_w > 64 {
+                return Err(format!("lebar Concat {total_w} tidak didukung (1..=64)"));
+            }
+            Ok((acc.unwrap(), total_w))
         }
     }
 }
@@ -1012,6 +1202,7 @@ fn is_signed(expr: &SecExpr) -> bool {
         | SecExpr::Sub(a, b)
         | SecExpr::Mul(a, b) => is_signed(a) && is_signed(b),
         SecExpr::Mux(_, t, f) => is_signed(t) && is_signed(f),
+        SecExpr::Concat(_) => false,
         SecExpr::Input(_) | SecExpr::Const(..) | SecExpr::Resize(..) | SecExpr::Eq(..) => false,
     }
 }
@@ -1022,7 +1213,7 @@ fn is_signed(expr: &SecExpr) -> bool {
 /// memakai lebar literal IR), BUKAN context width SV — jadi `Add(x8, y8)`
 /// yang dideklarasikan 16 bit tidak mendapat carry ke bit 8 seperti di SV.
 /// Lihat batasan di doc modul.
-fn fit_width(v: z3::ast::BV, w: u32, declared: u32, expr: &SecExpr) -> Result<z3::ast::BV, String> {
+pub fn fit_width(v: z3::ast::BV, w: u32, declared: u32, expr: &SecExpr) -> Result<z3::ast::BV, String> {
     if declared == 0 || declared > 64 {
         return Err(format!("lebar output {declared} tidak didukung (1..=64)"));
     }
@@ -1065,6 +1256,9 @@ fn widen_safe(expr: &SecExpr, sign_ext: bool) -> bool {
         }
         SecExpr::Mux(_, t, f) => widen_safe(t, sign_ext) && widen_safe(f, sign_ext),
         SecExpr::Resize(a, _) => widen_safe(a, sign_ext),
+        SecExpr::Concat(parts) => {
+            parts.iter().all(|p| widen_safe(p, sign_ext))
+        }
         SecExpr::Input(_) | SecExpr::Const(..) | SecExpr::Eq(..) => true,
     }
 }
