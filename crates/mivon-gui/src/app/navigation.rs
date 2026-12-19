@@ -172,20 +172,31 @@ impl PageId {
     pub fn workspace(self) -> WorkspaceId {
         use PageId::*;
         match self {
-            EditorExplorer | EditorEditor | EditorOutline | EditorSymbolSearch
-            | EditorIntelligence | EditorLintDiagnostics | EditorDependencyGraph
+            EditorExplorer
+            | EditorEditor
+            | EditorOutline
+            | EditorSymbolSearch
+            | EditorIntelligence
+            | EditorLintDiagnostics
+            | EditorDependencyGraph
             | EditorRefactoring => WorkspaceId::Editor,
             SimOverview | SimRunControl | SimTestbench | SimWaveform | SimSignalBrowser
-            | SimTimeController | SimEventInspector | SimProcessMonitor
-            | SimAssertionMonitor | SimCoverage | SimReplayStudio | SimReports => {
-                WorkspaceId::Simulation
-            }
-            SynthOverview | SynthSourceAnalysis | SynthElaboration | SynthDesignHierarchy
-            | SynthProcessLowering | SynthLogicOptimization | SynthBooleanAnalysis
-            | SynthFsmExtraction | SynthTechnologyMapping | SynthNetlistViewer
-            | SynthTimingAnalysis | SynthAreaAnalysis | SynthPowerAnalysis | SynthReports => {
-                WorkspaceId::Synthesis
-            }
+            | SimTimeController | SimEventInspector | SimProcessMonitor | SimAssertionMonitor
+            | SimCoverage | SimReplayStudio | SimReports => WorkspaceId::Simulation,
+            SynthOverview
+            | SynthSourceAnalysis
+            | SynthElaboration
+            | SynthDesignHierarchy
+            | SynthProcessLowering
+            | SynthLogicOptimization
+            | SynthBooleanAnalysis
+            | SynthFsmExtraction
+            | SynthTechnologyMapping
+            | SynthNetlistViewer
+            | SynthTimingAnalysis
+            | SynthAreaAnalysis
+            | SynthPowerAnalysis
+            | SynthReports => WorkspaceId::Synthesis,
             VmOverview | VmManager | VmHardwareProfile | VmCpuConfiguration | VmMemoryManager
             | VmBusInterconnect | VmPeripheralManager | VmClockReset | VmDeviceTree
             | VmBootManager | VmStorageManager | VmNetworkManager | VmRuntimeMonitor

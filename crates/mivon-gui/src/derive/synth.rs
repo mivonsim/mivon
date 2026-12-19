@@ -101,7 +101,8 @@ pub fn synth_data(ir: &IrDesign, project_root: Option<&Path>) -> SynthData {
             res.netlist
         }
         None => {
-            data.skipped.push("tech_map: arsitektur tidak tersedia".to_string());
+            data.skipped
+                .push("tech_map: arsitektur tidak tersedia".to_string());
             generic.clone()
         }
     };
@@ -124,11 +125,8 @@ pub fn synth_data(ir: &IrDesign, project_root: Option<&Path>) -> SynthData {
 
     // ── 6. Timing (STA, EST) + Area (EST) ──
     let (constraint, constraint_name) = find_constraint(project_root);
-    let timing_report = mivon_timing::analyze(
-        &nl,
-        &constraint,
-        &mivon_timing::TimingOptions::default(),
-    );
+    let timing_report =
+        mivon_timing::analyze(&nl, &constraint, &mivon_timing::TimingOptions::default());
     let area_report = mivon_timing::estimate_area(&nl);
     data.timing_text = mivon_timing::render_timing_report(&timing_report, &constraint_name);
     data.area_text = mivon_timing::render_area_report(&area_report);
@@ -240,13 +238,15 @@ pub fn synth_data(ir: &IrDesign, project_root: Option<&Path>) -> SynthData {
     }
     data.tech_cells = by_type
         .into_iter()
-        .map(|(name, (count, area, delay, sequential))| SynthCellTypeRow {
-            name,
-            count,
-            area_units: area,
-            delay_ns: delay,
-            sequential,
-        })
+        .map(
+            |(name, (count, area, delay, sequential))| SynthCellTypeRow {
+                name,
+                count,
+                area_units: area,
+                delay_ns: delay,
+                sequential,
+            },
+        )
         .collect();
 
     // ── 9. FSM extraction ──
@@ -324,10 +324,9 @@ pub fn cell_area_units(kind: &CellKind, width: usize) -> f64 {
     match kind {
         CellKind::Lut { .. } => 1.0,
         CellKind::Carry4 => 2.0 * width.max(1).div_ceil(4) as f64,
-        CellKind::Dff
-        | CellKind::DffE
-        | CellKind::DffR { .. }
-        | CellKind::DffRE { .. } => 0.5 * width.max(1) as f64,
+        CellKind::Dff | CellKind::DffE | CellKind::DffR { .. } | CellKind::DffRE { .. } => {
+            0.5 * width.max(1) as f64
+        }
         CellKind::Buffer => 0.10,
         _ => 0.25,
     }
@@ -340,11 +339,7 @@ fn boolean_rows(nl: &Netlist, levels: &[usize]) -> Vec<BooleanRow> {
         if c.kind.is_sequential() {
             continue;
         }
-        let inputs: Vec<String> = c
-            .inputs
-            .iter()
-            .map(|p| pin_label(nl, p))
-            .collect();
+        let inputs: Vec<String> = c.inputs.iter().map(|p| pin_label(nl, p)).collect();
         let net = c
             .outputs
             .first()

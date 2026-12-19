@@ -49,7 +49,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         110.0,
                     ))
                     .child(common::col(
-                        d.irq.map(|i| i.to_string()).unwrap_or_else(|| "—".to_string()),
+                        d.irq
+                            .map(|i| i.to_string())
+                            .unwrap_or_else(|| "—".to_string()),
                         52.0,
                     ))
                     .child(common::col(d.state.clone(), 76.0))
@@ -111,7 +113,13 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
 
 pub fn inspector(state: &GuiState) -> AnyElement {
     if let Some(SelectedRow::VmDevice(name)) = &state.selected_row {
-        if let Some(d) = state.vm_data.hardware.devices.iter().find(|d| &d.name == name) {
+        if let Some(d) = state
+            .vm_data
+            .hardware
+            .devices
+            .iter()
+            .find(|d| &d.name == name)
+        {
             let ports = if d.ports.is_empty() {
                 "—".to_string()
             } else {

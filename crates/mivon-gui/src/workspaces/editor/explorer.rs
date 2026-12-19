@@ -3,29 +3,22 @@
 use gpui::prelude::*;
 use gpui::{div, px, AnyElement, Context, IntoElement};
 
-use crate::app::MivonApp;
 use crate::app::workspace::WorkspaceShell;
+use crate::app::MivonApp;
 use crate::state::GuiState;
 use crate::theme;
 use crate::ui::table;
 
 use super::super::common;
 
-pub fn render(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonApp>) -> AnyElement {
     let filter = state.design_filter.to_lowercase();
     let mut files = Vec::new();
     common::collect_files(&state.files, &mut files, 400);
     let total = files.len();
     let mut shown: Vec<std::path::PathBuf> = files
         .into_iter()
-        .filter(|p| {
-            filter.is_empty()
-                || p.to_string_lossy().to_lowercase().contains(&filter)
-        })
+        .filter(|p| filter.is_empty() || p.to_string_lossy().to_lowercase().contains(&filter))
         .collect();
     // File aktif paling atas, lalu urut kedalaman path.
     shown.sort_by(|a, b| {
@@ -41,7 +34,9 @@ pub fn render(
 
     let mut rows = div().flex().flex_col();
     if shown.is_empty() {
-        rows = rows.child(common::empty_state("Tidak ada file — buka project (Ctrl+O)"));
+        rows = rows.child(common::empty_state(
+            "Tidak ada file — buka project (Ctrl+O)",
+        ));
     } else {
         for path in shown.iter().take(visible) {
             let selected = shell.active_source.as_deref() == Some(path.as_path());
@@ -95,10 +90,10 @@ pub fn render(
         }
     }
 
-    common::page(crate::app::navigation::PageId::EditorExplorer, format!(
-        "{} file · {} ditampilkan",
-        total, visible
-    ))
+    common::page(
+        crate::app::navigation::PageId::EditorExplorer,
+        format!("{} file · {} ditampilkan", total, visible),
+    )
     .child(
         div()
             .flex()
@@ -152,10 +147,7 @@ pub fn render(
     .into_any_element()
 }
 
-pub fn inspector(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-) -> AnyElement {
+pub fn inspector(state: &GuiState, shell: &WorkspaceShell) -> AnyElement {
     let Some(path) = shell.active_source.as_deref() else {
         return common::empty_state("Pilih file di Explorer").into_any_element();
     };
@@ -185,7 +177,10 @@ pub fn inspector(
         .child(kv_line("Module", module))
         .child(kv_line(
             "Size",
-            format!("{} B", std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)),
+            format!(
+                "{} B",
+                std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+            ),
         ))
         .into_any_element()
 }

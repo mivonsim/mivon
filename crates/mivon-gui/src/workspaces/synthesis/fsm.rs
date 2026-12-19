@@ -77,10 +77,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                                 "{} ({})",
                                 fsm.process_name, fsm.state_signal
                             )))
-                            .child(common::col(
-                                format!("{} state", fsm.states.len()),
-                                72.0,
-                            ))
+                            .child(common::col(format!("{} state", fsm.states.len()), 72.0))
                             .child(common::col(
                                 format!("{} trans", fsm.transitions.len()),
                                 72.0,
@@ -163,10 +160,7 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                     div()
                         .text_color(theme::text())
                         .text_size(px(theme::FONT_SM))
-                        .child(format!(
-                            "FSM: {} ({})",
-                            fsm.process_name, fsm.state_signal
-                        )),
+                        .child(format!("FSM: {} ({})", fsm.process_name, fsm.state_signal)),
                 )
                 .child(common::kv("State signal", fsm.state_signal.clone()))
                 .child(common::kv("States", states))
@@ -174,10 +168,7 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                     "Encoding",
                     format!("{}-bit binary", fsm.state_width),
                 ))
-                .child(common::kv(
-                    "Transitions",
-                    fsm.transitions.len().to_string(),
-                ))
+                .child(common::kv("Transitions", fsm.transitions.len().to_string()))
                 .child(common::kv("Outputs", outputs))
                 .child(common::kv("Unreachable", "—"))
                 .into_any_element();
@@ -190,7 +181,11 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .child(common::kv("FSMs", data.fsms.len().to_string()))
         .child(common::kv(
             "States",
-            data.fsms.iter().map(|f| f.states.len()).sum::<usize>().to_string(),
+            data.fsms
+                .iter()
+                .map(|f| f.states.len())
+                .sum::<usize>()
+                .to_string(),
         ))
         .child(common::kv(
             "Transitions",

@@ -111,12 +111,15 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
     let zoom = state.wave_zoom;
     let zoom_out = state.wave_zoom;
 
-    common::page(PageId::SimWaveform, format!(
-        "{} signal · t=0..{} ns · zoom {:.1}x",
-        state.waveform.len(),
-        state.trace_t_max,
-        zoom
-    ))
+    common::page(
+        PageId::SimWaveform,
+        format!(
+            "{} signal · t=0..{} ns · zoom {:.1}x",
+            state.waveform.len(),
+            state.trace_t_max,
+            zoom
+        ),
+    )
     .child(
         div()
             .flex()
@@ -126,26 +129,18 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             .flex_shrink_0()
             .px(px(theme::SP3))
             .py(px(theme::SP2))
-            .child(
-                toolbar_btn("Zoom −", cx, move |s| {
-                    s.wave_zoom = (s.wave_zoom / 1.5).max(1.0);
-                }),
-            )
-            .child(
-                toolbar_btn("Zoom +", cx, move |s| {
-                    s.wave_zoom = (s.wave_zoom * 1.5).min(100.0);
-                }),
-            )
-            .child(
-                toolbar_btn("Set A", cx, move |s| {
-                    s.wave_cursor_a = s.wave_cursor;
-                }),
-            )
-            .child(
-                toolbar_btn("Set B", cx, move |s| {
-                    s.wave_cursor_b = s.wave_cursor;
-                }),
-            )
+            .child(toolbar_btn("Zoom −", cx, move |s| {
+                s.wave_zoom = (s.wave_zoom / 1.5).max(1.0);
+            }))
+            .child(toolbar_btn("Zoom +", cx, move |s| {
+                s.wave_zoom = (s.wave_zoom * 1.5).min(100.0);
+            }))
+            .child(toolbar_btn("Set A", cx, move |s| {
+                s.wave_cursor_a = s.wave_cursor;
+            }))
+            .child(toolbar_btn("Set B", cx, move |s| {
+                s.wave_cursor_b = s.wave_cursor;
+            }))
             .child(
                 div()
                     .text_color(theme::text_dim())
@@ -232,7 +227,10 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(theme::SP1))
-        .child(common::kv("Waveform signals", state.waveform.len().to_string()))
+        .child(common::kv(
+            "Waveform signals",
+            state.waveform.len().to_string(),
+        ))
         .child(common::kv("t max", format!("{} ns", state.trace_t_max)))
         .child(common::kv("Zoom", format!("{:.1}x", state.wave_zoom)))
         .into_any_element()

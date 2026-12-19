@@ -13,11 +13,7 @@ use crate::ui::table;
 use super::super::common;
 use super::{accuracy_label, boot_stages, no_machine, scroll_body, small_button, toolbar};
 
-pub fn render(
-    state: &GuiState,
-    session: &DesignSession,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonApp>) -> AnyElement {
     let data = &state.vm_data;
     let Some(sel) = &data.selected else {
         return no_machine(PageId::VmReports);
@@ -45,7 +41,11 @@ pub fn render(
             rt.map(|r| r.state.label().to_string())
                 .unwrap_or_else(|| sel.status.clone()),
         ))
-        .child(common::kv("cycles", rt.map(|r| r.cycles.to_string()).unwrap_or_else(|| "—".into())))
+        .child(common::kv(
+            "cycles",
+            rt.map(|r| r.cycles.to_string())
+                .unwrap_or_else(|| "—".into()),
+        ))
         .child(common::kv(
             "instructions",
             rt.map(|r| r.instructions.to_string())

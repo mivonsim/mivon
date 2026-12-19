@@ -1048,7 +1048,11 @@ pub fn spawn_sim(
 /// Sintesis design ter-elaborasi di worker thread. Menghasilkan laporan
 /// sintesizability, utilisasi, dan FSM — dikirim sebagai GuiEvent::SynthDone.
 /// Tidak merekompilasi (design sudah dielaborasi).
-pub fn spawn_synth(tx: Sender<GuiEvent>, design: IrDesign, project_root: Option<std::path::PathBuf>) {
+pub fn spawn_synth(
+    tx: Sender<GuiEvent>,
+    design: IrDesign,
+    project_root: Option<std::path::PathBuf>,
+) {
     spawn_worker(move || {
         let result = {
             let out = synthesize(&design, &SynthOpts::default());

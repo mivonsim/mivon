@@ -34,7 +34,8 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         ));
     } else {
         for cell in data.tech_cells.iter() {
-            let selected = state.selected_row == Some(SelectedRow::SynthCellType(cell.name.clone()));
+            let selected =
+                state.selected_row == Some(SelectedRow::SynthCellType(cell.name.clone()));
             let name = cell.name.clone();
             let mut row = if selected {
                 table::selected_row()
@@ -136,33 +137,30 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .flex_row()
                     .gap(px(theme::SP3))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(common::card(
-                                "Mapping summary",
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(theme::SP1))
-                                    .child(common::kv("Library", "default (fpga-x7)"))
-                                    .child(common::kv("Total cells", total_cells.to_string()))
-                                    .child(common::kv("LUT6", data.lut_count.to_string()))
-                                    .child(common::kv("CARRY4", data.carry4_count.to_string()))
-                                    .child(common::kv("FF", data.ff_count.to_string()))
-                                    .child(common::kv(
-                                        "Area total",
-                                        format!("{:.2} u (EST)", area_total),
-                                    ))
-                                    .child(common::kv(
-                                        "Delay max",
-                                        format!("{:.2} ns (EST)", delay_max),
-                                    ))
-                                    .child(common::kv(
-                                        "DAG",
-                                        if data.dag_ok { "ok" } else { "violation" },
-                                    )),
-                            )),
+                        div().flex_1().min_w(px(0.0)).child(common::card(
+                            "Mapping summary",
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(theme::SP1))
+                                .child(common::kv("Library", "default (fpga-x7)"))
+                                .child(common::kv("Total cells", total_cells.to_string()))
+                                .child(common::kv("LUT6", data.lut_count.to_string()))
+                                .child(common::kv("CARRY4", data.carry4_count.to_string()))
+                                .child(common::kv("FF", data.ff_count.to_string()))
+                                .child(common::kv(
+                                    "Area total",
+                                    format!("{:.2} u (EST)", area_total),
+                                ))
+                                .child(common::kv(
+                                    "Delay max",
+                                    format!("{:.2} ns (EST)", delay_max),
+                                ))
+                                .child(common::kv(
+                                    "DAG",
+                                    if data.dag_ok { "ok" } else { "violation" },
+                                )),
+                        )),
                     )
                     .child(
                         div()
@@ -210,7 +208,11 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 ))
                 .child(common::kv(
                     "Kind",
-                    if cell.sequential { "sequential" } else { "combinational" },
+                    if cell.sequential {
+                        "sequential"
+                    } else {
+                        "combinational"
+                    },
                 ))
                 .child(common::kv("Library ref", "default (fpga-x7)"))
                 .into_any_element();

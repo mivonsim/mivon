@@ -67,10 +67,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         );
     }
 
-    common::page(PageId::SimTimeController, format!(
-        "current {} ns · precision {}",
-        cur, precision
-    ))
+    common::page(
+        PageId::SimTimeController,
+        format!("current {} ns · precision {}", cur, precision),
+    )
     .child(
         div()
             .flex()
@@ -140,10 +140,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         s.wave_cursor_b = s.wave_cursor;
                     })),
             ))
-            .child(common::card(
-                "Checkpoints (derived 0..t_max)",
-                cp_row,
-            )),
+            .child(common::card("Checkpoints (derived 0..t_max)", cp_row)),
     )
     .into_any_element()
 }
@@ -180,8 +177,14 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .flex_col()
         .gap(px(theme::SP1))
         .child(common::kv("Current", format!("{} ns", state.wave_cursor)))
-        .child(common::kv("Cursor A", format!("{} ns", state.wave_cursor_a)))
-        .child(common::kv("Cursor B", format!("{} ns", state.wave_cursor_b)))
+        .child(common::kv(
+            "Cursor A",
+            format!("{} ns", state.wave_cursor_a),
+        ))
+        .child(common::kv(
+            "Cursor B",
+            format!("{} ns", state.wave_cursor_b),
+        ))
         .child(common::kv("t max", format!("{} ns", state.trace_t_max)))
         .child(common::kv(
             "Precision",

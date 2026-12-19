@@ -12,11 +12,7 @@ use crate::theme;
 
 use super::super::common;
 
-pub fn render(
-    state: &GuiState,
-    session: &DesignSession,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonApp>) -> AnyElement {
     if state.waveform.is_empty() {
         return common::page(PageId::SimReplayStudio, "belum ada rekaman")
             .child(common::empty_state(
@@ -27,11 +23,7 @@ pub fn render(
 
     let times = common::event_times(&state.waveform);
     let cur = state.wave_cursor.min(state.trace_t_max);
-    let snapshots = state
-        .waveform
-        .iter()
-        .map(|w| w.trace.len())
-        .sum::<usize>();
+    let snapshots = state.waveform.iter().map(|w| w.trace.len()).sum::<usize>();
 
     // Snapshot state sinyal pada posisi timeline saat ini.
     let mut snapshot_col = div().flex().flex_col();
@@ -99,12 +91,15 @@ pub fn render(
         )
     };
 
-    common::page(PageId::SimReplayStudio, format!(
-        "{} events · {} snapshots · t={} ns",
-        state.events.len(),
-        snapshots,
-        cur
-    ))
+    common::page(
+        PageId::SimReplayStudio,
+        format!(
+            "{} events · {} snapshots · t={} ns",
+            state.events.len(),
+            snapshots,
+            cur
+        ),
+    )
     .child(
         div()
             .flex()
@@ -198,10 +193,7 @@ pub fn render(
                                 "10 (derived 0..t_max)".to_string(),
                             ))
                             .child(common::kv("Source rev", format!("r{}", session.source_rev)))
-                            .child(common::kv(
-                                "Config",
-                                format!("max_time={}", state.max_time),
-                            ))
+                            .child(common::kv("Config", format!("max_time={}", state.max_time)))
                             .child(common::kv("Compare", compare_info))
                             .child(common::kv("Failure", failure_note)),
                     )),

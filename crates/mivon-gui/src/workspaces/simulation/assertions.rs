@@ -39,18 +39,15 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 row.child(common::col(format!("{}:{}", a.line, a.col), 120.0))
                     .child(common::col(a.pass.to_string(), 70.0))
                     .child(common::col(a.fail.to_string(), 70.0))
-                    .child(common::col(
-                        if a.fail == 0 { "PASS" } else { "FAIL" },
-                        70.0,
-                    )),
+                    .child(common::col(if a.fail == 0 { "PASS" } else { "FAIL" }, 70.0)),
             );
         }
     }
 
-    common::page(PageId::SimAssertionMonitor, format!(
-        "{} pass · {} fail",
-        pass_count, fail_count
-    ))
+    common::page(
+        PageId::SimAssertionMonitor,
+        format!("{} pass · {} fail", pass_count, fail_count),
+    )
     .child(
         div()
             .flex()

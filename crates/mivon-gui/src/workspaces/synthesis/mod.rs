@@ -117,10 +117,7 @@ pub fn no_synth(page: PageId, cx: &mut Context<MivonApp>) -> AnyElement {
 }
 
 /// Baris toolbar standar halaman synthesis (aksi + info kanan).
-pub fn toolbar(
-    info: impl Into<String>,
-    extra: impl IntoElement,
-) -> gpui::Div {
+pub fn toolbar(info: impl Into<String>, extra: impl IntoElement) -> gpui::Div {
     div()
         .flex()
         .flex_row()

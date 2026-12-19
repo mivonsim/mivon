@@ -12,11 +12,7 @@ use crate::theme;
 
 use super::super::common;
 
-pub fn render(
-    state: &GuiState,
-    session: &DesignSession,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonApp>) -> AnyElement {
     let pass: u64 = state.assertions.iter().map(|a| a.pass).sum();
     let fail: u64 = state.assertions.iter().map(|a| a.fail).sum();
     let errors = state
@@ -80,11 +76,18 @@ pub fn render(
         }
     }
 
-    common::page(PageId::SimReports, if has_run {
-        format!("rev r{} · {} diagnostics", session.source_rev, state.diagnostics.len())
-    } else {
-        "belum ada run".to_string()
-    })
+    common::page(
+        PageId::SimReports,
+        if has_run {
+            format!(
+                "rev r{} · {} diagnostics",
+                session.source_rev,
+                state.diagnostics.len()
+            )
+        } else {
+            "belum ada run".to_string()
+        },
+    )
     .child(
         div()
             .flex()
@@ -150,7 +153,11 @@ pub fn render(
                     .gap(px(theme::SP1))
                     .child(common::kv(
                         "Status",
-                        if state.is_running { "running" } else { "completed/idle" },
+                        if state.is_running {
+                            "running"
+                        } else {
+                            "completed/idle"
+                        },
                     ))
                     .child(common::kv("Cycles", state.cycles.to_string()))
                     .child(common::kv("Events", state.events.len().to_string()))
@@ -198,7 +205,10 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .gap(px(theme::SP1))
         .child(common::kv("Signals", state.signals.len().to_string()))
         .child(common::kv("Events", state.events.len().to_string()))
-        .child(common::kv("Diagnostics", state.diagnostics.len().to_string()))
+        .child(common::kv(
+            "Diagnostics",
+            state.diagnostics.len().to_string(),
+        ))
         .child(common::kv("Cycles", state.cycles.to_string()))
         .into_any_element()
 }

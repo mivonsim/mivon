@@ -26,8 +26,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         ));
     } else {
         for bin in &state.coverage_bins {
-            let selected = state.selected_row
-                == Some(SelectedRow::CoverageBin(bin.name.clone()));
+            let selected = state.selected_row == Some(SelectedRow::CoverageBin(bin.name.clone()));
             let name = bin.name.clone();
             let mut row = if selected {
                 table::selected_row()
@@ -48,19 +47,26 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .child(common::col(bin.total.to_string(), 70.0))
                     .child(common::col(bin.hit_count.to_string(), 70.0))
                     .child(common::col(
-                        if bin.is_covered { "Covered" } else { "Uncovered" },
+                        if bin.is_covered {
+                            "Covered"
+                        } else {
+                            "Uncovered"
+                        },
                         90.0,
                     )),
             );
         }
     }
 
-    common::page(PageId::SimCoverage, format!(
-        "line {:.1}% · branch {:.1}% · toggle {:.1}%",
-        cov.line_percent(),
-        cov.branch_percent,
-        cov.toggle_percent()
-    ))
+    common::page(
+        PageId::SimCoverage,
+        format!(
+            "line {:.1}% · branch {:.1}% · toggle {:.1}%",
+            cov.line_percent(),
+            cov.branch_percent,
+            cov.toggle_percent()
+        ),
+    )
     .child(
         div()
             .flex()
@@ -84,10 +90,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         format!("{:.1}%", cov.toggle_percent()),
                     ))
                     .child(common::kv("FSM", format!("{:.1}%", fsm_percent)))
-                    .child(common::kv(
-                        "Covergroups",
-                        cov.covergroups.len().to_string(),
-                    )),
+                    .child(common::kv("Covergroups", cov.covergroups.len().to_string())),
             )
             .child(
                 table::header_row()
@@ -119,7 +122,11 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 .child(common::kv("Hit count", bin.hit_count.to_string()))
                 .child(common::kv(
                     "Status",
-                    if bin.is_covered { "Covered" } else { "Uncovered" },
+                    if bin.is_covered {
+                        "Covered"
+                    } else {
+                        "Uncovered"
+                    },
                 ))
                 .into_any_element();
         }
@@ -129,7 +136,10 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(theme::SP1))
-        .child(common::kv("Line items", format!("{} / {}", cov.line_hits, cov.line_items)))
+        .child(common::kv(
+            "Line items",
+            format!("{} / {}", cov.line_hits, cov.line_items),
+        ))
         .child(common::kv(
             "Branch",
             format!("{} / {}", cov.branch_covered, cov.branch_total),

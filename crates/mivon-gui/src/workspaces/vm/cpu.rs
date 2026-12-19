@@ -22,7 +22,9 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
     let rt = state.vm_active_runtime();
     let cpu = hw.cpu.as_ref();
 
-    let isa = cpu.map(|c| c.isa.clone()).unwrap_or_else(|| "—".to_string());
+    let isa = cpu
+        .map(|c| c.isa.clone())
+        .unwrap_or_else(|| "—".to_string());
     let width = cpu
         .map(|c| format!("{}-bit", c.width))
         .unwrap_or_else(|| "—".to_string());
@@ -53,11 +55,19 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
         ("PC reset", pc_reset.clone()),
         ("Clock", clock.clone()),
         ("Pipeline", "interpreter (functional)".to_string()),
-        ("Features", cpu.map(|c| c.features.clone()).unwrap_or_else(|| "—".to_string())),
+        (
+            "Features",
+            cpu.map(|c| c.features.clone())
+                .unwrap_or_else(|| "—".to_string()),
+        ),
     ];
     let mut cfg_rows = div().flex().flex_col();
     for (k, v) in rows {
-        cfg_rows = cfg_rows.child(table::body_row().child(common::col(k, 120.0)).child(common::flex_cell(v)));
+        cfg_rows = cfg_rows.child(
+            table::body_row()
+                .child(common::col(k, 120.0))
+                .child(common::flex_cell(v)),
+        );
     }
 
     let reg_body = if let Some(rt) = rt {
@@ -79,23 +89,20 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
         }
         grid
     } else {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(theme::SP1))
-            .child(
-                div()
-                    .text_color(theme::text_dim())
-                    .text_size(px(theme::FONT_SM))
-                    .child("VM belum berjalan — Start di Runtime Monitor untuk register live"),
-            )
+        div().flex().flex_col().gap(px(theme::SP1)).child(
+            div()
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_SM))
+                .child("VM belum berjalan — Start di Runtime Monitor untuk register live"),
+        )
     };
 
     common::page(
         PageId::VmCpuConfiguration,
         format!(
             "{} · {}",
-            cpu.map(|c| c.name.clone()).unwrap_or_else(|| "CPU RTL tidak ditemukan".into()),
+            cpu.map(|c| c.name.clone())
+                .unwrap_or_else(|| "CPU RTL tidak ditemukan".into()),
             isa
         ),
     )
@@ -103,7 +110,8 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
         format!(
             "CPU: {} ({})",
             cpu.map(|c| c.name.clone()).unwrap_or_else(|| "—".into()),
-            cpu.map(|c| format!("RTL: {}", c.module)).unwrap_or_else(|| "—".into())
+            cpu.map(|c| format!("RTL: {}", c.module))
+                .unwrap_or_else(|| "—".into())
         ),
         div()
             .flex()
@@ -166,7 +174,8 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         ))
         .child(common::kv(
             "regs",
-            cpu.map(|c| c.regs.to_string()).unwrap_or_else(|| "—".into()),
+            cpu.map(|c| c.regs.to_string())
+                .unwrap_or_else(|| "—".into()),
         ))
         .child(common::kv(
             "pc reset",
@@ -179,7 +188,8 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         ))
         .child(common::kv(
             "features",
-            cpu.map(|c| c.features.clone()).unwrap_or_else(|| "—".into()),
+            cpu.map(|c| c.features.clone())
+                .unwrap_or_else(|| "—".into()),
         ))
         .child(common::kv(
             "back-pointer",

@@ -107,7 +107,11 @@ pub fn render(
 
     common::page(
         PageId::VmManager,
-        format!("{} VM · root {}", data.machines.len(), data.manager_root.display()),
+        format!(
+            "{} VM · root {}",
+            data.machines.len(),
+            data.manager_root.display()
+        ),
     )
     .child(toolbar(
         if let Some(err) = &data.error {
@@ -222,10 +226,10 @@ pub fn inspector(state: &GuiState, session: &DesignSession) -> AnyElement {
                 "—".to_string()
             },
         ))
+        .child(common::kv("config", m.config_path.display().to_string()))
         .child(common::kv(
-            "config",
-            m.config_path.display().to_string(),
+            "exec",
+            format!("{} / {}", m.exec_engine, m.exec_mode),
         ))
-        .child(common::kv("exec", format!("{} / {}", m.exec_engine, m.exec_mode)))
         .into_any_element()
 }

@@ -94,11 +94,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         }
     }
 
-    common::page(PageId::SimSignalBrowser, format!(
-        "{} signal · {} ditampilkan",
-        total,
-        visible.len()
-    ))
+    common::page(
+        PageId::SimSignalBrowser,
+        format!("{} signal · {} ditampilkan", total, visible.len()),
+    )
     .child(
         div()
             .flex()

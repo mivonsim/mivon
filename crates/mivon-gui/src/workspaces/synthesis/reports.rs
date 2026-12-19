@@ -12,11 +12,7 @@ use crate::theme;
 use super::super::common;
 use super::{run_button, scroll_body};
 
-pub fn render(
-    state: &GuiState,
-    session: &DesignSession,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonApp>) -> AnyElement {
     if state.design.is_none() {
         return super::no_design(PageId::SynthReports);
     }
@@ -62,8 +58,14 @@ pub fn render(
         .child(common::kv("Delay", format!("{:.2} ns (EST)", delay)))
         .child(common::kv("Power", "—"))
         .child(common::kv("Warnings", warnings.to_string()))
-        .child(common::kv("Check score", format!("{:.1}/100", data.check_score)))
-        .child(common::kv("DAG", if data.dag_ok { "ok" } else { "violation" }));
+        .child(common::kv(
+            "Check score",
+            format!("{:.1}/100", data.check_score),
+        ))
+        .child(common::kv(
+            "DAG",
+            if data.dag_ok { "ok" } else { "violation" },
+        ));
 
     let mut warn_rows = div().flex().flex_col();
     let warn_issues: Vec<&crate::state::SynthIssueRow> = data
@@ -173,7 +175,11 @@ pub fn inspector(state: &GuiState, session: &DesignSession) -> AnyElement {
         .child(common::kv(
             "status",
             if data.is_some() {
-                if ok { "done" } else { "failed" }
+                if ok {
+                    "done"
+                } else {
+                    "failed"
+                }
             } else {
                 "not run"
             },

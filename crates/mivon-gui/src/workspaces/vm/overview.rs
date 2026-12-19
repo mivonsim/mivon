@@ -17,17 +17,17 @@ fn artifact_label(session: &DesignSession, kind: ArtifactKind) -> String {
         Some(rev) => format!(
             "r{}{}",
             rev,
-            if session.is_stale(kind) { " (stale)" } else { "" }
+            if session.is_stale(kind) {
+                " (stale)"
+            } else {
+                ""
+            }
         ),
         None => "—".to_string(),
     }
 }
 
-pub fn render(
-    state: &GuiState,
-    session: &DesignSession,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonApp>) -> AnyElement {
     let data = &state.vm_data;
     if !data.hardware.has_design && data.machines.is_empty() {
         return common::page(PageId::VmOverview, "belum ada hardware model")
@@ -56,7 +56,9 @@ pub fn render(
         .child(common::kv("Stopped", stopped.to_string()))
         .child(common::kv(
             "Selected",
-            selected.map(|m| m.name.clone()).unwrap_or_else(|| "—".to_string()),
+            selected
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| "—".to_string()),
         ));
 
     let runtime_body = div()
@@ -91,7 +93,13 @@ pub fn render(
         .unwrap_or_else(|| "—".to_string());
     let ram_label = selected
         .and_then(|m| m.ram_base.zip(m.ram_size))
-        .map(|(b, s)| format!("{} @ {}", crate::derive::vm::fmt_size(s), crate::derive::vm::hex_addr(b)))
+        .map(|(b, s)| {
+            format!(
+                "{} @ {}",
+                crate::derive::vm::fmt_size(s),
+                crate::derive::vm::hex_addr(b)
+            )
+        })
         .or_else(|| {
             data.hardware
                 .memories
@@ -100,8 +108,12 @@ pub fn render(
                 .map(|m| {
                     format!(
                         "{} @ {}",
-                        m.size.map(crate::derive::vm::fmt_size).unwrap_or_else(|| "—".into()),
-                        m.base.map(crate::derive::vm::hex_addr).unwrap_or_else(|| "—".into())
+                        m.size
+                            .map(crate::derive::vm::fmt_size)
+                            .unwrap_or_else(|| "—".into()),
+                        m.base
+                            .map(crate::derive::vm::hex_addr)
+                            .unwrap_or_else(|| "—".into())
                     )
                 })
         })
@@ -113,7 +125,10 @@ pub fn render(
         .child(common::kv("CPU", cpu_label))
         .child(common::kv("RAM", ram_label))
         .child(common::kv("Bus", "— (belum diekstrak)"))
-        .child(common::kv("Devices", data.hardware.devices.len().to_string()))
+        .child(common::kv(
+            "Devices",
+            data.hardware.devices.len().to_string(),
+        ))
         .child(common::kv("Clocks", data.hardware.clocks.len().to_string()))
         .child(common::kv("Resets", data.hardware.resets.len().to_string()));
 

@@ -13,12 +13,7 @@ use super::super::common;
 
 /// Apakah graf dependensi punya cycle (DFS sederhana).
 pub fn has_cycle(deps: &[DepRow]) -> bool {
-    fn visit(
-        node: &str,
-        deps: &[DepRow],
-        stack: &mut Vec<String>,
-        done: &mut Vec<String>,
-    ) -> bool {
+    fn visit(node: &str, deps: &[DepRow], stack: &mut Vec<String>, done: &mut Vec<String>) -> bool {
         if stack.iter().any(|n| n == node) {
             return true;
         }
@@ -50,7 +45,9 @@ pub fn has_cycle(deps: &[DepRow]) -> bool {
 pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
     let Some(ci) = &state.compile_info else {
         return common::page(PageId::EditorDependencyGraph, "belum ada data")
-            .child(common::empty_state("Belum ada dependency — compile dulu (F7)"))
+            .child(common::empty_state(
+                "Belum ada dependency — compile dulu (F7)",
+            ))
             .into_any_element();
     };
 
@@ -60,8 +57,8 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         rows = rows.child(common::empty_state("Tidak ada dependency module"));
     } else {
         for dep in &ci.deps {
-            let selected = state.selected_row
-                == Some(crate::state::SelectedRow::Symbol(dep.module.clone()));
+            let selected =
+                state.selected_row == Some(crate::state::SelectedRow::Symbol(dep.module.clone()));
             let module = dep.module.clone();
             let mut row = if selected {
                 table::selected_row()
@@ -106,12 +103,15 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         }
     }
 
-    common::page(PageId::EditorDependencyGraph, format!(
-        "{} module · {} edge · {}",
-        ci.deps.len(),
-        ci.deps.iter().map(|d| d.children.len()).sum::<usize>(),
-        if cycle { "CYCLE terdeteksi" } else { "acyclic" }
-    ))
+    common::page(
+        PageId::EditorDependencyGraph,
+        format!(
+            "{} module · {} edge · {}",
+            ci.deps.len(),
+            ci.deps.iter().map(|d| d.children.len()).sum::<usize>(),
+            if cycle { "CYCLE terdeteksi" } else { "acyclic" }
+        ),
+    )
     .child(
         div()
             .flex()
@@ -177,7 +177,10 @@ fn build_tree(
     let mut out = vec![format!("{}▣ {}", "  ".repeat(depth), module)];
     if let Some(row) = deps.iter().find(|d| d.module == module) {
         for (child, count) in &row.children {
-            if let Some(first) = build_tree(deps, child, depth + 1, visited).into_iter().next() {
+            if let Some(first) = build_tree(deps, child, depth + 1, visited)
+                .into_iter()
+                .next()
+            {
                 out.push(format!("{} (×{})", first, count));
             }
         }
@@ -243,8 +246,14 @@ mod tests {
     #[test]
     fn acyclic_graph_detected() {
         let deps = vec![
-            DepRow { module: "top".into(), children: vec![("cpu".into(), 1)] },
-            DepRow { module: "cpu".into(), children: vec![] },
+            DepRow {
+                module: "top".into(),
+                children: vec![("cpu".into(), 1)],
+            },
+            DepRow {
+                module: "cpu".into(),
+                children: vec![],
+            },
         ];
         assert!(!has_cycle(&deps));
     }
@@ -252,8 +261,14 @@ mod tests {
     #[test]
     fn cycle_graph_detected() {
         let deps = vec![
-            DepRow { module: "a".into(), children: vec![("b".into(), 1)] },
-            DepRow { module: "b".into(), children: vec![("a".into(), 1)] },
+            DepRow {
+                module: "a".into(),
+                children: vec![("b".into(), 1)],
+            },
+            DepRow {
+                module: "b".into(),
+                children: vec![("a".into(), 1)],
+            },
         ];
         assert!(has_cycle(&deps));
     }

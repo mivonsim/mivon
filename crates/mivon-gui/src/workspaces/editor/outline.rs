@@ -51,9 +51,7 @@ pub fn outline_of(text: &str) -> Vec<OutlineItem> {
             "typedef" => Some(("typedef", 1usize, false)),
             "parameter" | "localparam" => Some(("param", 1usize, false)),
             "input" | "output" | "inout" => Some(("port", 1usize, false)),
-            "logic" | "wire" | "reg" | "bit" | "int" | "integer" => {
-                Some(("signal", 1usize, false))
-            }
+            "logic" | "wire" | "reg" | "bit" | "int" | "integer" => Some(("signal", 1usize, false)),
             _ => None,
         };
         let Some((kind, base_depth, opens)) = kind else {
@@ -83,9 +81,7 @@ fn extract_name(line: &str, keyword: &str) -> String {
     let rest = line[keyword.len()..].trim_start();
     // Lewati modifier tipe (automatic, logic [7:0], dll.) hingga identifier
     // terakhir sebelum `(`/`;`/`=`/`[`/`,`.
-    let cut = rest
-        .find(|c: char| matches!(c, '(' | ';' | '=' | ',' | '{'))
-        .unwrap_or(rest.len());
+    let cut = rest.find(['(', ';', '=', ',', '{']).unwrap_or(rest.len());
     let head = &rest[..cut];
     head.split_whitespace()
         .last()
@@ -94,11 +90,7 @@ fn extract_name(line: &str, keyword: &str) -> String {
         .to_string()
 }
 
-pub fn render(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonApp>) -> AnyElement {
     let items = shell
         .source_text
         .as_deref()
@@ -116,7 +108,13 @@ pub fn render(
     } else {
         for (i, item) in items.iter().enumerate() {
             let selected = state.selected_row == Some(crate::state::SelectedRow::Outline(i));
-            let label = format!("{}{}  ({})  L{}", "  ".repeat(item.depth), item.name, item.kind, item.line);
+            let label = format!(
+                "{}{}  ({})  L{}",
+                "  ".repeat(item.depth),
+                item.name,
+                item.kind,
+                item.line
+            );
             let line = item.line;
             let mut row = div()
                 .flex()
@@ -184,11 +182,18 @@ pub fn render(
         );
     }
 
-    common::page(PageId::EditorOutline, format!(
-        "{} symbol file · {} module",
-        items.len(),
-        state.compile_info.as_ref().map(|c| c.modules.len()).unwrap_or(0)
-    ))
+    common::page(
+        PageId::EditorOutline,
+        format!(
+            "{} symbol file · {} module",
+            items.len(),
+            state
+                .compile_info
+                .as_ref()
+                .map(|c| c.modules.len())
+                .unwrap_or(0)
+        ),
+    )
     .child(
         div()
             .flex()
@@ -237,10 +242,7 @@ pub fn render(
     .into_any_element()
 }
 
-pub fn inspector(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-) -> AnyElement {
+pub fn inspector(state: &GuiState, shell: &WorkspaceShell) -> AnyElement {
     let items = shell
         .source_text
         .as_deref()

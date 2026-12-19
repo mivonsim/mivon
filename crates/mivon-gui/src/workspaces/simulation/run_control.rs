@@ -33,15 +33,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
     for (name, supported, note) in modes {
         mode_rows = mode_rows.child(
             table::body_row()
-                .child(common::col(
-                    if supported { "●" } else { "○" },
-                    24.0,
-                ))
+                .child(common::col(if supported { "●" } else { "○" }, 24.0))
                 .child(common::col(name, 190.0))
-                .child(common::col(
-                    if supported { "didukung" } else { "—" },
-                    90.0,
-                ))
+                .child(common::col(if supported { "didukung" } else { "—" }, 90.0))
                 .child(common::flex_cell(note)),
         );
     }
@@ -62,10 +56,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         );
     }
 
-    common::page(PageId::SimRunControl, format!(
-        "{} · max_time {} ns",
-        state_label, state.max_time
-    ))
+    common::page(
+        PageId::SimRunControl,
+        format!("{} · max_time {} ns", state_label, state.max_time),
+    )
     .child(
         div()
             .flex()
@@ -150,10 +144,25 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(theme::SP1))
-        .child(common::kv("State", if state.is_paused { "paused" } else if state.is_running { "running" } else { "idle" }))
+        .child(common::kv(
+            "State",
+            if state.is_paused {
+                "paused"
+            } else if state.is_running {
+                "running"
+            } else {
+                "idle"
+            },
+        ))
         .child(common::kv("Max time", format!("{} ns", state.max_time)))
-        .child(common::kv("Breakpoints", state.breakpoints.len().to_string()))
-        .child(common::kv("Watchpoints", state.watchpoints.len().to_string()))
+        .child(common::kv(
+            "Breakpoints",
+            state.breakpoints.len().to_string(),
+        ))
+        .child(common::kv(
+            "Watchpoints",
+            state.watchpoints.len().to_string(),
+        ))
         .child(common::kv("Debug mode", state.debug_mode.to_string()))
         .into_any_element()
 }

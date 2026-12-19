@@ -11,11 +11,7 @@ use crate::theme;
 
 use super::super::common;
 
-pub fn render(
-    state: &GuiState,
-    session: &DesignSession,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonApp>) -> AnyElement {
     let modules = state
         .compile_info
         .as_ref()
@@ -49,7 +45,12 @@ pub fn render(
     let card_row = |cards: Vec<(&'static str, gpui::Div)>| {
         let mut row = div().flex().flex_row().gap(px(theme::SP3));
         for (title, body) in cards {
-            row = row.child(div().flex_1().min_w(px(0.0)).child(common::card(title, body)));
+            row = row.child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .child(common::card(title, body)),
+            );
         }
         row
     };
@@ -69,7 +70,10 @@ pub fn render(
         .gap(px(theme::SP1))
         .child(common::kv("State", run_state))
         .child(common::kv("Cycles", state.cycles.to_string()))
-        .child(common::kv("Sim time", format!("{:.2} ms", state.sim_time_ms)))
+        .child(common::kv(
+            "Sim time",
+            format!("{:.2} ms", state.sim_time_ms),
+        ))
         .child(common::kv("Signals", state.signals.len().to_string()))
         .child(common::kv("Events", state.events.len().to_string()));
 
@@ -77,7 +81,10 @@ pub fn render(
         .flex()
         .flex_col()
         .gap(px(theme::SP1))
-        .child(common::kv("Diagnostics", state.diagnostics.len().to_string()))
+        .child(common::kv(
+            "Diagnostics",
+            state.diagnostics.len().to_string(),
+        ))
         .child(common::kv(
             "Assertions",
             format!("{} pass / {} fail", pass, fail),
@@ -91,10 +98,7 @@ pub fn render(
         .flex()
         .flex_col()
         .gap(px(theme::SP1))
-        .child(common::kv(
-            "Source rev",
-            format!("r{}", session.source_rev),
-        ))
+        .child(common::kv("Source rev", format!("r{}", session.source_rev)))
         .child(common::kv(
             "Elaborated",
             artifact(session, ArtifactKind::Elaborated),
@@ -103,7 +107,10 @@ pub fn render(
             "Simulation",
             artifact(session, ArtifactKind::Simulation),
         ))
-        .child(common::kv("Netlist", artifact(session, ArtifactKind::Netlist)))
+        .child(common::kv(
+            "Netlist",
+            artifact(session, ArtifactKind::Netlist),
+        ))
         .child(common::kv("VM", artifact(session, ArtifactKind::Vm)));
 
     common::page(PageId::SimOverview, format!("state {}", run_state))
@@ -170,7 +177,11 @@ fn artifact(session: &DesignSession, kind: ArtifactKind) -> String {
         Some(rev) => format!(
             "r{}{}",
             rev,
-            if session.is_stale(kind) { " (stale)" } else { "" }
+            if session.is_stale(kind) {
+                " (stale)"
+            } else {
+                ""
+            }
         ),
         None => "—".to_string(),
     }

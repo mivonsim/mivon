@@ -12,11 +12,7 @@ use crate::theme;
 
 use super::super::common;
 
-pub fn render(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonApp>) -> AnyElement {
     let Some(path) = shell.active_source.clone() else {
         return common::page(PageId::EditorEditor, "belum ada file")
             .child(common::empty_state(
@@ -181,14 +177,7 @@ pub fn render(
 
     common::page(PageId::EditorEditor, format!("read-only · {}", title))
         .child(tabs)
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_h(px(0.0))
-                .child(body),
-        )
+        .child(div().flex().flex_col().flex_1().min_h(px(0.0)).child(body))
         .child(
             div()
                 .flex()
@@ -236,18 +225,16 @@ pub fn token_at(text: &str, line: usize, col: usize) -> Option<String> {
     Some(line_text[start..end].to_string())
 }
 
-pub fn inspector(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-) -> AnyElement {
+pub fn inspector(state: &GuiState, shell: &WorkspaceShell) -> AnyElement {
     let token = shell
         .source_text
         .as_deref()
         .and_then(|t| token_at(t, state.editor_cursor_line, state.editor_cursor_col))
         .unwrap_or_else(|| "—".to_string());
-    let info = state.compile_info.as_ref().and_then(|ci| {
-        ci.signal_info.get(&token).cloned().map(|(kind, width)| (kind, width))
-    });
+    let info = state
+        .compile_info
+        .as_ref()
+        .and_then(|ci| ci.signal_info.get(&token).cloned());
     let param = state
         .compile_info
         .as_ref()
@@ -274,8 +261,7 @@ pub fn inspector(
                 .unwrap_or_else(|| "—".to_string()),
         ));
     if let Some((kind, width)) = info {
-        col = col
-            .child(common::kv("Type", format!("{} ({} bit)", kind, width)));
+        col = col.child(common::kv("Type", format!("{} ({} bit)", kind, width)));
     }
     if let Some(p) = param {
         col = col.child(common::kv("Parameter", p.module.clone()));

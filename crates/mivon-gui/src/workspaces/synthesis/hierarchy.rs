@@ -24,6 +24,7 @@ struct TreeRow {
     has_children: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn flatten(
     design: &IrDesign,
     module: &IrModule,
@@ -62,9 +63,7 @@ fn flatten(
             path: child_path.clone(),
             label,
             kind: "instance",
-            has_children: child
-                .map(|m| !m.sub_instances.is_empty())
-                .unwrap_or(false),
+            has_children: child.map(|m| !m.sub_instances.is_empty()).unwrap_or(false),
         });
         if let Some(child_module) = child {
             if !stack.contains(&child_module_name) {
@@ -151,8 +150,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         tree = tree.child(common::empty_state("Tidak ada node cocok filter"));
     } else {
         for row in filtered.iter().take(visible) {
-            let selected =
-                state.selected_row == Some(SelectedRow::SynthInstance(row.path.clone()));
+            let selected = state.selected_row == Some(SelectedRow::SynthInstance(row.path.clone()));
             let indent = 16.0 * row.depth as f32;
             let mut line = if selected {
                 table::selected_row()
@@ -290,16 +288,17 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                         .child(format!("Node: {}", path)),
                 )
                 .child(common::kv("Type", "module instance"))
-                .child(common::kv(
-                    "Module",
-                    inst.module_name.as_str().to_string(),
-                ))
+                .child(common::kv("Module", inst.module_name.as_str().to_string()))
                 .child(common::kv(
                     "Children",
                     if children.is_empty() {
                         "0".to_string()
                     } else {
-                        format!("{} ({})", module.map(|m| m.sub_instances.len()).unwrap_or(0), children)
+                        format!(
+                            "{} ({})",
+                            module.map(|m| m.sub_instances.len()).unwrap_or(0),
+                            children
+                        )
                     },
                 ))
                 .child(common::kv(

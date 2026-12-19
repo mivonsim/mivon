@@ -103,10 +103,7 @@ pub fn not_implemented(page_id: PageId) -> AnyElement {
 }
 
 /// Inspector placeholder: ringkasan session + halaman.
-pub fn placeholder_inspector(
-    page: PageId,
-    session: &DesignSession,
-) -> AnyElement {
+pub fn placeholder_inspector(page: PageId, session: &DesignSession) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -128,7 +125,10 @@ pub fn placeholder_inspector(
             "Simulation",
             artifact_label(session, ArtifactKind::Simulation),
         ))
-        .child(kv("Netlist", artifact_label(session, ArtifactKind::Netlist)))
+        .child(kv(
+            "Netlist",
+            artifact_label(session, ArtifactKind::Netlist),
+        ))
         .child(kv("VM", artifact_label(session, ArtifactKind::Vm)))
         .into_any_element()
 }
@@ -159,11 +159,7 @@ pub fn col(label: impl Into<String>, width: f32) -> Div {
 
 /// Sel tabel fleksibel (mengisi sisa lebar).
 pub fn flex_cell(text: impl Into<String>) -> Div {
-    div()
-        .flex_1()
-        .min_w(px(0.0))
-        .truncate()
-        .child(text.into())
+    div().flex_1().min_w(px(0.0)).truncate().child(text.into())
 }
 
 /// Kumpulkan path file dari pohon `FileNode` (DFS, dibatasi `limit`).
@@ -188,10 +184,7 @@ pub fn collect_files(
 }
 
 /// Label relatif terhadap project root (fallback path penuh).
-pub fn rel_path(
-    path: &std::path::Path,
-    root: Option<&std::path::Path>,
-) -> String {
+pub fn rel_path(path: &std::path::Path, root: Option<&std::path::Path>) -> String {
     root.and_then(|r| path.strip_prefix(r).ok())
         .unwrap_or(path)
         .display()
@@ -302,7 +295,11 @@ mod tests {
 
     #[test]
     fn value_at_returns_last_transition_not_after_t() {
-        let trace = vec![(0, "0".to_string()), (10, "1".to_string()), (20, "0".to_string())];
+        let trace = vec![
+            (0, "0".to_string()),
+            (10, "1".to_string()),
+            (20, "0".to_string()),
+        ];
         assert_eq!(value_at(&trace, 0), "0");
         assert_eq!(value_at(&trace, 9), "0");
         assert_eq!(value_at(&trace, 10), "1");

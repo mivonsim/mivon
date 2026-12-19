@@ -65,10 +65,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         110.0,
                     ))
                     .child(common::col(b.source.clone(), 110.0))
-                    .child(common::col(
-                        if b.valid { "ok" } else { "invalid" },
-                        60.0,
-                    )),
+                    .child(common::col(if b.valid { "ok" } else { "invalid" }, 60.0)),
             );
             let _ = path;
         }
@@ -109,7 +106,12 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         ),
     )
     .child(toolbar(
-        format!("Boot source: {}", sel_boot.map(|b| b.name.clone()).unwrap_or_else(|| "—".into())),
+        format!(
+            "Boot source: {}",
+            sel_boot
+                .map(|b| b.name.clone())
+                .unwrap_or_else(|| "—".into())
+        ),
         div()
             .flex()
             .flex_row()
@@ -231,7 +233,10 @@ pub fn inspector(state: &GuiState) -> AnyElement {
             b.checksum.clone().unwrap_or_else(|| "—".to_string()),
         ))
         .child(common::kv("source", b.source.clone()))
-        .child(common::kv("status", if b.valid { "valid" } else { "invalid" }))
+        .child(common::kv(
+            "status",
+            if b.valid { "valid" } else { "invalid" },
+        ))
         .child(common::kv(
             "error",
             b.error.clone().unwrap_or_else(|| "—".to_string()),

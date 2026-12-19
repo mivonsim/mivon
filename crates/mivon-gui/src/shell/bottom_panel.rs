@@ -111,23 +111,12 @@ fn content(state: &GuiState, tab: BottomTab, session: &DesignSession) -> Div {
                 .diagnostics
                 .iter()
                 .take(60)
-                .map(|d| {
-                    format!(
-                        "{:?}  {}:{}  {}",
-                        d.level, d.file, d.line, d.message
-                    )
-                })
+                .map(|d| format!("{:?}  {}:{}  {}", d.level, d.file, d.line, d.message))
                 .collect();
             log_rows(lines, "Tidak ada diagnostik")
         }
         BottomTab::Logs => {
-            let lines: Vec<String> = state
-                .debug_events
-                .iter()
-                .rev()
-                .take(60)
-                .cloned()
-                .collect();
+            let lines: Vec<String> = state.debug_events.iter().rev().take(60).cloned().collect();
             log_rows(lines, "Belum ada log")
         }
         BottomTab::Tasks => {
@@ -150,7 +139,11 @@ fn content(state: &GuiState, tab: BottomTab, session: &DesignSession) -> Div {
                         "✓ {} — r{}{}",
                         label,
                         rev,
-                        if session.is_stale(kind) { " (stale)" } else { "" }
+                        if session.is_stale(kind) {
+                            " (stale)"
+                        } else {
+                            ""
+                        }
                     ));
                 }
             }
@@ -260,7 +253,9 @@ fn export_button(cx: &mut Context<MivonApp>) -> Div {
         .on_mouse_down(
             gpui::MouseButton::Left,
             cx.listener(|this, _, _, cx| {
-                let _ = this.tx().send(crate::state::GuiEvent::ExportDiagnosticsRequested);
+                let _ = this
+                    .tx()
+                    .send(crate::state::GuiEvent::ExportDiagnosticsRequested);
                 cx.notify();
             }),
         )

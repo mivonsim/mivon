@@ -37,8 +37,7 @@ fn process_rows(state: &GuiState) -> Vec<ProcessRow> {
             Process::Combinational {
                 name, sensitivity, ..
             } => {
-                let sens: Vec<String> =
-                    sensitivity.iter().map(|s| sig_name(s.sig_id)).collect();
+                let sens: Vec<String> = sensitivity.iter().map(|s| sig_name(s.sig_id)).collect();
                 (
                     name.to_string(),
                     "always_comb",
@@ -48,8 +47,7 @@ fn process_rows(state: &GuiState) -> Vec<ProcessRow> {
             Process::CombReactive {
                 name, sensitivity, ..
             } => {
-                let sens: Vec<String> =
-                    sensitivity.iter().map(|s| sig_name(s.sig_id)).collect();
+                let sens: Vec<String> = sensitivity.iter().map(|s| sig_name(s.sig_id)).collect();
                 (
                     name.to_string(),
                     "comb_reactive",
@@ -71,16 +69,12 @@ fn process_rows(state: &GuiState) -> Vec<ProcessRow> {
                     .unwrap_or_default();
                 (name.to_string(), "always_ff", format!("{}{}", clk, rst))
             }
-            Process::Initial { name, .. } => (
-                name.to_string(),
-                "initial",
-                format!("process #{}", idx + 1),
-            ),
-            Process::Final { name, .. } => (
-                name.to_string(),
-                "final",
-                format!("process #{}", idx + 1),
-            ),
+            Process::Initial { name, .. } => {
+                (name.to_string(), "initial", format!("process #{}", idx + 1))
+            }
+            Process::Final { name, .. } => {
+                (name.to_string(), "final", format!("process #{}", idx + 1))
+            }
             Process::AlwaysWithDelay { name, delay, .. } => (
                 name.to_string(),
                 "always_delay",
@@ -135,15 +129,18 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         }
     }
 
-    common::page(PageId::SimProcessMonitor, format!(
-        "{} process · {} di top module",
-        rows_data.len(),
-        state
-            .design
-            .as_ref()
-            .map(|d| d.top.processes.len())
-            .unwrap_or(0)
-    ))
+    common::page(
+        PageId::SimProcessMonitor,
+        format!(
+            "{} process · {} di top module",
+            rows_data.len(),
+            state
+                .design
+                .as_ref()
+                .map(|d| d.top.processes.len())
+                .unwrap_or(0)
+        ),
+    )
     .child(
         div()
             .flex()

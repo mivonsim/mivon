@@ -64,11 +64,7 @@ pub fn render(shell: &WorkspaceShell, cx: &mut Context<MivonApp>) -> Div {
                 .items_center()
                 .justify_center()
                 .gap(px(theme::SP1))
-                .w(if expanded {
-                    px(width - 8.0)
-                } else {
-                    px(40.0)
-                })
+                .w(if expanded { px(width - 8.0) } else { px(40.0) })
                 .py(px(4.0))
                 .rounded_lg()
                 .bg(theme::card_alt())
@@ -91,11 +87,7 @@ pub fn render(shell: &WorkspaceShell, cx: &mut Context<MivonApp>) -> Div {
                 .items_center()
                 .justify_center()
                 .gap(px(theme::SP1))
-                .w(if expanded {
-                    px(width - 8.0)
-                } else {
-                    px(40.0)
-                })
+                .w(if expanded { px(width - 8.0) } else { px(40.0) })
                 .py(px(4.0))
                 .rounded_lg()
                 .bg(theme::card_alt())
@@ -127,11 +119,7 @@ fn workspace_item(
         .items_center()
         .justify_center()
         .gap(px(1.0))
-        .w(if expanded {
-            px(184.0)
-        } else {
-            px(40.0)
-        })
+        .w(if expanded { px(184.0) } else { px(40.0) })
         .py(px(6.0))
         .rounded_lg()
         .bg(if is_active {
@@ -169,11 +157,7 @@ fn workspace_item(
             );
     } else {
         item = item
-            .child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .child(short_tag(ws)),
-            )
+            .child(div().text_size(px(theme::FONT_XS)).child(short_tag(ws)))
             .child(
                 div()
                     .text_color(theme::text_dim())

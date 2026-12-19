@@ -79,11 +79,7 @@ pub fn project_symbols(state: &GuiState) -> Vec<SymbolEntry> {
     out
 }
 
-pub fn render(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonApp>) -> AnyElement {
     let query = state.global_search_query.to_lowercase();
     let all = project_symbols(state);
     let total = all.len();
@@ -106,8 +102,8 @@ pub fn render(
         }));
     } else {
         for (idx, sym) in filtered.iter().take(visible).enumerate() {
-            let selected = state.selected_row
-                == Some(crate::state::SelectedRow::Symbol(sym.name.clone()));
+            let selected =
+                state.selected_row == Some(crate::state::SelectedRow::Symbol(sym.name.clone()));
             let file_label = sym
                 .file
                 .as_ref()
@@ -165,10 +161,10 @@ pub fn render(
         }
     }
 
-    common::page(PageId::EditorSymbolSearch, format!(
-        "{} symbol · {} ditampilkan",
-        total, visible
-    ))
+    common::page(
+        PageId::EditorSymbolSearch,
+        format!("{} symbol · {} ditampilkan", total, visible),
+    )
     .child(
         div()
             .flex()
@@ -232,10 +228,7 @@ pub fn render(
     .into_any_element()
 }
 
-pub fn inspector(
-    state: &GuiState,
-    _shell: &WorkspaceShell,
-) -> AnyElement {
+pub fn inspector(state: &GuiState, _shell: &WorkspaceShell) -> AnyElement {
     if let Some(crate::state::SelectedRow::Symbol(name)) = &state.selected_row {
         let all = project_symbols(state);
         if let Some(sym) = all.iter().find(|s| &s.name == name) {
@@ -260,6 +253,9 @@ pub fn inspector(
         .flex()
         .flex_col()
         .gap(px(theme::SP1))
-        .child(common::kv("Symbols", project_symbols(state).len().to_string()))
+        .child(common::kv(
+            "Symbols",
+            project_symbols(state).len().to_string(),
+        ))
         .into_any_element()
 }

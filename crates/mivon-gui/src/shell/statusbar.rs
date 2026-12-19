@@ -44,54 +44,37 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, session: &DesignSession)
         .border_color(theme::border())
         .text_color(theme::text_muted())
         .text_size(px(theme::FONT_XS))
-        .child(
-            div()
-                .flex_shrink_0()
-                .child("SystemVerilog · UTF-8"),
-        )
-        .child(
-            div()
-                .flex_shrink_0()
-                .child(format!(
-                    "Ln {} · Col {}",
-                    state.editor_cursor_line + 1,
-                    state.editor_cursor_col + 1
-                )),
-        )
+        .child(div().flex_shrink_0().child("SystemVerilog · UTF-8"))
+        .child(div().flex_shrink_0().child(format!(
+            "Ln {} · Col {}",
+            state.editor_cursor_line + 1,
+            state.editor_cursor_col + 1
+        )))
         .child(div().flex_1().min_w(px(0.0)).child(source_label))
         .child(
             div()
                 .flex_shrink_0()
                 .child(format!("Build {}", build_state)),
         )
-        .child(
-            div()
-                .flex_shrink_0()
-                .child(format!(
-                    "elab {} · sim {} · net {} · vm {}",
-                    rev_label(session, ArtifactKind::Elaborated),
-                    rev_label(session, ArtifactKind::Simulation),
-                    rev_label(session, ArtifactKind::Netlist),
-                    rev_label(session, ArtifactKind::Vm),
-                )),
-        )
+        .child(div().flex_shrink_0().child(format!(
+            "elab {} · sim {} · net {} · vm {}",
+            rev_label(session, ArtifactKind::Elaborated),
+            rev_label(session, ArtifactKind::Simulation),
+            rev_label(session, ArtifactKind::Netlist),
+            rev_label(session, ArtifactKind::Vm),
+        )))
         .child(synth_segment(state, shell))
         .child(vm_segment(state, shell))
-        .child(
-            div()
-                .flex_shrink_0()
-                .child(format!("RSS {}", rss)),
-        )
+        .child(div().flex_shrink_0().child(format!("RSS {}", rss)))
         .child(
             div()
                 .flex_shrink_0()
                 .child(format!("tasks {}", running_tasks)),
         )
-        .child(
-            div()
-                .flex_shrink_0()
-                .child(format!("LSP {}", if state.lsp_connected { "●" } else { "○" })),
-        )
+        .child(div().flex_shrink_0().child(format!(
+            "LSP {}",
+            if state.lsp_connected { "●" } else { "○" }
+        )))
 }
 
 /// Segmen status khusus workspace SYNTHESIS: sel + area EST.
@@ -121,15 +104,17 @@ fn vm_segment(state: &GuiState, shell: &WorkspaceShell) -> Div {
     let text = match &state.vm_data.selected {
         Some(m) => {
             let runtime = state.vm_active_runtime();
-            let state_label = runtime
-                .map(|rt| rt.state.label())
-                .unwrap_or("Stopped");
+            let state_label = runtime.map(|rt| rt.state.label()).unwrap_or("Stopped");
             let cycles = runtime
                 .map(|rt| format!("{} cyc", rt.cycles))
                 .unwrap_or_else(|| "—".to_string());
             format!(
                 "vm {} · {} · {} (cfg {}) · {}",
-                m.name, state_label, m.mode_effective.label(), m.mode_config.label(), cycles
+                m.name,
+                state_label,
+                m.mode_effective.label(),
+                m.mode_config.label(),
+                cycles
             )
         }
         None => "vm none".to_string(),

@@ -73,11 +73,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         }
     }
 
-    common::page(PageId::SimEventInspector, format!(
-        "{} event · {} ditampilkan",
-        total,
-        visible.len()
-    ))
+    common::page(
+        PageId::SimEventInspector,
+        format!("{} event · {} ditampilkan", total, visible.len()),
+    )
     .child(
         div()
             .flex()
@@ -118,6 +117,9 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .flex_col()
         .gap(px(theme::SP1))
         .child(common::kv("Events", state.events.len().to_string()))
-        .child(common::kv("Current time", format!("{} ns", state.wave_cursor)))
+        .child(common::kv(
+            "Current time",
+            format!("{} ns", state.wave_cursor),
+        ))
         .into_any_element()
 }

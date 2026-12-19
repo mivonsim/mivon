@@ -12,11 +12,7 @@ use crate::ui::table;
 
 use super::super::common;
 
-pub fn render(
-    state: &GuiState,
-    shell: &WorkspaceShell,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonApp>) -> AnyElement {
     let top = state
         .design
         .as_ref()
@@ -75,10 +71,10 @@ pub fn render(
         }
     }
 
-    common::page(PageId::SimTestbench, format!(
-        "top {} · max_time {} ns",
-        top, state.max_time
-    ))
+    common::page(
+        PageId::SimTestbench,
+        format!("top {} · max_time {} ns", top, state.max_time),
+    )
     .child(
         div()
             .flex()

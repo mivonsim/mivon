@@ -389,7 +389,10 @@ pub fn machines_root(project_root: Option<&Path>) -> PathBuf {
 
 // ───────────────────────── Manager / mesin ─────────────────────────
 
-fn load_machine_config(dir: &Path, config_name: &str) -> (Option<EmuConfig>, Option<ResolvedConfig>, Option<String>) {
+fn load_machine_config(
+    dir: &Path,
+    config_name: &str,
+) -> (Option<EmuConfig>, Option<ResolvedConfig>, Option<String>) {
     let path = dir.join(config_name);
     match EmuConfig::load_file(&path) {
         Ok(cfg) => {
@@ -444,7 +447,11 @@ fn row_from_details(mgr: &Manager, d: mivon_vm::MachineDetails) -> VmMachineRow 
     let profile = d
         .profile
         .clone()
-        .or_else(|| cfg.as_ref().and_then(|c| c.machine.as_ref()).and_then(|m| m.profile.clone()))
+        .or_else(|| {
+            cfg.as_ref()
+                .and_then(|c| c.machine.as_ref())
+                .and_then(|m| m.profile.clone())
+        })
         .unwrap_or_else(|| "—".to_string());
     let cpu = resolved
         .as_ref()
@@ -486,37 +493,55 @@ fn row_from_details(mgr: &Manager, d: mivon_vm::MachineDetails) -> VmMachineRow 
         exec_engine: resolved
             .as_ref()
             .and_then(|r| r.engine.clone())
-            .or_else(|| cfg.as_ref().and_then(|c| c.execution.as_ref()).and_then(|e| e.engine.clone()))
+            .or_else(|| {
+                cfg.as_ref()
+                    .and_then(|c| c.execution.as_ref())
+                    .and_then(|e| e.engine.clone())
+            })
             .unwrap_or_else(|| "—".to_string()),
         exec_mode: resolved
             .as_ref()
             .and_then(|r| r.mode.clone())
-            .or_else(|| cfg.as_ref().and_then(|c| c.execution.as_ref()).and_then(|e| e.mode.clone()))
+            .or_else(|| {
+                cfg.as_ref()
+                    .and_then(|c| c.execution.as_ref())
+                    .and_then(|e| e.mode.clone())
+            })
             .or_else(|| cfg.as_ref().and_then(|c| c.mode.clone()))
             .unwrap_or_else(|| "—".to_string()),
         deterministic: resolved
             .as_ref()
             .map(|r| r.deterministic)
-            .or_else(|| cfg.as_ref().and_then(|c| c.execution.as_ref()).and_then(|e| e.deterministic))
+            .or_else(|| {
+                cfg.as_ref()
+                    .and_then(|c| c.execution.as_ref())
+                    .and_then(|e| e.deterministic)
+            })
             .unwrap_or(false),
-        cores: resolved
-            .as_ref()
-            .and_then(|r| r.cores)
-            .or_else(|| match cfg.as_ref().and_then(|c| c.cpu.as_ref()) {
+        cores: resolved.as_ref().and_then(|r| r.cores).or_else(|| {
+            match cfg.as_ref().and_then(|c| c.cpu.as_ref()) {
                 Some(CpuSpec::Section(c)) => c.cores,
                 _ => None,
-            }),
-        mmu: cfg
-            .as_ref()
-            .and_then(|c| match c.cpu.as_ref() {
-                Some(CpuSpec::Section(s)) => s.mmu,
-                _ => None,
-            }),
+            }
+        }),
+        mmu: cfg.as_ref().and_then(|c| match c.cpu.as_ref() {
+            Some(CpuSpec::Section(s)) => s.mmu,
+            _ => None,
+        }),
         firmware: cfg.as_ref().and_then(firmware_path),
         iso: cfg.as_ref().and_then(|c| c.iso.clone()),
-        storage_controller: cfg.as_ref().and_then(|c| c.storage.as_ref()).and_then(|s| s.controller.clone()),
-        storage_image: cfg.as_ref().and_then(|c| c.storage.as_ref()).and_then(|s| s.image.clone()),
-        network_controller: cfg.as_ref().and_then(|c| c.network.as_ref()).and_then(|n| n.controller.clone()),
+        storage_controller: cfg
+            .as_ref()
+            .and_then(|c| c.storage.as_ref())
+            .and_then(|s| s.controller.clone()),
+        storage_image: cfg
+            .as_ref()
+            .and_then(|c| c.storage.as_ref())
+            .and_then(|s| s.image.clone()),
+        network_controller: cfg
+            .as_ref()
+            .and_then(|c| c.network.as_ref())
+            .and_then(|n| n.controller.clone()),
         block: cfg.as_ref().map(|c| c.block.clone()).unwrap_or_default(),
         config_devices,
         dtb: cfg.as_ref().and_then(|c| c.dtb.clone()),
@@ -557,11 +582,8 @@ pub fn create_machine(
          [memory]\nbase = 0x{:x}\nram = \"{}B\"\nrom = \"{}B\"\n",
         name, arch, profile, mode, arch, ram_base, ram_size, rom_size
     );
-    let tmp = std::env::temp_dir().join(format!(
-        "mivon-gui-vm-{}-{}.toml",
-        std::process::id(),
-        name
-    ));
+    let tmp =
+        std::env::temp_dir().join(format!("mivon-gui-vm-{}-{}.toml", std::process::id(), name));
     std::fs::write(&tmp, cfg_text).map_err(|e| format!("tulis config sementara: {}", e))?;
     let mgr = Manager::new(&root);
     let res = mgr.create(name, Some(&tmp), None, None);
@@ -762,27 +784,24 @@ fn build_hardware_model(
     }
 
     // ── CPU model ──
-    let cpu = devices
-        .iter()
-        .find(|d| d.kind == "cpu")
-        .map(|d| {
-            let arch = arch_from_cpu_name(&format!("{} {}", d.name, d.module));
-            let width = if arch.contains("64") { 64 } else { 32 };
-            VmCpuModel {
-                name: d.name.clone(),
-                module: d.module.clone(),
-                isa: match arch.as_str() {
-                    "riscv32" => "rv32i".to_string(),
-                    "riscv64" => "rv64i".to_string(),
-                    other => other.to_string(),
-                },
-                arch,
-                width,
-                regs: 32,
-                features: "—".to_string(),
-                back: d.back.clone(),
-            }
-        });
+    let cpu = devices.iter().find(|d| d.kind == "cpu").map(|d| {
+        let arch = arch_from_cpu_name(&format!("{} {}", d.name, d.module));
+        let width = if arch.contains("64") { 64 } else { 32 };
+        VmCpuModel {
+            name: d.name.clone(),
+            module: d.module.clone(),
+            isa: match arch.as_str() {
+                "riscv32" => "rv32i".to_string(),
+                "riscv64" => "rv64i".to_string(),
+                other => other.to_string(),
+            },
+            arch,
+            width,
+            regs: 32,
+            features: "—".to_string(),
+            back: d.back.clone(),
+        }
+    });
 
     // ── Memories + address map ──
     let mut address_map: Vec<(String, u64, u64)> = mhir
@@ -799,7 +818,7 @@ fn build_hardware_model(
             .iter()
             .find(|(n, _, _)| n == m.name.as_str())
             .map(|(_, b, _)| *b);
-        let size = ((m.elem_width.max(1) as u64 * m.depth as u64) + 7) / 8;
+        let size = (m.elem_width.max(1) as u64 * m.depth as u64).div_ceil(8);
         let kind = match m.kind {
             MemoryKind::Ram => "RAM",
             MemoryKind::Rom => "ROM",
@@ -831,11 +850,12 @@ fn build_hardware_model(
     // ── Clock/reset/register (top dulu, fallback agregat) ──
     let mut raw_clocks: Vec<(String, String, Option<String>)> = Vec::new();
     let mut raw_resets: Vec<(String, bool, bool)> = Vec::new();
-    let mut raw_regs: Vec<(String, usize, Option<String>, Option<String>, String)> = Vec::new();
+    type RawReg = (String, usize, Option<String>, Option<String>, String);
+    let mut raw_regs: Vec<RawReg> = Vec::new();
     let collect_module = |m: &mivon_vm::mhir::MhirModule,
                           clocks: &mut Vec<(String, String, Option<String>)>,
                           resets: &mut Vec<(String, bool, bool)>,
-                          regs: &mut Vec<(String, usize, Option<String>, Option<String>, String)>| {
+                          regs: &mut Vec<RawReg>| {
         for c in &m.clocks {
             let name = c.name.as_str().to_string();
             if !clocks.iter().any(|(n, _, _)| n == &name) {
@@ -1005,7 +1025,10 @@ fn build_memory_rows(
     }
     // MMIO: address_map + device mmio.
     for (name, base, size) in &hardware.address_map {
-        if rows.iter().any(|r| r.name == *name || r.base == Some(*base)) {
+        if rows
+            .iter()
+            .any(|r| r.name == *name || r.base == Some(*base))
+        {
             continue;
         }
         rows.push(VmMemoryRow {
@@ -1120,14 +1143,7 @@ pub fn list_snapshots(selected: Option<&VmMachineRow>) -> Vec<VmSnapshotRow> {
                 None,
                 snap.regions
                     .iter()
-                    .map(|r| {
-                        (
-                            r.name.clone(),
-                            r.base,
-                            r.size,
-                            r.pages.len(),
-                        )
-                    })
+                    .map(|r| (r.name.clone(), r.base, r.size, r.pages.len()))
                     .collect(),
             ),
             Err(e) => (false, 0, 0, Some(e), Vec::new()),
@@ -1162,7 +1178,13 @@ pub fn save_snapshot(
     std::fs::create_dir_all(&dir).map_err(|e| format!("buat direktori snapshots: {}", e))?;
     let safe: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let path = dir.join(format!("{}.mivsnap", safe));
     snap.save_file(&path)?;
@@ -1233,11 +1255,7 @@ fn scan_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, limit: usize) {
     }
 }
 
-fn boot_row_from_path(
-    path: &Path,
-    source: &str,
-    ram_base: Option<u64>,
-) -> VmBootImageRow {
+fn boot_row_from_path(path: &Path, source: &str, ram_base: Option<u64>) -> VmBootImageRow {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -1303,7 +1321,9 @@ fn boot_row_from_path(
         row.valid = false;
         row.error = Some("format boot tidak dikenali (bukan ELF/raw .bin/ISO)".to_string());
     }
-    let sum: u64 = bytes.iter().fold(0u64, |acc, b| acc.wrapping_add(*b as u64));
+    let sum: u64 = bytes
+        .iter()
+        .fold(0u64, |acc, b| acc.wrapping_add(*b as u64));
     row.checksum = Some(format!("0x{:08x}", sum));
     row
 }
@@ -1371,20 +1391,19 @@ fn build_boot_images(
 
 // ───────────────────────── Device tree ─────────────────────────
 
-fn build_tree(
-    hardware: &VmHardwareModel,
-    selected: Option<&VmMachineRow>,
-) -> Option<VmTreeNode> {
+fn build_tree(hardware: &VmHardwareModel, selected: Option<&VmMachineRow>) -> Option<VmTreeNode> {
     if !hardware.has_design && selected.is_none() {
         return None;
     }
-    let ram = selected.and_then(|s| s.ram_base.zip(s.ram_size)).or_else(|| {
-        hardware
-            .memories
-            .iter()
-            .find(|m| m.kind == "RAM")
-            .and_then(|m| m.base.zip(m.size))
-    });
+    let ram = selected
+        .and_then(|s| s.ram_base.zip(s.ram_size))
+        .or_else(|| {
+            hardware
+                .memories
+                .iter()
+                .find(|m| m.kind == "RAM")
+                .and_then(|m| m.base.zip(m.size))
+        });
     let arch = selected
         .map(|s| s.architecture.clone())
         .or_else(|| hardware.cpu.as_ref().map(|c| c.arch.clone()))
@@ -1395,7 +1414,14 @@ fn build_tree(
         path: "/".to_string(),
         name: "/".to_string(),
         depth: 0,
-        compatible: Some(format!("mivon,{}", if hardware.top.is_empty() { "hardware" } else { &hardware.top })),
+        compatible: Some(format!(
+            "mivon,{}",
+            if hardware.top.is_empty() {
+                "hardware"
+            } else {
+                &hardware.top
+            }
+        )),
         status: "okay".to_string(),
         ..Default::default()
     };
@@ -1412,10 +1438,18 @@ fn build_tree(
         path: "/cpus/cpu@0".to_string(),
         name: "cpu@0".to_string(),
         depth: 2,
-        compatible: Some(if arch.contains("riscv") { "riscv".to_string() } else { arch.clone() }),
+        compatible: Some(if arch.contains("riscv") {
+            "riscv".to_string()
+        } else {
+            arch.clone()
+        }),
         reg: Some((0, 0)),
         clocks: clock_names.iter().take(1).cloned().collect(),
-        status: if hardware.cpu.is_some() { "okay".to_string() } else { "unavailable".to_string() },
+        status: if hardware.cpu.is_some() {
+            "okay".to_string()
+        } else {
+            "unavailable".to_string()
+        },
         device_type: Some("cpu".to_string()),
         ..Default::default()
     };
@@ -1424,8 +1458,8 @@ fn build_tree(
 
     if let Some((base, size)) = ram {
         root.children.push(VmTreeNode {
-            path: format!("/memory@{}", format!("{:x}", base)),
-            name: format!("memory@{}", format!("{:x}", base)),
+            path: format!("/memory@{:x}", base),
+            name: format!("memory@{:x}", base),
             depth: 1,
             compatible: Some("mivon,memory".to_string()),
             reg: Some((base, size)),
@@ -1481,7 +1515,11 @@ fn build_tree(
             reg: d.base.zip(d.size.or(Some(0x1000))),
             interrupts: d.irq,
             clocks: clock_names.iter().take(1).cloned().collect(),
-            status: if d.base.is_some() { "okay".to_string() } else { "disabled".to_string() },
+            status: if d.base.is_some() {
+                "okay".to_string()
+            } else {
+                "disabled".to_string()
+            },
             ..Default::default()
         });
     }
@@ -1536,7 +1574,11 @@ pub fn flatten_tree(
 pub fn dts_text(root: &VmTreeNode) -> String {
     fn write_node(node: &VmTreeNode, indent: usize, out: &mut String) {
         let pad = "  ".repeat(indent);
-        let name = if node.name == "/" { "" } else { node.name.as_str() };
+        let name = if node.name == "/" {
+            ""
+        } else {
+            node.name.as_str()
+        };
         out.push_str(&format!("{}{} {{\n", pad, name));
         let ipad = "  ".repeat(indent + 1);
         if let Some(c) = &node.compatible {
@@ -1546,10 +1588,7 @@ pub fn dts_text(root: &VmTreeNode) -> String {
             out.push_str(&format!("{}device_type = \"{}\";\n", ipad, t));
         }
         if let Some((base, size)) = node.reg {
-            out.push_str(&format!(
-                "{}reg = <0x{:x} 0x{:x}>;\n",
-                ipad, base, size
-            ));
+            out.push_str(&format!("{}reg = <0x{:x} 0x{:x}>;\n", ipad, base, size));
         }
         if let Some(irq) = node.interrupts {
             out.push_str(&format!("{}interrupts = <{}>;\n", ipad, irq));
@@ -1573,7 +1612,11 @@ pub fn dts_text(root: &VmTreeNode) -> String {
 }
 
 fn fdt_add_node(b: &mut FdtBuilder, node: &VmTreeNode) {
-    let name = if node.name == "/" { "" } else { node.name.as_str() };
+    let name = if node.name == "/" {
+        ""
+    } else {
+        node.name.as_str()
+    };
     b.begin_node(name);
     if node.name == "/" {
         b.prop_u32("#address-cells", 2);
@@ -1671,15 +1714,14 @@ impl VmRuntime {
             .clone()
             .or_else(|| resolved.cpu.clone())
             .unwrap_or_else(|| "riscv32".to_string());
-        let (ram_base, ram_size) = match (resolved.ram_base, resolved.ram_size) {
-            (Some(base), Some(size)) if size > 0 => (base, size),
-            _ => {
-                return Err(
+        let (ram_base, ram_size) =
+            match (resolved.ram_base, resolved.ram_size) {
+                (Some(base), Some(size)) if size > 0 => (base, size),
+                _ => return Err(
                     "machine tidak punya RAM — tambahkan [memory] ram = \"...\" di machine.toml"
                         .into(),
-                )
-            }
-        };
+                ),
+            };
         let use_mmap = ram_size > 16 * 1024 * 1024;
         let mut mem = MemoryMap::new();
         mem.add(RamRegion::new(
@@ -1696,8 +1738,8 @@ impl VmRuntime {
                 "Tidak ada boot image — letakkan file .elf/.bin di project atau set firmware di machine.toml".into(),
             );
         };
-        let bytes = std::fs::read(boot)
-            .map_err(|e| format!("baca boot '{}': {}", boot.display(), e))?;
+        let bytes =
+            std::fs::read(boot).map_err(|e| format!("baca boot '{}': {}", boot.display(), e))?;
         let (cpu, entry, boot_kind): (Box<dyn CpuCore>, u64, String) =
             if bytes.starts_with(b"\x7fELF") {
                 let (hdr, _) = parse_elf(&bytes)?;
@@ -1708,7 +1750,11 @@ impl VmRuntime {
                     Box::new(Rv32Cpu::new())
                 };
                 cpu.set_pc(entry);
-                (cpu, entry, if hdr.class == 2 { "ELF64" } else { "ELF32" }.to_string())
+                (
+                    cpu,
+                    entry,
+                    if hdr.class == 2 { "ELF64" } else { "ELF32" }.to_string(),
+                )
             } else {
                 if bytes.len() as u64 > ram_size {
                     return Err(format!(
@@ -1735,7 +1781,12 @@ impl VmRuntime {
             machine_dir: machine_dir.to_path_buf(),
             machine,
             arch: arch.clone(),
-            isa: if arch.contains("64") { "rv64i" } else { "rv32i" }.to_string(),
+            isa: if arch.contains("64") {
+                "rv64i"
+            } else {
+                "rv32i"
+            }
+            .to_string(),
             mode_config,
             mode_effective: VmExecMode::effective_runtime(mode_config),
             boot_path: Some(boot.to_path_buf()),
@@ -2046,10 +2097,12 @@ pub fn vm_data(state: &GuiState) -> VmData {
     };
 
     // Isi `used` region dari runtime aktif (bila mesinnya sama dengan selected).
-    let active_rt = state
-        .vm_runtime
-        .as_deref()
-        .filter(|rt| data.selected.as_ref().map(|s| s.name == rt.machine_name).unwrap_or(false));
+    let active_rt = state.vm_runtime.as_deref().filter(|rt| {
+        data.selected
+            .as_ref()
+            .map(|s| s.name == rt.machine_name)
+            .unwrap_or(false)
+    });
     if let Some(rt) = active_rt {
         let mut rows = build_memory_rows(&data.hardware, data.selected.as_ref());
         for r in &mut rows {
@@ -2086,10 +2139,7 @@ pub fn build_report(state: &GuiState) -> String {
     let mut out = String::new();
     out.push_str("MIVON VM REPORT\n");
     out.push_str(&format!("project: {}\n", state.project_name));
-    out.push_str(&format!(
-        "manager_root: {}\n",
-        data.manager_root.display()
-    ));
+    out.push_str(&format!("manager_root: {}\n", data.manager_root.display()));
     if let Some(sel) = &data.selected {
         out.push_str(&format!("machine: {}\n", sel.name));
         out.push_str(&format!(
@@ -2101,14 +2151,14 @@ pub fn build_report(state: &GuiState) -> String {
             sel.mode_config.badge(),
             sel.mode_effective.badge()
         ));
+        out.push_str(&format!("accuracy: {}\n", sel.mode_effective.accuracy()));
         out.push_str(&format!(
-            "accuracy: {}\n",
-            sel.mode_effective.accuracy()
+            "ram: {}\n",
+            match (sel.ram_base, sel.ram_size) {
+                (Some(b), Some(s)) => format!("{} @ {}", fmt_size(s), hex_addr(b)),
+                _ => "—".to_string(),
+            }
         ));
-        out.push_str(&format!("ram: {}\n", match (sel.ram_base, sel.ram_size) {
-            (Some(b), Some(s)) => format!("{} @ {}", fmt_size(s), hex_addr(b)),
-            _ => "—".to_string(),
-        }));
         out.push_str(&format!("snapshots: {}\n", data.snapshots.len()));
     } else {
         out.push_str("machine: —\n");
@@ -2120,10 +2170,13 @@ pub fn build_report(state: &GuiState) -> String {
         out.push_str(&format!("interrupts: {}\n", rt.interrupts));
         out.push_str(&format!("pc: {}\n", hex_addr(rt.pc)));
         out.push_str(&format!("isa: {}\n", rt.isa));
-        out.push_str(&format!("boot: {}\n", match &rt.boot_path {
-            Some(p) => format!("{} ({})", p.display(), rt.boot_kind),
-            None => "—".to_string(),
-        }));
+        out.push_str(&format!(
+            "boot: {}\n",
+            match &rt.boot_path {
+                Some(p) => format!("{} ({})", p.display(), rt.boot_kind),
+                None => "—".to_string(),
+            }
+        ));
         out.push_str(&format!("halted: {}\n", rt.halted));
         if let Some(reason) = &rt.halt_reason {
             out.push_str(&format!("halt_reason: {}\n", reason));

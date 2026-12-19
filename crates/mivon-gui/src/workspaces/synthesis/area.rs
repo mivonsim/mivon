@@ -96,7 +96,12 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                             .child(common::col("Area", 88.0))
                             .child(common::col("Share", 64.0)),
                     )
-                    .child(category("Logic", logic_cells, area.logic_units, logic_share))
+                    .child(category(
+                        "Logic",
+                        logic_cells,
+                        area.logic_units,
+                        logic_share,
+                    ))
                     .child(category("Sequential", area.ff, area.seq_units, seq_share))
                     .child(category(
                         "Total",
@@ -125,7 +130,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .flex()
                     .flex_col()
                     .gap(px(theme::SP1))
-                    .child(common::kv("u_top (flat netlist)", format!("{:.2} u", area.area_units)))
+                    .child(common::kv(
+                        "u_top (flat netlist)",
+                        format!("{:.2} u", area.area_units),
+                    ))
                     .child(
                         div()
                             .text_color(theme::text_dim())

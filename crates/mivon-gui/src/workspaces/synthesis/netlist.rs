@@ -25,7 +25,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
     };
     if data.netlist_cells.is_empty() {
         return common::page(PageId::SynthNetlistViewer, "netlist kosong")
-            .child(common::empty_state("Belum ada netlist — jalankan sintesis (F6)"))
+            .child(common::empty_state(
+                "Belum ada netlist — jalankan sintesis (F6)",
+            ))
             .into_any_element();
     }
 
@@ -55,8 +57,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         cells_view = cells_view.child(common::empty_state("Tidak ada sel cocok filter"));
     } else if schematic_mode {
         for cell in matched.iter().take(MAX_SCHEMATIC) {
-            let selected =
-                state.selected_row == Some(SelectedRow::NetlistCell(cell.name.clone()));
+            let selected = state.selected_row == Some(SelectedRow::NetlistCell(cell.name.clone()));
             let name = cell.name.clone();
             let mut row = if selected {
                 table::selected_row()
@@ -71,17 +72,15 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 }),
             );
             let crit = if cell.on_critical { " *CRIT" } else { "" };
-            cells_view = cells_view.child(
-                row.child(common::mono(format!(
-                    "{} ──▶ [{} {} w{}] ──▶ {}{}",
-                    cell.inputs.join(", "),
-                    cell.name,
-                    cell.kind,
-                    cell.width,
-                    cell.outputs.join(", "),
-                    crit
-                ))),
-            );
+            cells_view = cells_view.child(row.child(common::mono(format!(
+                "{} ──▶ [{} {} w{}] ──▶ {}{}",
+                cell.inputs.join(", "),
+                cell.name,
+                cell.kind,
+                cell.width,
+                cell.outputs.join(", "),
+                crit
+            ))));
         }
         if total > MAX_SCHEMATIC {
             cells_view = cells_view.child(
@@ -91,14 +90,16 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .py(px(2.0))
                     .text_color(theme::text_dim())
                     .text_size(px(theme::FONT_XS))
-                    .child(format!("… {} sel lainnya (pakai mode Table)", total - MAX_SCHEMATIC)),
+                    .child(format!(
+                        "… {} sel lainnya (pakai mode Table)",
+                        total - MAX_SCHEMATIC
+                    )),
             );
         }
     } else {
         let visible = total.min(MAX_CELLS);
         for cell in matched.iter().take(visible) {
-            let selected =
-                state.selected_row == Some(SelectedRow::NetlistCell(cell.name.clone()));
+            let selected = state.selected_row == Some(SelectedRow::NetlistCell(cell.name.clone()));
             let name = cell.name.clone();
             let mut row = if selected {
                 table::selected_row()
@@ -119,10 +120,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .child(common::flex_cell(cell.inputs.join(", ")))
                     .child(common::flex_cell(cell.outputs.join(", ")))
                     .child(common::col(cell.depth.to_string(), 48.0))
-                    .child(common::col(
-                        format!("{:.2}ns", cell.delay_ns),
-                        72.0,
-                    ))
+                    .child(common::col(format!("{:.2}ns", cell.delay_ns), 72.0))
                     .child(common::col(
                         if cell.on_critical { "yes" } else { "—" },
                         44.0,

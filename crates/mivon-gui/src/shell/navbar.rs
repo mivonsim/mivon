@@ -57,11 +57,7 @@ pub fn render(
                 .items_center()
                 .gap(px(theme::SP2))
                 .flex_shrink_0()
-                .child(
-                    div()
-                        .text_size(px(theme::FONT_LG))
-                        .child("MIVON"),
-                )
+                .child(div().text_size(px(theme::FONT_LG)).child("MIVON"))
                 .child(
                     div()
                         .px(px(theme::SP2))
@@ -97,7 +93,11 @@ pub fn render(
                     div()
                         .text_color(theme::text_muted())
                         .text_size(px(theme::FONT_XS))
-                        .child(if design_ready { "design ready" } else { "no design" }),
+                        .child(if design_ready {
+                            "design ready"
+                        } else {
+                            "no design"
+                        }),
                 )
                 .child(
                     div()
@@ -138,7 +138,12 @@ pub fn render(
                 .items_center()
                 .gap(px(theme::SP1))
                 .flex_shrink_0()
-                .child(action_button("Compile", "F7", GuiEvent::CompileRequested, cx))
+                .child(action_button(
+                    "Compile",
+                    "F7",
+                    GuiEvent::CompileRequested,
+                    cx,
+                ))
                 .child(action_button("Run", "F5", GuiEvent::RunRequested, cx))
                 .child(action_button("Pause", "F8", GuiEvent::PauseRequested, cx))
                 .child(action_button("Stop", "F9", GuiEvent::StopRequested, cx))

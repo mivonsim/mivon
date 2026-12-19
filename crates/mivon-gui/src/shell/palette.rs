@@ -65,11 +65,7 @@ impl CommandPalette {
         } else {
             actions
                 .into_iter()
-                .filter(|(label, _)| {
-                    label
-                        .to_lowercase()
-                        .contains(&self.filter.to_lowercase())
-                })
+                .filter(|(label, _)| label.to_lowercase().contains(&self.filter.to_lowercase()))
                 .collect()
         };
 

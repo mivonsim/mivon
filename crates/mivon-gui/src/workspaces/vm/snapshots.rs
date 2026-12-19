@@ -13,15 +13,11 @@ use crate::ui::table;
 use super::super::common;
 use super::{no_machine, scroll_body, small_button, toolbar};
 
-fn selected_snapshot<'a>(
-    state: &'a GuiState,
-) -> Option<&'a crate::derive::vm::VmSnapshotRow> {
+fn selected_snapshot(state: &GuiState) -> Option<&crate::derive::vm::VmSnapshotRow> {
     match &state.selected_row {
-        Some(SelectedRow::VmSnapshot(name)) => state
-            .vm_data
-            .snapshots
-            .iter()
-            .find(|s| &s.name == name),
+        Some(SelectedRow::VmSnapshot(name)) => {
+            state.vm_data.snapshots.iter().find(|s| &s.name == name)
+        }
         _ => None,
     }
 }
@@ -50,8 +46,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 .snapshots
                 .iter()
                 .find(|s| {
-                    this.state().selected_row
-                        == Some(SelectedRow::VmSnapshot(s.name.clone()))
+                    this.state().selected_row == Some(SelectedRow::VmSnapshot(s.name.clone()))
                 })
                 .or_else(|| this.state().vm_data.snapshots.first())
                 .map(|s| s.file_name.clone())
@@ -75,8 +70,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 .snapshots
                 .iter()
                 .find(|s| {
-                    this.state().selected_row
-                        == Some(SelectedRow::VmSnapshot(s.name.clone()))
+                    this.state().selected_row == Some(SelectedRow::VmSnapshot(s.name.clone()))
                 })
                 .or_else(|| this.state().vm_data.snapshots.first())
                 .map(|s| s.file_name.clone());
@@ -101,8 +95,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 .snapshots
                 .iter()
                 .find(|s| {
-                    this.state().selected_row
-                        == Some(SelectedRow::VmSnapshot(s.name.clone()))
+                    this.state().selected_row == Some(SelectedRow::VmSnapshot(s.name.clone()))
                 })
                 .or_else(|| this.state().vm_data.snapshots.first())
                 .map(|s| s.name.clone())
@@ -140,25 +133,17 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .child(common::col(s.steps.to_string(), 72.0))
                     .child(common::col(crate::derive::vm::fmt_size(s.size_bytes), 80.0))
                     .child(common::col(
-                        s.mode
-                            .map(|m| m.badge())
-                            .unwrap_or("—")
-                            .to_string(),
+                        s.mode.map(|m| m.badge()).unwrap_or("—").to_string(),
                         100.0,
                     ))
-                    .child(common::col(
-                        if s.valid { "ok" } else { "invalid" },
-                        64.0,
-                    )),
+                    .child(common::col(if s.valid { "ok" } else { "invalid" }, 64.0)),
             );
         }
     }
 
     let compare_body: Option<AnyElement> = match (&state.vm_compare_snapshot, sel_snap) {
-        (Some(base_name), Some(cur)) => snapshots
-            .iter()
-            .find(|s| &s.name == base_name)
-            .map(|base| {
+        (Some(base_name), Some(cur)) => {
+            snapshots.iter().find(|s| &s.name == base_name).map(|base| {
                 let dc = cur.cycles as i64 - base.cycles as i64;
                 let ds = cur.steps as i64 - base.steps as i64;
                 let dsz = cur.size_bytes as i64 - base.size_bytes as i64;
@@ -174,18 +159,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         "current",
                         format!("{} ({})", cur.name, cur.created),
                     ))
-                    .child(common::kv(
-                        "cycles delta",
-                        format!("{:+}", dc),
-                    ))
-                    .child(common::kv(
-                        "steps delta",
-                        format!("{:+}", ds),
-                    ))
-                    .child(common::kv(
-                        "size delta",
-                        format!("{:+} B", dsz),
-                    ))
+                    .child(common::kv("cycles delta", format!("{:+}", dc)))
+                    .child(common::kv("steps delta", format!("{:+}", ds)))
+                    .child(common::kv("size delta", format!("{:+} B", dsz)))
                     .child(common::kv(
                         "regions",
                         format!("{} → {}", base.regions.len(), cur.regions.len()),
@@ -199,13 +175,18 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     );
                 }
                 body.into_any_element()
-            }),
+            })
+        }
         _ => None,
     };
 
     common::page(
         PageId::VmSnapshots,
-        format!("{} snapshot · {}", snapshots.len(), super::selected_name(state)),
+        format!(
+            "{} snapshot · {}",
+            snapshots.len(),
+            super::selected_name(state)
+        ),
     )
     .child(toolbar(
         "Format snapshot MIVSNAP1 (CPU + region memori)",
@@ -289,7 +270,10 @@ pub fn inspector(state: &GuiState, session: &DesignSession) -> AnyElement {
         .child(common::kv("created", s.created.clone()))
         .child(common::kv("cycles", s.cycles.to_string()))
         .child(common::kv("steps", s.steps.to_string()))
-        .child(common::kv("size", crate::derive::vm::fmt_size(s.size_bytes)))
+        .child(common::kv(
+            "size",
+            crate::derive::vm::fmt_size(s.size_bytes),
+        ))
         .child(common::kv(
             "mode",
             s.mode.map(|m| m.badge()).unwrap_or("—").to_string(),

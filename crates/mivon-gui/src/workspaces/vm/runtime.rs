@@ -30,10 +30,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         return no_machine(PageId::VmRuntimeMonitor);
     };
     let rt = state.vm_active_runtime();
-    let mode = rt
-        .map(|r| r.mode_effective)
-        .unwrap_or(sel.mode_effective);
-
+    let mode = rt.map(|r| r.mode_effective).unwrap_or(sel.mode_effective);
 
     let body: AnyElement = if let Some(rt) = rt {
         let mut reg_grid = div().flex().flex_col().gap(px(2.0));
@@ -108,9 +105,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             format!("{} · belum berjalan", sel.name),
         )
         .child(toolbar(accuracy_label(mode), controls(mode, cx)))
-        .child(
-            common::empty_state("VM berhenti — Start untuk menjalankan"),
-        )
+        .child(common::empty_state("VM berhenti — Start untuk menjalankan"))
         .into_any_element()
     };
 
@@ -206,10 +201,14 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "—".to_string()),
         ))
-        .child(common::kv("halting", if rt.map(|r| r.halted).unwrap_or(false) {
-            rt.and_then(|r| r.halt_reason.clone()).unwrap_or_else(|| "yes".into())
-        } else {
-            "no".to_string()
-        }))
+        .child(common::kv(
+            "halting",
+            if rt.map(|r| r.halted).unwrap_or(false) {
+                rt.and_then(|r| r.halt_reason.clone())
+                    .unwrap_or_else(|| "yes".into())
+            } else {
+                "no".to_string()
+            },
+        ))
         .into_any_element()
 }

@@ -19,11 +19,7 @@ struct Stage {
     detail: String,
 }
 
-pub fn render(
-    state: &GuiState,
-    session: &DesignSession,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonApp>) -> AnyElement {
     let has_design = state.design.is_some();
     let data = state.synth_data.as_ref();
     let stale = session.is_stale(ArtifactKind::Netlist);
@@ -110,7 +106,13 @@ pub fn render(
             name: "30 Netlist",
             status: done(synth_done && data.map(|d| !d.netlist_cells.is_empty()).unwrap_or(false)),
             detail: data
-                .map(|d| format!("{} sel · {} net", d.netlist_cells.len(), d.netlist_nets.len()))
+                .map(|d| {
+                    format!(
+                        "{} sel · {} net",
+                        d.netlist_cells.len(),
+                        d.netlist_nets.len()
+                    )
+                })
                 .unwrap_or_else(|| "—".to_string()),
         },
         Stage {
@@ -201,12 +203,18 @@ pub fn render(
             rev(session, ArtifactKind::Elaborated),
         ))
         .child(common::kv("Netlist", rev(session, ArtifactKind::Netlist)))
-        .child(common::kv("Netlist stale", if stale { "yes" } else { "no" }));
+        .child(common::kv(
+            "Netlist stale",
+            if stale { "yes" } else { "no" },
+        ));
 
     common::page(
         PageId::SynthOverview,
         if synth_done {
-            format!("cells {} · {} FSM · rev r{}", cells, fsms, session.source_rev)
+            format!(
+                "cells {} · {} FSM · rev r{}",
+                cells, fsms, session.source_rev
+            )
         } else {
             "belum ada hasil sintesis".to_string()
         },
@@ -238,22 +246,19 @@ pub fn render(
                     .flex_row()
                     .gap(px(theme::SP3))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(common::card(
-                                "Pipeline",
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .child(
-                                        table::header_row()
-                                            .child(common::col("Stage", 190.0))
-                                            .child(common::col("Status", 72.0))
-                                            .child(common::flex_cell("Detail")),
-                                    )
-                                    .child(pipeline_rows),
-                            )),
+                        div().flex_1().min_w(px(0.0)).child(common::card(
+                            "Pipeline",
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    table::header_row()
+                                        .child(common::col("Stage", 190.0))
+                                        .child(common::col("Status", 72.0))
+                                        .child(common::flex_cell("Detail")),
+                                )
+                                .child(pipeline_rows),
+                        )),
                     )
                     .child(
                         div()
@@ -275,7 +280,11 @@ fn rev(session: &DesignSession, kind: ArtifactKind) -> String {
         Some(r) => format!(
             "r{}{}",
             r,
-            if session.is_stale(kind) { " (stale)" } else { "" }
+            if session.is_stale(kind) {
+                " (stale)"
+            } else {
+                ""
+            }
         ),
         None => "—".to_string(),
     }

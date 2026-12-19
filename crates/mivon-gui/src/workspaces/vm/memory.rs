@@ -89,10 +89,12 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             let lines = match (rt, r.base, r.kind.as_str()) {
                 (Some(rt), Some(base), kind) if kind != "MMIO" => rt.hex_dump(base, 12),
                 (Some(_), Some(_), _) => vec![
-                    "MMIO region — tidak ada backing memori (device model belum terhubung)".to_string(),
+                    "MMIO region — tidak ada backing memori (device model belum terhubung)"
+                        .to_string(),
                 ],
                 (None, _, _) => vec![
-                    "Jalankan VM dulu (Start di Runtime Monitor) untuk melihat isi memori".to_string(),
+                    "Jalankan VM dulu (Start di Runtime Monitor) untuk melihat isi memori"
+                        .to_string(),
                 ],
                 (_, None, _) => vec!["Region belum memiliki base address".to_string()],
             };
@@ -108,7 +110,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         hex_body = hex_body.child(common::mono(line));
     }
 
-    let open_debugger = selected.map(|r| r.base).flatten().map(|base| {
+    let open_debugger = selected.and_then(|r| r.base).map(|base| {
         small_button("Open in Debugger".to_string()).on_mouse_down(
             gpui::MouseButton::Left,
             cx.listener(move |this, _, _, cx| {
@@ -163,7 +165,10 @@ pub fn inspector(state: &GuiState) -> AnyElement {
     let rows = crate::derive::vm::memory_rows_with_runtime(state);
     let selected = match &state.selected_row {
         Some(SelectedRow::VmMemory(name)) => rows.iter().find(|r| &r.name == name),
-        _ => rows.iter().find(|r| r.kind == "RAM").or_else(|| rows.first()),
+        _ => rows
+            .iter()
+            .find(|r| r.kind == "RAM")
+            .or_else(|| rows.first()),
     };
     let Some(r) = selected else {
         return div()

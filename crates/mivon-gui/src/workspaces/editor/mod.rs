@@ -10,6 +10,7 @@ use crate::state::GuiState;
 
 pub mod dependency_graph;
 pub mod diagnostics;
+#[allow(clippy::module_inception)]
 pub mod editor;
 pub mod explorer;
 pub mod intelligence;

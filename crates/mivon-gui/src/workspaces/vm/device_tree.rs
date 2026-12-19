@@ -88,7 +88,11 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             let has_children = !node.children.is_empty();
             let collapsed = state.vm_tree_collapsed.contains(&node.path);
             let marker = if has_children {
-                if collapsed { "▸" } else { "▾" }
+                if collapsed {
+                    "▸"
+                } else {
+                    "▾"
+                }
             } else {
                 "·"
             };
@@ -133,7 +137,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 label = label.pl(px((node.depth as f32) * 14.0));
             }
             let suffix = match (&node.compatible, node.reg) {
-                (Some(c), Some((b, _))) => format!("  ({})  @ {}", c, crate::derive::vm::hex_addr(b)),
+                (Some(c), Some((b, _))) => {
+                    format!("  ({})  @ {}", c, crate::derive::vm::hex_addr(b))
+                }
                 (Some(c), None) => format!("  ({})", c),
                 (None, Some((b, _))) => format!("  @ {}", crate::derive::vm::hex_addr(b)),
                 (None, None) => String::new(),
@@ -144,18 +150,20 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .text_size(px(theme::FONT_SM))
                     .child(format!("{}{}", node.name, suffix)),
             );
-            rows = rows.child(row.child(marker_div).child(label).child(
-                div()
-                    .w(px(70.0))
-                    .flex_shrink_0()
-                    .text_color(if node.status == "okay" {
-                        theme::success()
-                    } else {
-                        theme::text_dim()
-                    })
-                    .text_size(px(theme::FONT_XS))
-                    .child(node.status.clone()),
-            ));
+            rows = rows.child(
+                row.child(marker_div).child(label).child(
+                    div()
+                        .w(px(70.0))
+                        .flex_shrink_0()
+                        .text_color(if node.status == "okay" {
+                            theme::success()
+                        } else {
+                            theme::text_dim()
+                        })
+                        .text_size(px(theme::FONT_XS))
+                        .child(node.status.clone()),
+                ),
+            );
         }
         if nodes.len() >= 300 {
             rows = rows.child(
@@ -173,7 +181,11 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
 
     common::page(
         PageId::VmDeviceTree,
-        format!("{} node · {}", count_nodes(tree), super::selected_name(state)),
+        format!(
+            "{} node · {}",
+            count_nodes(tree),
+            super::selected_name(state)
+        ),
     )
     .child(toolbar(
         "Sumber: hardware model (MHIR) + konfigurasi machine",
@@ -211,7 +223,9 @@ pub fn inspector(state: &GuiState) -> AnyElement {
             .into_any_element();
     };
     let node = match &state.selected_row {
-        Some(SelectedRow::VmTreeNode(path)) => crate::derive::vm::tree_node(data, path).or(Some(tree)),
+        Some(SelectedRow::VmTreeNode(path)) => {
+            crate::derive::vm::tree_node(data, path).or(Some(tree))
+        }
         _ => Some(tree),
     };
     let Some(node) = node else {

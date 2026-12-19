@@ -41,14 +41,16 @@ pub fn severity_label(level: DiagLevel) -> &'static str {
     }
 }
 
-pub fn render(
-    state: &GuiState,
-    cx: &mut Context<MivonApp>,
-) -> AnyElement {
+pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
     let diags = all_diagnostics(state);
     let errors = diags
         .iter()
-        .filter(|d| matches!(d.level, DiagLevel::Fatal | DiagLevel::Bug | DiagLevel::Error))
+        .filter(|d| {
+            matches!(
+                d.level,
+                DiagLevel::Fatal | DiagLevel::Bug | DiagLevel::Error
+            )
+        })
         .count();
     let warnings = diags
         .iter()
@@ -65,8 +67,7 @@ pub fn render(
         ));
     } else {
         for (idx, diag) in diags.iter().take(visible).enumerate() {
-            let selected = state.selected_row
-                == Some(crate::state::SelectedRow::Diagnostic(idx));
+            let selected = state.selected_row == Some(crate::state::SelectedRow::Diagnostic(idx));
             let file = diag.file.clone();
             let line = diag.line;
             let mut row = if selected {
@@ -92,10 +93,7 @@ pub fn render(
             );
             rows = rows.child(
                 row.child(common::col(severity_label(diag.level), 56.0))
-                    .child(common::flex_cell(format!(
-                        "{}:{}",
-                        diag.file, diag.line
-                    )))
+                    .child(common::flex_cell(format!("{}:{}", diag.file, diag.line)))
                     .child(common::flex_cell(diag.message.clone())),
             );
         }
@@ -112,10 +110,10 @@ pub fn render(
         }
     }
 
-    common::page(PageId::EditorLintDiagnostics, format!(
-        "{} error · {} warning · {} info",
-        errors, warnings, infos
-    ))
+    common::page(
+        PageId::EditorLintDiagnostics,
+        format!("{} error · {} warning · {} info", errors, warnings, infos),
+    )
     .child(
         div()
             .flex()
@@ -161,7 +159,12 @@ pub fn inspector(state: &GuiState) -> AnyElement {
     let diags = all_diagnostics(state);
     let errors = diags
         .iter()
-        .filter(|d| matches!(d.level, DiagLevel::Fatal | DiagLevel::Bug | DiagLevel::Error))
+        .filter(|d| {
+            matches!(
+                d.level,
+                DiagLevel::Fatal | DiagLevel::Bug | DiagLevel::Error
+            )
+        })
         .count();
     let warnings = diags
         .iter()

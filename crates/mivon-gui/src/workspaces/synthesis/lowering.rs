@@ -30,9 +30,7 @@ fn count_stmts(stmts: &[IrStmt]) -> usize {
     for stmt in stmts {
         n += 1;
         match stmt {
-            IrStmt::Block { stmts } | IrStmt::NamedBlock { stmts, .. } => {
-                n += count_stmts(stmts)
-            }
+            IrStmt::Block { stmts } | IrStmt::NamedBlock { stmts, .. } => n += count_stmts(stmts),
             IrStmt::If {
                 true_branch,
                 false_branch,
@@ -102,7 +100,11 @@ fn process_rows(state: &GuiState) -> Vec<ProcRow> {
                             "{} ({}, {})",
                             sig,
                             if r.r#async { "async" } else { "sync" },
-                            if r.polarity { "active-high" } else { "active-low" }
+                            if r.polarity {
+                                "active-high"
+                            } else {
+                                "active-low"
+                            }
                         )
                     }
                     None => "—".to_string(),
@@ -289,11 +291,19 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .child(common::kv("Processes", procs.len().to_string()))
         .child(common::kv(
             "Lowered",
-            procs.iter().filter(|p| p.lowered == "✓").count().to_string(),
+            procs
+                .iter()
+                .filter(|p| p.lowered == "✓")
+                .count()
+                .to_string(),
         ))
         .child(common::kv(
             "Skipped",
-            procs.iter().filter(|p| p.lowered != "✓").count().to_string(),
+            procs
+                .iter()
+                .filter(|p| p.lowered != "✓")
+                .count()
+                .to_string(),
         ))
         .into_any_element()
 }

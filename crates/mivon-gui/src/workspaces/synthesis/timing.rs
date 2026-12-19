@@ -43,14 +43,8 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 "Path delay",
                 format!("{:.2} ns (EST)", path.delay_ns),
             ))
-            .child(common::kv(
-                "WNS",
-                format!("{:+.2} ns (EST)", timing.wns_ns),
-            ))
-            .child(common::kv(
-                "TNS",
-                format!("{:+.2} ns (EST)", timing.tns_ns),
-            ))
+            .child(common::kv("WNS", format!("{:+.2} ns (EST)", timing.wns_ns)))
+            .child(common::kv("TNS", format!("{:+.2} ns (EST)", timing.tns_ns)))
             .child(common::kv("Constraint", timing.constraint_name.clone()))
             .child(common::kv("Period", format!("{:.2} ns", timing.period_ns)))
     } else {
@@ -59,10 +53,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             .flex_col()
             .gap(px(theme::SP1))
             .child(common::kv("Critical path", "—"))
-            .child(common::kv(
-                "WNS",
-                format!("{:+.2} ns (EST)", timing.wns_ns),
-            ))
+            .child(common::kv("WNS", format!("{:+.2} ns (EST)", timing.wns_ns)))
             .child(common::kv("Constraint", timing.constraint_name.clone()))
     };
 
@@ -260,10 +251,7 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 .child(common::kv("Start", p.from.clone()))
                 .child(common::kv("End", p.to.clone()))
                 .child(common::kv("Cells", p.cells.len().to_string()))
-                .child(common::kv(
-                    "Delay",
-                    format!("{:.2} ns (EST)", p.delay_ns),
-                ))
+                .child(common::kv("Delay", format!("{:.2} ns (EST)", p.delay_ns)))
                 .child(common::kv(
                     "Slack",
                     if slack.is_finite() {
@@ -272,10 +260,7 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                         "—".to_string()
                     },
                 ))
-                .child(common::kv(
-                    "Constraint",
-                    timing.constraint_name.clone(),
-                ))
+                .child(common::kv("Constraint", timing.constraint_name.clone()))
                 .into_any_element();
         }
     }

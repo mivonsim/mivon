@@ -34,10 +34,7 @@ pub fn rename_target(state: &GuiState, shell: &WorkspaceShell) -> Option<(String
 }
 
 /// Hitung kemunculan `target` sebagai kata utuh per file (nyata dari disk).
-pub fn occurrence_preview(
-    state: &GuiState,
-    target: &str,
-) -> Vec<(String, usize)> {
+pub fn occurrence_preview(state: &GuiState, target: &str) -> Vec<(String, usize)> {
     let mut files: Vec<std::path::PathBuf> = Vec::new();
     if let Some(ci) = &state.compile_info {
         for p in ci.module_files.values() {
@@ -56,14 +53,11 @@ pub fn occurrence_preview(
         if let Ok(text) = std::fs::read_to_string(path) {
             let count = crate::state::word_count(&text, target);
             if count > 0 {
-                out.push((
-                    common::rel_path(path, state.project_root.as_deref()),
-                    count,
-                ));
+                out.push((common::rel_path(path, state.project_root.as_deref()), count));
             }
         }
     }
-    out.sort_by(|a, b| b.1.cmp(&a.1));
+    out.sort_by_key(|b| std::cmp::Reverse(b.1));
     out
 }
 
@@ -100,15 +94,12 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell) -> AnyElement {
             let trimmed = line.trim();
             if trimmed.starts_with("import ") || trimmed.contains(" import ") {
                 import_count += 1;
-                imports_col = imports_col
-                    .child(common::mono(format!("L{}  {}", idx + 1, trimmed)));
+                imports_col = imports_col.child(common::mono(format!("L{}  {}", idx + 1, trimmed)));
             }
         }
     }
     if import_count == 0 {
-        imports_col = imports_col.child(common::empty_state(
-            "Tidak ada import di file aktif",
-        ));
+        imports_col = imports_col.child(common::empty_state("Tidak ada import di file aktif"));
     }
 
     let target_label = target

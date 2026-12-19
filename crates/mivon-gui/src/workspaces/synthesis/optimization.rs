@@ -97,35 +97,23 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .flex_row()
                     .gap(px(theme::SP3))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(common::card(
-                                "Before / After",
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(theme::SP1))
-                                    .child(common::kv("Nodes before", before.to_string()))
-                                    .child(common::kv("Nodes after", after.to_string()))
-                                    .child(common::kv(
-                                        "Removed",
-                                        format!("{} node", removed),
-                                    ))
-                                    .child(common::kv(
-                                        "Passes",
-                                        data.opt_passes.len().to_string(),
-                                    )),
-                            )),
+                        div().flex_1().min_w(px(0.0)).child(common::card(
+                            "Before / After",
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(theme::SP1))
+                                .child(common::kv("Nodes before", before.to_string()))
+                                .child(common::kv("Nodes after", after.to_string()))
+                                .child(common::kv("Removed", format!("{} node", removed)))
+                                .child(common::kv("Passes", data.opt_passes.len().to_string())),
+                        )),
                     )
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .child(common::card(
-                                "Skipped constructs",
-                                skipped,
-                            )),
+                            .child(common::card("Skipped constructs", skipped)),
                     ),
             )
             .child(common::card(
@@ -187,7 +175,10 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 .text_size(px(theme::FONT_SM))
                 .child("Optimization result"),
         )
-        .child(common::kv("Nodes before", data.sir_nodes_before.to_string()))
+        .child(common::kv(
+            "Nodes before",
+            data.sir_nodes_before.to_string(),
+        ))
         .child(common::kv("Nodes after", data.sir_nodes_after.to_string()))
         .child(common::kv(
             "Removed",

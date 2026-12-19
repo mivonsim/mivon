@@ -13,8 +13,8 @@ use super::workspace::WorkspaceShell;
 use crate::shell;
 use crate::shell::palette::CommandPalette;
 use crate::state::{GuiEvent, GuiState, ThemeVariant};
-use crate::workspaces;
 use crate::theme;
+use crate::workspaces;
 
 actions!(
     MivonApp,
@@ -219,8 +219,7 @@ impl MivonApp {
             GuiEvent::CompileDone(result) => match result {
                 Ok((info, design)) => {
                     inner.state.fsm_info = crate::derive::fsm(Some(&design));
-                    inner.state.signal_infos =
-                        crate::derive::signal_infos(Some(&info), &[], &[]);
+                    inner.state.signal_infos = crate::derive::signal_infos(Some(&info), &[], &[]);
                     inner.state.design = Some(design);
                     inner.state.compile_info = Some(info);
                     inner.session.record(ArtifactKind::Elaborated, "compile");
@@ -242,8 +241,7 @@ impl MivonApp {
                     }
                     inner.state.diagnostics.extend(diags);
                     inner.workspace.bottom_open = true;
-                    inner.workspace.bottom_tab =
-                        crate::app::workspace::BottomTab::Diagnostics;
+                    inner.workspace.bottom_tab = crate::app::workspace::BottomTab::Diagnostics;
                 }
             },
             GuiEvent::SimDone(result) => {
@@ -251,34 +249,24 @@ impl MivonApp {
                 inner.state.is_paused = false;
                 match result {
                     Ok(info) => {
-                        inner.state.events =
-                            crate::backend::flatten_events(&info.waveform);
+                        inner.state.events = crate::backend::flatten_events(&info.waveform);
                         inner.state.signal_infos = crate::derive::signal_infos(
                             inner.state.compile_info.as_ref(),
                             &info.signals,
                             &info.waveform,
                         );
-                        inner.state.coverage_bins =
-                            crate::derive::coverage_bins(&info.coverage);
-                        inner.state.failures = crate::derive::failures(
-                            &info.assertions,
-                            &inner.state.diagnostics,
-                        );
+                        inner.state.coverage_bins = crate::derive::coverage_bins(&info.coverage);
+                        inner.state.failures =
+                            crate::derive::failures(&info.assertions, &inner.state.diagnostics);
                         inner.state.profiler_result = crate::derive::profiler(&info);
-                        inner.state.comparison_result = crate::derive::comparison(
-                            &inner.state.prev_waveform,
-                            &info.waveform,
-                        );
-                        let (tests, matrix) = crate::derive::verification(
-                            &info.assertions,
-                            &info.coverage,
-                        );
+                        inner.state.comparison_result =
+                            crate::derive::comparison(&inner.state.prev_waveform, &info.waveform);
+                        let (tests, matrix) =
+                            crate::derive::verification(&info.assertions, &info.coverage);
                         inner.state.test_runs = tests;
                         inner.state.verification_matrix = matrix;
-                        inner.state.clock_reset_info = crate::derive::clock_reset(
-                            &info.signals,
-                            &info.waveform,
-                        );
+                        inner.state.clock_reset_info =
+                            crate::derive::clock_reset(&info.signals, &info.waveform);
                         inner.state.trace_t_max = info
                             .waveform
                             .iter()
@@ -294,9 +282,7 @@ impl MivonApp {
                         inner.state.coverage = info.coverage;
                         inner.state.assertions = info.assertions;
                         inner.state.debug_events = info.debug_events.clone();
-                        inner
-                            .session
-                            .record(ArtifactKind::Simulation, "simulation");
+                        inner.session.record(ArtifactKind::Simulation, "simulation");
                         inner.state.log(format!(
                             "✅ Simulasi selesai — {} signal, {} ms",
                             inner.state.signals.len(),
@@ -313,8 +299,7 @@ impl MivonApp {
                 inner.state.is_paused = true;
                 inner.state.events = crate::backend::flatten_events(&info.waveform);
                 inner.state.profiler_result = crate::derive::profiler(&info);
-                inner.state.coverage_bins =
-                    crate::derive::coverage_bins(&info.coverage);
+                inner.state.coverage_bins = crate::derive::coverage_bins(&info.coverage);
                 inner.state.clock_reset_info =
                     crate::derive::clock_reset(&info.signals, &info.waveform);
                 inner.state.signal_infos = crate::derive::signal_infos(
@@ -377,7 +362,9 @@ impl MivonApp {
                 inner.workspace.clear_source();
                 inner.session = DesignSession::new(inner.state.project_name.clone());
                 inner.session.build_config = format!("max_time={}", inner.state.max_time);
-                inner.session.observe_source(source_fingerprint(&inner.state));
+                inner
+                    .session
+                    .observe_source(source_fingerprint(&inner.state));
                 if let Some(path) = first_source_file(&inner.state.files) {
                     if let Err(error) = inner.workspace.open_source(path) {
                         inner.state.log(error);
@@ -385,10 +372,7 @@ impl MivonApp {
                         inner.workspace.set_page(PageId::EditorEditor);
                     }
                 }
-                crate::state::save_workspace_with_shell(
-                    &mut inner.state,
-                    &inner.workspace,
-                );
+                crate::state::save_workspace_with_shell(&mut inner.state, &inner.workspace);
             }
             GuiEvent::CompileRequested => {
                 if inner.state.project_root.is_some() {
@@ -468,11 +452,13 @@ impl MivonApp {
                     .flex_1()
                     .min_h(px(0.0))
                     .child(shell::sidebar::render(&self.inner.workspace, cx))
-                    .child(if self.inner.workspace.active_workspace == WorkspaceId::Vm {
-                        workspaces::vm::sidebar(&self.inner.state, cx).into_any_element()
-                    } else {
-                        div().into_any_element()
-                    })
+                    .child(
+                        if self.inner.workspace.active_workspace == WorkspaceId::Vm {
+                            workspaces::vm::sidebar(&self.inner.state, cx).into_any_element()
+                        } else {
+                            div().into_any_element()
+                        },
+                    )
                     .child(
                         div()
                             .flex()
@@ -676,7 +662,8 @@ impl MivonApp {
             .clone()
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let path = dir.join("sim_report.txt");
-        std::fs::write(&path, out).map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
+        std::fs::write(&path, out)
+            .map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
         self.inner
             .state
             .log(format!("💾 Laporan simulasi: {}", path.display()));
@@ -690,7 +677,10 @@ impl MivonApp {
         out.push_str("MIVON SYNTHESIS REPORT\n");
         out.push_str(&format!("project: {}\n", state.project_name));
         if let Some(rep) = &state.synth_report {
-            out.push_str(&format!("status: {}\n", if rep.ok { "ok" } else { "failed" }));
+            out.push_str(&format!(
+                "status: {}\n",
+                if rep.ok { "ok" } else { "failed" }
+            ));
             out.push_str(&rep.syn_check);
             out.push_str(&rep.util);
             out.push_str(&rep.fsm);
@@ -825,7 +815,14 @@ impl MivonApp {
     }
 
     pub(crate) fn vm_clone(&mut self) {
-        let Some(src) = self.inner.state.vm_data.selected.as_ref().map(|m| m.name.clone()) else {
+        let Some(src) = self
+            .inner
+            .state
+            .vm_data
+            .selected
+            .as_ref()
+            .map(|m| m.name.clone())
+        else {
             self.inner.state.log("❌ Pilih VM dulu untuk clone");
             return;
         };
@@ -838,11 +835,8 @@ impl MivonApp {
             .map(|m| m.name.clone())
             .collect();
         let dst = crate::derive::vm::next_machine_name(&existing, &src);
-        match crate::derive::vm::clone_machine(
-            self.inner.state.project_root.as_deref(),
-            &src,
-            &dst,
-        ) {
+        match crate::derive::vm::clone_machine(self.inner.state.project_root.as_deref(), &src, &dst)
+        {
             Ok(()) => {
                 self.inner.state.vm_selected = Some(dst.clone());
                 self.inner
@@ -1016,7 +1010,14 @@ impl MivonApp {
         let base_name = format!("snap-{}", cycles);
         let mut name = base_name.clone();
         let mut idx = 2;
-        while self.inner.state.vm_data.snapshots.iter().any(|s| s.name == name) {
+        while self
+            .inner
+            .state
+            .vm_data
+            .snapshots
+            .iter()
+            .any(|s| s.name == name)
+        {
             name = format!("{}-{}", base_name, idx);
             idx += 1;
         }
@@ -1035,9 +1036,11 @@ impl MivonApp {
             self.inner.session.source_rev,
         ) {
             Ok(path) => {
-                self.inner
-                    .state
-                    .log(format!("📷 Snapshot '{}' disimpan: {}", name, path.display()));
+                self.inner.state.log(format!(
+                    "📷 Snapshot '{}' disimpan: {}",
+                    name,
+                    path.display()
+                ));
                 self.inner.state.refresh_vm();
             }
             Err(e) => self.inner.state.log(format!("❌ Snapshot gagal: {}", e)),
@@ -1080,7 +1083,10 @@ impl MivonApp {
                 );
             }
             Some(Err(e)) => self.inner.state.log(format!("❌ Restore gagal: {}", e)),
-            None => self.inner.state.log("❌ Restore gagal: runtime tidak tersedia"),
+            None => self
+                .inner
+                .state
+                .log("❌ Restore gagal: runtime tidak tersedia"),
         }
         self.inner.state.refresh_vm();
     }
@@ -1097,7 +1103,10 @@ impl MivonApp {
                     .log(format!("🗑 Snapshot '{}' dihapus", file_name));
                 self.inner.state.refresh_vm();
             }
-            Err(e) => self.inner.state.log(format!("❌ Hapus snapshot gagal: {}", e)),
+            Err(e) => self
+                .inner
+                .state
+                .log(format!("❌ Hapus snapshot gagal: {}", e)),
         }
     }
 
@@ -1249,8 +1258,16 @@ fn export_diagnostics_report(
     );
     out.push_str("\n--- log files ---\n");
     let _ = writeln!(out, "gui: {}", crate::diagnostics::gui_log_path().display());
-    let _ = writeln!(out, "crash: {}", crate::diagnostics::crash_log_path().display());
-    let _ = writeln!(out, "session: {}", crate::diagnostics::session_log_path().display());
+    let _ = writeln!(
+        out,
+        "crash: {}",
+        crate::diagnostics::crash_log_path().display()
+    );
+    let _ = writeln!(
+        out,
+        "session: {}",
+        crate::diagnostics::session_log_path().display()
+    );
 
     let path = match &state.project_root {
         Some(root) => root.join(".mivon").join("diagnostics.txt"),
@@ -1262,8 +1279,7 @@ fn export_diagnostics_report(
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("gagal membuat {}: {}", parent.display(), e))?;
     }
-    std::fs::write(&path, out)
-        .map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
+    std::fs::write(&path, out).map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
     Ok(path)
 }
 

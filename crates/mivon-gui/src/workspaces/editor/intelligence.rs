@@ -100,22 +100,28 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell) -> AnyElement {
         for sig_id in &top.inputs {
             if let Some(sig) = top.signals.get(*sig_id) {
                 any = true;
-                port_col = port_col
-                    .child(common::mono(format!("input  {}  ({} bit)", sig.name, sig.width)));
+                port_col = port_col.child(common::mono(format!(
+                    "input  {}  ({} bit)",
+                    sig.name, sig.width
+                )));
             }
         }
         for sig_id in &top.outputs {
             if let Some(sig) = top.signals.get(*sig_id) {
                 any = true;
-                port_col = port_col
-                    .child(common::mono(format!("output {}  ({} bit)", sig.name, sig.width)));
+                port_col = port_col.child(common::mono(format!(
+                    "output {}  ({} bit)",
+                    sig.name, sig.width
+                )));
             }
         }
         for sig_id in &top.inouts {
             if let Some(sig) = top.signals.get(*sig_id) {
                 any = true;
-                port_col = port_col
-                    .child(common::mono(format!("inout  {}  ({} bit)", sig.name, sig.width)));
+                port_col = port_col.child(common::mono(format!(
+                    "inout  {}  ({} bit)",
+                    sig.name, sig.width
+                )));
             }
         }
         if !any {
@@ -125,10 +131,10 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell) -> AnyElement {
         port_col = port_col.child(common::empty_state("Belum ada design — compile dulu (F7)"));
     }
 
-    common::page(PageId::EditorIntelligence, format!(
-        "context: {}",
-        context_token
-    ))
+    common::page(
+        PageId::EditorIntelligence,
+        format!("context: {}", context_token),
+    )
     .child(
         div()
             .flex()

@@ -150,16 +150,15 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 }
                 None => vec!["VM belum berjalan — Start dulu untuk membaca memori".to_string()],
             };
-            let mut body = div()
-                .flex()
-                .flex_col()
-                .gap(px(theme::SP1))
-                .child(
-                    div()
-                        .text_color(theme::text_muted())
-                        .text_size(px(theme::FONT_SM))
-                        .child(format!("Memory @ {}", crate::derive::vm::hex_addr(mem_addr))),
-                );
+            let mut body = div().flex().flex_col().gap(px(theme::SP1)).child(
+                div()
+                    .text_color(theme::text_muted())
+                    .text_size(px(theme::FONT_SM))
+                    .child(format!(
+                        "Memory @ {}",
+                        crate::derive::vm::hex_addr(mem_addr)
+                    )),
+            );
             for line in lines {
                 body = body.child(common::mono(line));
             }
@@ -272,7 +271,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         .items_center()
         .gap(px(theme::SP2))
         .child(tabs);
-    if matches!(tab, crate::derive::vm::VmDebugTab::Memory | crate::derive::vm::VmDebugTab::Registers) {
+    if matches!(
+        tab,
+        crate::derive::vm::VmDebugTab::Memory | crate::derive::vm::VmDebugTab::Registers
+    ) {
         extra = extra.child(go_pc).child(set_bp);
     }
 
@@ -419,6 +421,9 @@ pub fn inspector(state: &GuiState) -> AnyElement {
             rt.map(|r| r.cycles.to_string())
                 .unwrap_or_else(|| "—".to_string()),
         ))
-        .child(common::kv("breakpoints", state.breakpoints.len().to_string()))
+        .child(common::kv(
+            "breakpoints",
+            state.breakpoints.len().to_string(),
+        ))
         .into_any_element()
 }

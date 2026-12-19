@@ -74,10 +74,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .child(common::flex_cell(inst.instance_name.as_str().to_string()))
                     .child(common::flex_cell(inst.module_name.as_str().to_string()))
                     .child(common::flex_cell(format_params(&inst.param_map)))
-                    .child(common::col(
-                        format!("{}:{}", file, inst.line),
-                        170.0,
-                    )),
+                    .child(common::col(format!("{}:{}", file, inst.line), 170.0)),
             );
         }
         if top.sub_instances.len() > 120 {
@@ -130,10 +127,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                 param_rows = param_rows.child(
                     table::body_row()
                         .child(common::flex_cell(name))
-                        .child(common::col(
-                            inst.instance_name.as_str().to_string(),
-                            140.0,
-                        ))
+                        .child(common::col(inst.instance_name.as_str().to_string(), 140.0))
                         .child(common::flex_cell(value.to_string()))
                         .child(common::col("override", 72.0)),
                 );
@@ -167,10 +161,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         "Params resolved",
                         (param_decls + param_overrides).to_string(),
                     ))
-                    .child(common::kv(
-                        "Signals (top)",
-                        top.signals.len().to_string(),
-                    )),
+                    .child(common::kv("Signals (top)", top.signals.len().to_string())),
             ))
             .child(common::card(
                 "Instances",
@@ -245,10 +236,7 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 .child(common::kv("Params", format_params(&inst.param_map)))
                 .child(common::kv("Ports", ports.to_string()))
                 .child(common::kv("Signals", signals.to_string()))
-                .child(common::kv(
-                    "Source",
-                    format!("{}:{}", file, inst.line),
-                ))
+                .child(common::kv("Source", format!("{}:{}", file, inst.line)))
                 .into_any_element();
         }
     }

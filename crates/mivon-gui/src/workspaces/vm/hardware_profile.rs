@@ -27,7 +27,13 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
         .or_else(|| sel.map(|m| m.architecture.clone()))
         .unwrap_or_else(|| "—".to_string());
     let cpu_src = if hw.cpu.is_some() {
-        format!("RTL: {}", hw.cpu.as_ref().map(|c| c.module.clone()).unwrap_or_default())
+        format!(
+            "RTL: {}",
+            hw.cpu
+                .as_ref()
+                .map(|c| c.module.clone())
+                .unwrap_or_default()
+        )
     } else if sel.is_some() {
         "machine.toml".to_string()
     } else {
@@ -49,8 +55,12 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
             (
                 format!(
                     "{} @ {}",
-                    mem.size.map(crate::derive::vm::fmt_size).unwrap_or_else(|| "—".into()),
-                    mem.base.map(crate::derive::vm::hex_addr).unwrap_or_else(|| "—".into())
+                    mem.size
+                        .map(crate::derive::vm::fmt_size)
+                        .unwrap_or_else(|| "—".into()),
+                    mem.base
+                        .map(crate::derive::vm::hex_addr)
+                        .unwrap_or_else(|| "—".into())
                 ),
                 "RTL (MHIR)".to_string(),
             )
@@ -61,8 +71,12 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
         (
             format!(
                 "{} @ {}",
-                mem.size.map(crate::derive::vm::fmt_size).unwrap_or_else(|| "—".into()),
-                mem.base.map(crate::derive::vm::hex_addr).unwrap_or_else(|| "—".into())
+                mem.size
+                    .map(crate::derive::vm::fmt_size)
+                    .unwrap_or_else(|| "—".into()),
+                mem.base
+                    .map(crate::derive::vm::hex_addr)
+                    .unwrap_or_else(|| "—".into())
             ),
             "RTL (MHIR)".to_string(),
         )
@@ -113,7 +127,11 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
         ("CPU", cpu_val, cpu_src),
         ("RAM", ram_val, ram_src),
         ("ROM", rom_val, rom_src.to_string()),
-        ("Bus", "—".to_string(), "belum diekstrak dari RTL".to_string()),
+        (
+            "Bus",
+            "—".to_string(),
+            "belum diekstrak dari RTL".to_string(),
+        ),
         ("Devices", devices_val, "RTL (MHIR)".to_string()),
         ("Clock", clock_val, "RTL (MHIR)".to_string()),
         ("Reset", reset_val, "RTL (MHIR)".to_string()),
@@ -220,14 +238,24 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .child(common::kv(
             "ram",
             sel.and_then(|m| m.ram_size)
-                .or_else(|| hw.memories.iter().find(|m| m.kind == "RAM").and_then(|m| m.size))
+                .or_else(|| {
+                    hw.memories
+                        .iter()
+                        .find(|m| m.kind == "RAM")
+                        .and_then(|m| m.size)
+                })
                 .map(crate::derive::vm::fmt_size)
                 .unwrap_or_else(|| "—".to_string()),
         ))
         .child(common::kv(
             "rom",
             sel.and_then(|m| m.rom_size)
-                .or_else(|| hw.memories.iter().find(|m| m.kind == "ROM").and_then(|m| m.size))
+                .or_else(|| {
+                    hw.memories
+                        .iter()
+                        .find(|m| m.kind == "ROM")
+                        .and_then(|m| m.size)
+                })
                 .map(crate::derive::vm::fmt_size)
                 .unwrap_or_else(|| "—".to_string()),
         ))

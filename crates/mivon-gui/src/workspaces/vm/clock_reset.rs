@@ -157,7 +157,10 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 .child(common::kv("freq", c.freq.clone()))
                 .child(common::kv("period", c.period.clone()))
                 .child(common::kv("source", c.source.clone()))
-                .child(common::kv("hier", c.hier.clone().unwrap_or_else(|| "—".to_string())))
+                .child(common::kv(
+                    "hier",
+                    c.hier.clone().unwrap_or_else(|| "—".to_string()),
+                ))
                 .child(common::kv("affected regs", c.affected.to_string()))
                 .into_any_element();
         }
@@ -193,9 +196,6 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         )
         .child(common::kv("clocks", hw.clocks.len().to_string()))
         .child(common::kv("resets", hw.resets.len().to_string()))
-        .child(common::kv(
-            "registers",
-            hw.registers_total.to_string(),
-        ))
+        .child(common::kv("registers", hw.registers_total.to_string()))
         .into_any_element()
 }

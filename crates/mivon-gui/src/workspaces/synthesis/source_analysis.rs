@@ -64,7 +64,11 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             data.check_errors == 0,
             data.per_module.len(),
         ))
-        .child(check_row("Unsynth constructs", unsupported == 0, unsupported))
+        .child(check_row(
+            "Unsynth constructs",
+            unsupported == 0,
+            unsupported,
+        ))
         .child(check_row("Latch inference (SYN-9)", latch == 0, latch))
         .child(check_row("Multiple drivers (SYN-7)", multi == 0, multi))
         .child(check_row(
@@ -105,7 +109,11 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         .w(px(48.0))
                         .flex_shrink_0()
                         .text_color(sev_color)
-                        .child(if issue.severity == "error" { "ERR" } else { "WARN" }),
+                        .child(if issue.severity == "error" {
+                            "ERR"
+                        } else {
+                            "WARN"
+                        }),
                 )
                 .child(common::col(issue.code.clone(), 64.0))
                 .child(common::col(issue.module.clone(), 140.0))
