@@ -13,6 +13,7 @@ use mivon_core::error::SimError;
 use mivon_elaboration::elaborator::ElaborateMode;
 use mivon_synth::prelude::*;
 use mivon_synth::DeviceKind;
+use mivon_tech;
 
 /// Opsi `synth`.
 pub struct SynthArgs<'a> {
@@ -28,6 +29,8 @@ pub struct SynthArgs<'a> {
     pub device: String,
     /// Preset pipeline: generic | fpga | asic | custom.
     pub preset: String,
+    /// File library Liberty `.lib` (wajib untuk --preset asic).
+    pub lib: Option<String>,
     /// Emisi `.mvnet`.
     pub emit_mvnet: bool,
     /// Dump SIR (node-based) ke stdout.
@@ -189,39 +192,89 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
         // + report LUT/CARRY4/FF. `--device` memilih arsitektur (generic/fpga-x7).
         let mut tech_netlist: Option<mivon_netlist::Netlist> = None;
         if args.tech_map {
-            let arch = mivon_tech::arch_for(match args.device.as_str() {
-                "fpga-x7" => "fpga",
-                other => other,
-            })
-            .expect("device punya back-end (generic/fpga/asic)");
-            let res = mivon_synth::tech_map(&sir_opt, arch.as_ref());
-            section(&format!("Tech Mapping (phase 4 — {})", arch.name()));
-            for s in &res.skipped {
-                println!("  [skipped] {s}");
-            }
-            kv("LUT", res.lut_count.to_string());
-            kv("CARRY4", res.carry4_count.to_string());
-            kv("FF", res.ff_count.to_string());
-            let dag = mivon_netlist::verify_dag(&res.netlist);
-            kv("DAG", if dag.ok { "ok" } else { "violation!" });
-            let prefix = args.output.clone().unwrap_or_else(|| top_name.clone());
-            for (suffix, content) in [
-                ("tech.v", mivon_netlist::emit_verilog(&res.netlist)),
-                ("tech.json", mivon_netlist::emit_json(&res.netlist)),
-                ("tech.mvnet", mivon_netlist::emit_mvnet(&res.netlist)),
-            ] {
-                let path = PathBuf::from(format!("{}.{}", prefix, suffix));
-                std::fs::write(&path, content).map_err(|e| {
+            if args.preset == "asic" {
+                // ── ASIC cell library mapping (phase 7) ──
+                // Boolean BitFn → sel library Liberty (NAND2/NOR2/INV universal
+                // set + DFF). --lib wajib.
+                let lib_path = args.lib.as_deref().ok_or_else(|| {
                     SimError::with_diag(
-                        mivon_core::diagnostics::DiagCode::IoError,
-                        format!("{}: {}", path.display(), e),
+                        mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                        "--lib <liberty.lib> wajib untuk --preset asic".to_string(),
                     )
                 })?;
-                if !args.quiet {
-                    println!("  tech netlist → {}", path.display());
+                let lib_text = std::fs::read_to_string(lib_path).map_err(|e| {
+                    SimError::with_diag(
+                        mivon_core::diagnostics::DiagCode::IoError,
+                        format!("{lib_path}: {e}"),
+                    )
+                })?;
+                let lib = mivon_tech::liberty::parse_liberty(&lib_text).map_err(|e| {
+                    SimError::with_diag(
+                        mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                        format!("parse {lib_path}: {e}"),
+                    )
+                })?;
+                let cells = mivon_synth::AsicCells::pick(&lib);
+                let res = mivon_synth::tech_map_with_library(&sir_opt, cells);
+                section(&format!("Tech Mapping (phase 7 — asic, library {})", lib.name));
+                kv("cells", res.cells.len().to_string());
+                kv("nets", res.nets.len().to_string());
+                let dag = mivon_netlist::verify_dag(&res);
+                kv("DAG", if dag.ok { "ok" } else { "violation!" });
+                let prefix = args.output.clone().unwrap_or_else(|| top_name.clone());
+                for (suffix, content) in [
+                    ("tech.v", mivon_netlist::emit_verilog(&res)),
+                    ("tech.json", mivon_netlist::emit_json(&res)),
+                    ("tech.mvnet", mivon_netlist::emit_mvnet(&res)),
+                ] {
+                    let path = PathBuf::from(format!("{}.{}", prefix, suffix));
+                    std::fs::write(&path, content).map_err(|e| {
+                        SimError::with_diag(
+                            mivon_core::diagnostics::DiagCode::IoError,
+                            format!("{}: {}", path.display(), e),
+                        )
+                    })?;
+                    if !args.quiet {
+                        println!("  tech netlist → {}", path.display());
+                    }
                 }
+                tech_netlist = Some(res);
+            } else {
+                // ── Generic/FPGA tech mapping (phase 4) ──
+                let arch = mivon_tech::arch_for(match args.device.as_str() {
+                    "fpga-x7" => "fpga",
+                    other => other,
+                })
+                .expect("device punya back-end (generic/fpga/asic)");
+                let res = mivon_synth::tech_map(&sir_opt, arch.as_ref());
+                section(&format!("Tech Mapping (phase 4 — {})", arch.name()));
+                for s in &res.skipped {
+                    println!("  [skipped] {s}");
+                }
+                kv("LUT", res.lut_count.to_string());
+                kv("CARRY4", res.carry4_count.to_string());
+                kv("FF", res.ff_count.to_string());
+                let dag = mivon_netlist::verify_dag(&res.netlist);
+                kv("DAG", if dag.ok { "ok" } else { "violation!" });
+                let prefix = args.output.clone().unwrap_or_else(|| top_name.clone());
+                for (suffix, content) in [
+                    ("tech.v", mivon_netlist::emit_verilog(&res.netlist)),
+                    ("tech.json", mivon_netlist::emit_json(&res.netlist)),
+                    ("tech.mvnet", mivon_netlist::emit_mvnet(&res.netlist)),
+                ] {
+                    let path = PathBuf::from(format!("{}.{}", prefix, suffix));
+                    std::fs::write(&path, content).map_err(|e| {
+                        SimError::with_diag(
+                            mivon_core::diagnostics::DiagCode::IoError,
+                            format!("{}: {}", path.display(), e),
+                        )
+                    })?;
+                    if !args.quiet {
+                        println!("  tech netlist → {}", path.display());
+                    }
+                }
+                tech_netlist = Some(res.netlist);
             }
-            tech_netlist = Some(res.netlist);
         }
 
         // ── Timing & Area (Phase 5, SYNTHESIS.md §15-17) ──

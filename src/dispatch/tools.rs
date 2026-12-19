@@ -266,6 +266,7 @@ pub(crate) fn dispatch_synth(a: &crate::cli::SynthArgs) -> ! {
         check_only: a.check_only,
         device: a.device.clone(),
         preset: a.preset.clone(),
+        lib: a.lib.clone(),
         emit_mvnet: a.emit_mvnet,
         dump_sir: a.dump_sir,
         dump_sir_opt: a.dump_sir_opt,

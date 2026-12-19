@@ -6,11 +6,17 @@
 
 use std::collections::HashMap;
 
-/// Path absolut contoh RTL di `examples/synth/` (cwd test = crate root).
+/// Isi absolut contoh file di `examples/synth/` (konten teks).
 fn example(name: &str) -> String {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/synth");
     std::fs::read_to_string(std::path::Path::new(dir).join(name))
         .unwrap_or_else(|e| panic!("baca examples/synth/{name}: {e}"))
+}
+
+/// Path absolut contoh file di `examples/synth/`.
+fn example_path(name: &str) -> String {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/synth");
+    std::path::Path::new(dir).join(name).to_string_lossy().to_string()
 }
 
 /// Pipeline RTL → netlist tech-mapped dengan arsitektur ASIC (K=2, ripple).
@@ -116,3 +122,50 @@ fn asic_tech_map_is_deterministic() {
         "netlist ASIC harus deterministik"
     );
 }
+
+/// E2E phase 7 lengkap: RTL → netlist sel library Liberty (generic.lib) →
+/// sim netlist == sim RTL. Verifikasi loop verifikasi tertutup untuk ASIC
+/// cell mapping (SYNTHESIS.md §12, phase 7).
+#[test]
+fn asic_cell_library_netlist_sim_equals_rtl() {
+    let rtl = example("counter.sv");
+    let lib_path = example_path("generic.lib");
+    let lib_text = std::fs::read_to_string(&lib_path).expect("baca generic.lib");
+    let lib = mivon_tech::liberty::parse_liberty(&lib_text).expect("parse generic.lib");
+    let cells = mivon_synth::AsicCells::pick(&lib);
+    assert!(
+        cells.inv.is_some() && cells.nand2.is_some() && cells.nor2.is_some(),
+        "library harus punya INV/NAND2/NOR2: {:?}",
+        cells
+    );
+    assert!(
+        cells.ff.is_some(),
+        "library harus punya DFF/FF: {:?}",
+        cells
+    );
+
+    let ir = mivon_api::compile_str(&rtl).expect("compile RTL");
+    let lower = mivon_sir::lower(&ir);
+    assert!(lower.skipped.is_empty(), "SIR skip: {:?}", lower.skipped);
+    let mut pipeline = mivon_synth::SynthPipeline::with_preset("fpga").expect("preset");
+    let (sir_opt, _results) = pipeline.run(lower.module).expect("optimizer SIR");
+
+    let netlist = mivon_synth::tech_map_with_library(&sir_opt, cells);
+    let check = mivon_netlist::verify_dag(&netlist);
+    assert!(check.ok, "netlist sel library harus DAG: {:?}", check);
+    assert!(netlist.ff_count() == 8, "counter 8-bit → 8 FF, dapat {}", netlist.ff_count());
+
+    let netlist_v = mivon_netlist::emit_verilog(&netlist);
+
+    let rtl_sim = sim_final(&format!("{rtl}\n{TB_COUNTER}"), 310);
+    let net_sim = sim_final(&format!("{netlist_v}\n{TB_COUNTER}"), 310);
+
+    let rtl_count = rtl_sim.get("count").expect("count di RTL");
+    let net_count = net_sim.get("count").expect("count di netlist sel library");
+    assert_eq!(
+        net_count, rtl_count,
+        "count netlist sel library != count RTL — netlist={net_count} rtl={rtl_count}"
+    );
+    assert_eq!(*rtl_count, 30, "30 hitungan setelah reset");
+}
+

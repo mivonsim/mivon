@@ -214,6 +214,15 @@ fn assign_expr(kind: &CellKind) -> (String, ()) {
         CellKind::ReduceAnd => ("&a".into(), ()),
         CellKind::ReduceOr => ("|a".into(), ()),
         CellKind::ReduceXor => ("^a".into(), ()),
+        // ASIC sel 2-input — fungsi boolean eksak dari Liberty.
+        CellKind::Inv => ("~a".into(), ()),
+        CellKind::Buffer => ("a".into(), ()),
+        CellKind::And2 => ("a & b".into(), ()),
+        CellKind::Or2 => ("a | b".into(), ()),
+        CellKind::Xor2 => ("a ^ b".into(), ()),
+        CellKind::Nand2 => ("~(a & b)".into(), ()),
+        CellKind::Nor2 => ("~(a | b)".into(), ()),
+        CellKind::Mux2 => ("s ? a : b".into(), ()),
         _ => ("a".into(), ()),
     }
 }

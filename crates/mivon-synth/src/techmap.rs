@@ -37,6 +37,7 @@ use mivon_netlist::cell::{CellInstance, CellKind, PinConn};
 use mivon_netlist::net::{NetId, Netlist, PortDir};
 use mivon_sir::{ResetSpec, SirModule, SirNodeKind, SirRegister, SirValue};
 use mivon_tech::TechArch;
+use mivon_tech::liberty::LibertyLibrary;
 
 /// Sumber 1-bit: net + (opsional) indeks bit di net vector.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1505,6 +1506,548 @@ pub fn tech_map(sir: &SirModule, arch: &dyn TechArch) -> TechMapResult {
         ff_count,
         skipped: m.skipped,
     }
+}
+
+// ────────────────────────────────────────────────────────────────
+// ASIC cell library mapping (phase 7, SYNTHESIS.md §12)
+// ────────────────────────────────────────────────────────────────
+//
+// Boolean BitFn → sel library Liberty. Minimal kebutuhan library:
+// INV, NAND2, NOR2 (universal set) + DFF. AND2/OR2/XOR2/MUX2 di-compose
+// dari NAND2/NOR2/INV. Sebagian besar library ASIC (termasuk generic.lib)
+// memenuhi ini. Netlist hasilnya gate-level (per-bit), bisa disimulasikan
+// engine Mivon dan dicek setara dengan RTL.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AsicKind {
+    Inv,
+    And2,
+    Or2,
+    Xor2,
+    Nand2,
+    Nor2,
+    Mux2,
+}
+
+/// Pilihan sel dari library untuk tiap primitif ASIC.
+#[derive(Debug, Clone)]
+pub struct AsicCells {
+    pub inv: Option<usize>,
+    pub nand2: Option<usize>,
+    pub nor2: Option<usize>,
+    pub ff: Option<usize>,
+}
+
+impl AsicCells {
+    pub fn pick(lib: &LibertyLibrary) -> Self {
+        let mut inv = None;
+        let mut nand2 = None;
+        let mut nor2 = None;
+        let mut ff = None;
+        for (i, c) in lib.cells.iter().enumerate() {
+            let k = c
+                .pins
+                .iter()
+                .find_map(|p| p.function.as_deref().map(classify_function))
+                .flatten();
+            let k = match k {
+                Some(k) => k,
+                None => continue,
+            };
+            match k {
+                AsicKind::Inv if inv.is_none() => inv = Some(i),
+                AsicKind::Nand2 if nand2.is_none() => nand2 = Some(i),
+                AsicKind::Nor2 if nor2.is_none() => nor2 = Some(i),
+                _ => {}, // AND2/OR2/XOR2/MUX2 di-compose dari NAND2/NOR2/INV
+            }
+        }
+        for (i, c) in lib.cells.iter().enumerate() {
+            let name = c.name.to_lowercase();
+            if ff.is_none()
+                && (name.contains("ff") || name.contains("dff") || name.contains("latch"))
+            {
+                ff = Some(i);
+            }
+        }
+        AsicCells {
+            inv,
+            nand2,
+            nor2,
+            ff,
+        }
+    }
+}
+
+/// Klasifikasi fungsi boolean Liberty (`pin.function`) ke primitif ASIC.
+fn classify_function(func: &str) -> Option<AsicKind> {
+    let s = func.trim();
+    let n = extract_operands(s).len();
+    let has_and = s.contains('&');
+    let has_or = s.contains('|');
+    let has_xor = s.contains('^');
+    let has_not = s.contains('~') || s.contains('!');
+    if s.contains('?') && s.contains(':') && n >= 3 {
+        return Some(AsicKind::Mux2);
+    }
+    if n == 1 {
+        return Some(AsicKind::Inv);
+    }
+    if n == 2 {
+        if has_and {
+            return if has_not {
+                Some(AsicKind::Nand2)
+            } else {
+                Some(AsicKind::And2)
+            };
+        }
+        if has_or {
+            return if has_not {
+                Some(AsicKind::Nor2)
+            } else {
+                Some(AsicKind::Or2)
+            };
+        }
+        if has_xor {
+            return Some(AsicKind::Xor2);
+        }
+    }
+    None
+}
+
+/// Ekstrak operand identifier dari string fungsi Liberty.
+fn extract_operands(func: &str) -> Vec<String> {
+    let mut ops = Vec::new();
+    let mut cur = String::new();
+    for c in func.chars() {
+        if c.is_alphanumeric() || c == '_' || c == '\\' {
+            cur.push(c);
+        } else if !cur.is_empty() {
+            ops.push(cur.clone());
+            cur.clear();
+        }
+    }
+    if !cur.is_empty() {
+        ops.push(cur);
+    }
+    ops
+}
+
+/// Mapper bit-level: SirModule → netlist sel library Liberty.
+struct AsicMapper<'a> {
+    sir: &'a SirModule,
+    nl: Netlist,
+    /// port value id → net vektor.
+    port_net: Vec<Option<NetId>>,
+    /// (vid, bit) → net hasil gate.
+    bit_nets: std::collections::HashMap<(usize, usize), NetId>,
+    const_nets: std::collections::HashMap<(u64, usize), NetId>,
+    cells: AsicCells,
+    /// vid (node Add/Sub) → BitFn per output bit.
+    arith_cache: std::collections::HashMap<usize, Vec<BitFn>>,
+    /// register index → per-bit net Q.
+    reg_q: Vec<Vec<NetId>>,
+    gen_counter: usize,
+}
+
+
+/// Tech mapping ASIC: SirModule → netlist sel library Liberty.
+impl<'a> AsicMapper<'a> {
+    fn new(sir: &'a SirModule, cells: AsicCells) -> Self {
+        let mut nl = Netlist::new(sir.name);
+        let mut port_net = vec![None; sir.values.len()];
+        for p in sir.inputs.iter().chain(sir.outputs.iter()) {
+            let dir = match p.dir {
+                mivon_sir::PortDir::Input => mivon_netlist::net::PortDir::Input,
+                mivon_sir::PortDir::Output => mivon_netlist::net::PortDir::Output,
+                mivon_sir::PortDir::Inout => mivon_netlist::net::PortDir::Inout,
+            };
+            // Net port dinamai sama seperti nama port (bukan `port_<n>`) agar
+            // verify_dag (net name == port name) tidak melaporkan floating dan
+            // emit_verilog bisa menghubungkan cell output langsung ke port.
+            let n = nl.add_net(p.name, p.width);
+            nl.ports.push(mivon_netlist::net::Port {
+                name: p.name,
+                dir,
+                width: p.width,
+            });
+            port_net[p.value] = Some(n);
+        }
+        let mut reg_q = Vec::with_capacity(sir.registers.len());
+        for r in &sir.registers {
+            let qbits: Vec<NetId> = (0..r.width)
+                .map(|i| {
+                    nl.add_net(Symbol::intern(&format!("q_{}_{}", r.name.as_str(), i)), 1)
+                })
+                .collect();
+            reg_q.push(qbits);
+        }
+        AsicMapper {
+            sir,
+            nl,
+            port_net,
+            bit_nets: std::collections::HashMap::new(),
+            const_nets: std::collections::HashMap::new(),
+            cells,
+            arith_cache: std::collections::HashMap::new(),
+            reg_q,
+            gen_counter: 0,
+        }
+    }
+
+    fn const_net(&mut self, val: u64, w: usize) -> NetId {
+        let key = (val, w);
+        if let Some(&n) = self.const_nets.get(&key) {
+            return n;
+        }
+        let mask = if w >= 64 { u64::MAX } else { (1u64 << w) - 1 };
+        let name = Symbol::intern(&format!("tie_{:x}_{}", val & mask, w));
+        let net = self.nl.add_net(name, w);
+        self.nl.nets[net].const_value = Some(val & mask);
+        self.const_nets.insert(key, net);
+        net
+    }
+
+    fn tie_const(&mut self, val: bool) -> OneBit {
+        OneBit {
+            net: self.const_net(val as u64, 1),
+            bit: None,
+        }
+    }
+
+    /// Sumber 1-bit (OneBit) untuk bit `bit` dari nilai SIR `vid`.
+    ///
+    /// Port vektor: net port + bit-select.
+    /// Node/konstanta/register: net hasil gate, bit = None (net sudah 1-bit).
+    fn bit_net(&mut self, vid: usize, bit: usize) -> OneBit {
+        if let Some(&n) = self.bit_nets.get(&(vid, bit)) {
+            return OneBit { net: n, bit: None };
+        }
+        let rv = resolve_vid(self.sir, vid);
+        let onebit = match &self.sir.values[rv] {
+            SirValue::Const(lv) => {
+                let one = lv.bits.get(bit).copied() == Some(mivon_core::LogicVal::One);
+                self.tie_const(one)
+            }
+            SirValue::Port(_) => {
+                let net = self.port_net[rv].expect("port net dibuat di setup");
+                let w = self.sir.value_width(rv).max(1);
+                OneBit {
+                    net,
+                    bit: if w > 1 { Some(bit) } else { None },
+                }
+            }
+            SirValue::Node(_) => {
+                let w = self.sir.value_width(rv).max(1);
+                let bit = bit.min(w - 1);
+                if let Some(bitfns) = self.arith_cache.get(&rv) {
+                    let net = self.emit_bitfn(bitfns[bit].clone());
+                    self.bit_nets.insert((vid, bit), net.net);
+                    return OneBit { net: net.net, bit: None };
+                }
+                let f = expand_simple(self.sir, &val_bit(self.sir, rv, bit)).simplify();
+                let net = self.emit_bitfn(f);
+                self.bit_nets.insert((vid, bit), net.net);
+                OneBit { net: net.net, bit: None }
+            }
+            SirValue::Reg(reg_idx) => OneBit {
+                net: self.reg_q[*reg_idx][bit],
+                bit: None,
+            },
+        };
+        self.bit_nets.insert((vid, bit), onebit.net);
+        onebit
+    }
+
+    fn emit_bitfn(&mut self, f: BitFn) -> OneBit {
+        match f {
+            BitFn::Const(v) => self.tie_const(v),
+            BitFn::Leaf(vid, bit) => self.bit_net(vid, bit),
+            BitFn::Not(a) => {
+                let an = self.emit_bitfn(*a);
+                self.emit_primitive(AsicKind::Inv, vec![an])
+            }
+            BitFn::And(a, b) => {
+                let an = self.emit_bitfn(*a);
+                let bn = self.emit_bitfn(*b);
+                self.emit_primitive(AsicKind::And2, vec![an, bn])
+            }
+            BitFn::Or(a, b) => {
+                let an = self.emit_bitfn(*a);
+                let bn = self.emit_bitfn(*b);
+                self.emit_primitive(AsicKind::Or2, vec![an, bn])
+            }
+            BitFn::Xor(a, b) => {
+                let an = self.emit_bitfn(*a);
+                let bn = self.emit_bitfn(*b);
+                self.emit_primitive(AsicKind::Xor2, vec![an, bn])
+            }
+            BitFn::Mux(s, t, f2) => {
+                let sn = self.emit_bitfn(*s);
+                let tn = self.emit_bitfn(*t);
+                let fnn = self.emit_bitfn(*f2);
+                self.emit_primitive(AsicKind::Mux2, vec![sn, tn, fnn])
+            }
+        }
+    }
+
+    /// Emit primitif ASIC → OneBit output (komposisi dari NAND2/NOR2/INV bila perlu).
+    fn emit_primitive(&mut self, kind: AsicKind, inputs: Vec<OneBit>) -> OneBit {
+        let net_inputs: Vec<NetId> = inputs.iter().map(|i| i.net).collect();
+        match kind {
+            AsicKind::Inv => self.cell_inst(AsicKind::Inv, net_inputs),
+            AsicKind::Nand2 => self.cell_inst(AsicKind::Nand2, net_inputs),
+            AsicKind::Nor2 => self.cell_inst(AsicKind::Nor2, net_inputs),
+                AsicKind::And2 => {
+                // And2(a,b) = Inv(Nand2(a,b))
+                let n = self.emit_primitive(AsicKind::Nand2, inputs.clone());
+                self.cell_inst(AsicKind::Inv, vec![n.net])
+            }
+            AsicKind::Or2 => {
+                // Or2(a,b) = Inv(Nor2(a,b))
+                let n = self.emit_primitive(AsicKind::Nor2, inputs.clone());
+                self.cell_inst(AsicKind::Inv, vec![n.net])
+            }
+            AsicKind::Xor2 => {
+                // Xor2(a,b) = And2(Or2(a,b), Nand2(a,b))
+                let a = inputs[0].net;
+                let b = inputs[1].net;
+                let ab = self.emit_primitive(AsicKind::Nand2, vec![
+                    OneBit { net: a, bit: None },
+                    OneBit { net: b, bit: None },
+                ]);
+                let aorb = self.emit_primitive(AsicKind::Or2, vec![
+                    OneBit { net: a, bit: None },
+                    OneBit { net: b, bit: None },
+                ]);
+                self.emit_primitive(AsicKind::And2, vec![aorb, ab])
+            }
+            AsicKind::Mux2 => {
+                // Mux2(s,a,b) = Or2(And2(s,a), And2(Inv(s), b))
+                let s = inputs[0].net;
+                let a = inputs[1].net;
+                let b = inputs[2].net;
+                let ns = self.cell_inst(AsicKind::Inv, vec![s]);
+                let sa = self.emit_primitive(AsicKind::And2, vec![
+                    OneBit { net: s, bit: None },
+                    OneBit { net: a, bit: None },
+                ]);
+                let nsb = self.emit_primitive(AsicKind::And2, vec![
+                    OneBit { net: ns.net, bit: None },
+                    OneBit { net: b, bit: None },
+                ]);
+                self.emit_primitive(AsicKind::Or2, vec![sa, nsb])
+            }
+        }
+    }
+
+    /// Buat sel library (Inv/Nand2/Nor2 1-bit) → net output.
+    fn cell_inst(&mut self, kind: AsicKind, inputs: Vec<NetId>) -> OneBit {
+        let cell_idx = match kind {
+            AsicKind::Inv => self.cells.inv,
+            AsicKind::Nand2 => self.cells.nand2,
+            AsicKind::Nor2 => self.cells.nor2,
+            _ => unreachable!("komposisi akhir selalu Inv/Nand2/Nor2"),
+        };
+        let cell_idx = cell_idx.expect("library harus punya sel INV/NAND2/NOR2 (universal)");
+        let name = Symbol::intern(&format!("u{}", self.gen_counter));
+        self.gen_counter += 1;
+        let out = self.nl.add_net(Symbol::intern(&format!("n{}", self.gen_counter)), 1);
+        let kind_sir = match kind {
+            AsicKind::Inv => CellKind::Inv,
+            AsicKind::Nand2 => CellKind::Nand2,
+            AsicKind::Nor2 => CellKind::Nor2,
+            _ => CellKind::Inv,
+        };
+        let mut ci = CellInstance::new(name, kind_sir, 1);
+        ci.in_width = 1;
+        ci.inputs = inputs
+            .into_iter()
+            .enumerate()
+            .map(|(i, net)| PinConn {
+                net,
+                pin: match i {
+                    0 => "a".to_string(),
+                    1 => "b".to_string(),
+                    _ => "s".to_string(),
+                },
+                bit: None,
+            })
+            .collect();
+        ci.outputs = vec![PinConn {
+            net: out,
+            pin: "y".to_string(),
+            bit: None,
+        }];
+        self.nl.add_cell(ci);
+        OneBit { net: out, bit: None }
+    }
+
+    /// Aritmetika per-bit: ripple full-adder dari gate (Add), Sub = A + ~B + 1.
+    fn arith_bitfns(&mut self, vid: usize, w: usize) -> Option<Vec<BitFn>> {
+        if self.arith_cache.contains_key(&vid) {
+            return self.arith_cache.get(&vid).cloned();
+        }
+        let rv = resolve_vid(self.sir, vid);
+        let node = match &self.sir.values[rv] {
+            SirValue::Node(nid) => &self.sir.nodes[*nid],
+            _ => return None,
+        };
+        let is_sub = matches!(node.kind, SirNodeKind::Sub);
+        let a = node.inputs[0];
+        let b = node.inputs[1];
+        let mut ci = if is_sub {
+            BitFn::Const(true)
+        } else {
+            BitFn::Const(false)
+        };
+        let mut outs = Vec::with_capacity(w);
+        for i in 0..w {
+            let ai = val_bit(self.sir, a, i);
+            let mut bi = val_bit(self.sir, b, i);
+            if is_sub {
+                bi = BitFn::Not(Box::new(bi)).simplify();
+            }
+            let sum = BitFn::Xor(
+                Box::new(BitFn::Xor(Box::new(ai.clone()), Box::new(bi.clone()))),
+                Box::new(ci.clone()),
+            )
+            .simplify();
+            let ab = BitFn::And(Box::new(ai.clone()), Box::new(bi.clone())).simplify();
+            let aic = BitFn::And(Box::new(ai.clone()), Box::new(ci.clone())).simplify();
+            let bic = BitFn::And(Box::new(bi), Box::new(ci)).simplify();
+            let co = BitFn::Or(
+                Box::new(BitFn::Or(Box::new(ab), Box::new(aic))),
+                Box::new(bic),
+            )
+            .simplify();
+            outs.push(sum);
+            ci = co;
+        }
+        self.arith_cache.insert(vid, outs.clone());
+        Some(outs)
+    }
+
+    fn map_all(&mut self) {
+        // 1. Node kombinatorial → bit net (gate).
+        for (vid, v) in self.sir.values.iter().enumerate() {
+            if let SirValue::Node(nid) = v {
+                let node = &self.sir.nodes[*nid];
+                let w = node.width.max(1);
+                if matches!(node.kind, SirNodeKind::Add | SirNodeKind::Sub) {
+                    self.arith_bitfns(vid, w);
+                }
+                for bit in 0..w {
+                    let _ = self.bit_net(vid, bit);
+                }
+            }
+        }
+        // 2. Register → sel DFF/DffR per-bit (c[, r] → q).
+        for (r_idx, r) in self.sir.registers.iter().enumerate() {
+            let w = r.width.max(1);
+            let clk = self.bit_net(r.clock, 0);
+            for bit in 0..w {
+                let d = self.bit_net(r.d, bit);
+                let name = Symbol::intern(&format!("u{}", self.gen_counter));
+                self.gen_counter += 1;
+                let mut ci = if let Some(rs) = &r.reset {
+                    // Reset terpasang → DffR (c, r, d → q).
+                    let rst = self.bit_net(rs.signal, 0);
+                    let mut ci = CellInstance::new(
+                        name,
+                        CellKind::DffR {
+                            reset_value: ((rs.value.to_u64() >> bit) & 1) as u64,
+                            polarity: rs.polarity,
+                            r#async: rs.r#async,
+                        },
+                        1,
+                    );
+                    ci.in_width = 1;
+                    ci.inputs = vec![
+                        PinConn {
+                            net: clk.net,
+                            pin: "c".to_string(),
+                            bit: None,
+                        },
+                        PinConn {
+                            net: rst.net,
+                            pin: "r".to_string(),
+                            bit: None,
+                        },
+                        PinConn {
+                            net: d.net,
+                            pin: "d".to_string(),
+                            bit: None,
+                        },
+                    ];
+                    ci.outputs = vec![PinConn {
+                        net: self.reg_q[r_idx][bit],
+                        pin: "q".to_string(),
+                        bit: None,
+                    }];
+                    ci
+                } else {
+                    let mut ci = CellInstance::new(name, CellKind::Dff, 1);
+                    ci.in_width = 1;
+                    ci.inputs = vec![
+                        PinConn {
+                            net: clk.net,
+                            pin: "c".to_string(),
+                            bit: None,
+                        },
+                        PinConn {
+                            net: d.net,
+                            pin: "d".to_string(),
+                            bit: None,
+                        },
+                    ];
+                    ci.outputs = vec![PinConn {
+                        net: self.reg_q[r_idx][bit],
+                        pin: "q".to_string(),
+                        bit: None,
+                    }];
+                    ci
+                };
+                self.nl.add_cell(ci);
+            }
+        }
+    }
+
+    /// Hubungkan output port: Concat bundling per-bit gate net → net port.
+    fn finish(mut self) -> Netlist {
+        for p in &self.sir.outputs {
+            let w = self.sir.value_width(p.value).max(1);
+            let mut inputs = Vec::with_capacity(w);
+            for bit in (0..w).rev() {
+                // MSB dulu supaya Concat {n7,...,n0} = count[7]=bit7 (MSB).
+                let OneBit { net, .. } = self.bit_net(p.value, bit);
+                inputs.push(PinConn {
+                    net,
+                    pin: "p".to_string(),
+                    bit: None,
+                });
+            }
+            let port_net = self.port_net[p.value].expect("port net dibuat di setup");
+            let name = Symbol::intern(&format!("u{}", self.gen_counter));
+            self.gen_counter += 1;
+            let mut ci = CellInstance::new(name, CellKind::Concat, w);
+            ci.in_width = w;
+            ci.inputs = inputs;
+            ci.outputs = vec![PinConn {
+                net: port_net,
+                pin: "y".to_string(),
+                bit: None,
+            }];
+            self.nl.add_cell(ci);
+        }
+        self.nl
+    }
+}
+
+/// Tech mapping ASIC: SirModule → netlist sel library Liberty.
+pub fn tech_map_with_library(sir: &SirModule, cells: AsicCells) -> Netlist {
+    let mut m = AsicMapper::new(sir, cells);
+    m.map_all();
+    m.finish()
 }
 
 #[cfg(test)]

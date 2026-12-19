@@ -107,6 +107,17 @@ pub enum CellKind {
     },
     /// Carry chain 4-bit (CARRY4 — adder ripple).
     Carry4,
+    // ── ASIC cell library (phase 7, mivon-tech Liberty) —─
+    /// Sel 2-input teknologi-agnostik hasil mapping ASIC dari Liberty `.lib`.
+    /// Nama sel disesuaikan dengan library target (NAND2_X1, INV_X1, dst.),
+    /// fungsi boolean tetap sama.
+    Inv,
+    And2,
+    Or2,
+    Xor2,
+    Nand2,
+    Nor2,
+    Mux2,
 }
 
 impl CellKind {
@@ -145,6 +156,15 @@ impl CellKind {
             CellKind::DffRE { .. } => "DFFRE".into(),
             CellKind::Lut { .. } => "LUT6".into(),
             CellKind::Carry4 => "CARRY4".into(),
+            // ASIC cell library — nama generik; library target menentukan
+            // nama sesungguhnya (NAND2_X1, INV_X1, dst.).
+            CellKind::Inv => "INV".into(),
+            CellKind::And2 => "AND2".into(),
+            CellKind::Or2 => "OR2".into(),
+            CellKind::Xor2 => "XOR2".into(),
+            CellKind::Nand2 => "NAND2".into(),
+            CellKind::Nor2 => "NOR2".into(),
+            CellKind::Mux2 => "MUX2".into(),
         }
     }
 
@@ -220,6 +240,12 @@ impl CellKind {
             // LUT6: 6 input pin; unused di-tie ke 0 oleh mapper.
             CellKind::Lut { .. } => vec!["i0", "i1", "i2", "i3", "i4", "i5"],
             CellKind::Carry4 => vec!["ci", "a", "b"],
+            // ASIC sel 2-input.
+            CellKind::Inv => vec!["a"],
+            CellKind::And2 | CellKind::Or2 | CellKind::Xor2 | CellKind::Nand2 | CellKind::Nor2 => {
+                vec!["a", "b"]
+            }
+            CellKind::Mux2 => vec!["s", "a", "b"],
         }
     }
 
@@ -228,6 +254,10 @@ impl CellKind {
         match self {
             CellKind::Lut { .. } => vec!["o"],
             CellKind::Carry4 => vec!["s", "co"],
+            // ASIC sel — output tunggal `y`.
+            CellKind::Inv | CellKind::And2 | CellKind::Or2 | CellKind::Xor2 | CellKind::Nand2 | CellKind::Nor2 | CellKind::Mux2 => {
+                vec!["y"]
+            }
             _ => {
                 if self.is_sequential() {
                     vec!["q"]

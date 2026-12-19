@@ -47,6 +47,7 @@ mivon synth counter.sv --dump-sir            # SIR sebelum optimasi
 mivon synth counter.sv --dump-sir-opt        # SIR setelah optimasi
 mivon synth counter.sv --dump-netlist
 mivon synth counter.sv --top counter --tech-map          # LUT6/CARRY4/FF (phase 4)
+mivon synth counter.sv --top counter --preset asic --lib examples/synth/generic.lib --tech-map  # sel library ASIC (phase 7)
 mivon synth alu.sv --top alu --tech-map --timing \
   --constraint chip.mcs                                 # STA + area (phase 5)
 mivon synth --check-only rtl/                # hanya SYN subset check
@@ -150,7 +151,7 @@ Mengikuti urutan implementasi (fondasi IR benar dulu — jangan langsung technol
 | **4** ✅ | generic tech mapping | LUT cut (n≤6 → LUT6 init), carry chain, AIG dekomposisi, resubstitution + DCE | **`alu.sv` → LUT 8, CARRY4 2, FF 0** (mux chain `case` → 1 LUT6 per bit); sim tech netlist = sim RTL (alu `2 11 13 9` = RTL, counter `1 2 3 15`); unit test 41 mivon-synth; full workspace 40 suite EXIT=0 |
 | **5** ✅ | timing + area | `mivon-timing` crate (constraint.rs/timing.rs/area.rs) + constraint `.mcs` + `--timing`/`--constraint` | **WNS/TNS/critical path benar (manual)**: alu `WNS +5.60` (arrival 3.40 = 2.0 in_delay + 0.8 CARRY4 + 0.35 LUT + 0.15 CONCAT + 0.10 BUF); counter `WNS +4.35`, 9 endpoint (8 FF + 1 out); unit test 9 mivon-timing + e2e phase5 3; full workspace 42 suite EXIT=0 |
 | **6** ✅ | Liberty (`.lib`) | parser subset → `mivon-tech/liberty.rs` → `.mdb` (deterministik, ala `.mvnet`) | `generic.lib` 4 sel (NAND/NOR/INV/DFF) area+timing arc benar; unit test 8 mivon-tech (parse + mdb roundtrip); full workspace 42 suite EXIT=0 |
-| **7** ✅ | ASIC mapping | `arch_for("asic")` → `AsicArch` (K=2 gate, ripple adder, tanpa carry chain) | `--preset asic --lib <lib>` bekerja; netlist LUT1/LUT2/FF sim = RTL (e2e synth_phase7_asic) |
+| **7** ✅ | ASIC cell library mapping | `arch_for("asic")` → `AsicArch` (K=2 gate, ripple, tanpa carry chain) + `tech_map_with_library` (boolean BitFn → sel Liberty INV/NAND2/NOR2 universal set + DFF; AND2/OR2/XOR2/MUX2 di-compose; output port via Concat; reset via DffR) | `--preset asic --lib generic.lib` → netlist sel library (INV/NAND2/NOR2/DFF) sim = RTL (e2e `asic_cell_library_netlist_sim_equals_rtl`, counter 8-bit count=30); unit test mivon-synth + mivon-tests; full workspace 1376 suite EXIT=0 |
 | **8** ✅ | FPGA P&R + STA | `mivon mimpl` (place grid + route wire delay → `.routed.mvnet` + `.place.rpt`); `mivon msta` (STA mandiri → `.timing.rpt` + `.area.rpt`) | e2e mimpl_e2e + msta_e2e: routed sim = RTL, WNS/TNS benar (alu 5.60 ns dengan chip.mcs) |
 | **9** | incremental synthesis | MICD `sir.mdb`/`netlist.mdb` + dependency graph → affected region | ubah 1 modul → hanya region itu di-synth ulang |
 

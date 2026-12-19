@@ -187,6 +187,7 @@ fn synth_tool_emit_mapped_netlist_smoke() {
         check_only: false,
         device: "generic".to_string(),
         preset: "fpga".to_string(),
+        lib: None,
         emit_mvnet: false,
         dump_sir: false,
         dump_sir_opt: false,

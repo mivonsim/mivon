@@ -30,7 +30,7 @@ pub use opt::{ArithmeticSimplify, ConstFold, Cse, Dce, MuxSimplify};
 pub use pass::{PassResult, SynthContext, SynthPass, SynthPipeline};
 pub use report::DeviceCapacity;
 pub use subset::{check as synth_check, SynCheck, SynIssue, SynSeverity};
-pub use techmap::{tech_map, TechMapResult};
+pub use techmap::{tech_map, tech_map_with_library, AsicCells, TechMapResult};
 
 /// Hasil pipeline synthesis S1.
 #[derive(Debug, Clone)]

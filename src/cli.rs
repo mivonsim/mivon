@@ -727,6 +727,10 @@ pub struct SynthArgs {
     #[arg(long, default_value = "fpga")]
     pub preset: String,
 
+    /// File library Liberty `.lib` (wajib untuk --preset asic).
+    #[arg(long = "lib")]
+    pub lib: Option<String>,
+
     /// Tulis netlist `.mvnet`
     #[arg(long = "emit-mvnet")]
     pub emit_mvnet: bool,
