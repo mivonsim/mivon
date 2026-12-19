@@ -134,22 +134,20 @@ fn content(state: &GuiState, tab: BottomTab, session: &DesignSession) -> Div {
                     state.max_time
                 ));
             }
-            if let Some(rev) = session.revision_of(crate::app::session::ArtifactKind::Elaborated) {
-                rows.push(format!(
-                    "✓ compile — r{}{}",
-                    rev,
-                    if session.is_stale(crate::app::session::ArtifactKind::Elaborated) {
-                        " (stale)"
-                    } else {
-                        ""
-                    }
-                ));
-            }
-            if let Some(rev) = session.revision_of(crate::app::session::ArtifactKind::Simulation) {
-                rows.push(format!("✓ simulation — r{}", rev));
-            }
-            if let Some(rev) = session.revision_of(crate::app::session::ArtifactKind::Netlist) {
-                rows.push(format!("✓ synthesis — r{}", rev));
+            for (label, kind) in [
+                ("compile", crate::app::session::ArtifactKind::Elaborated),
+                ("simulation", crate::app::session::ArtifactKind::Simulation),
+                ("synthesis", crate::app::session::ArtifactKind::Netlist),
+                ("vm", crate::app::session::ArtifactKind::Vm),
+            ] {
+                if let Some(rev) = session.revision_of(kind) {
+                    rows.push(format!(
+                        "✓ {} — r{}{}",
+                        label,
+                        rev,
+                        if session.is_stale(kind) { " (stale)" } else { "" }
+                    ));
+                }
             }
             log_rows(rows, "Tidak ada task")
         }

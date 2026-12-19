@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, Context, Div};
 
-use crate::app::navigation::{pages_of, PageId};
+use crate::app::navigation::{pages_of, PageId, WorkspaceId};
 use crate::app::session::{ArtifactKind, DesignSession};
 use crate::app::workspace::WorkspaceShell;
 use crate::app::MivonApp;
@@ -20,7 +20,8 @@ pub fn render(
     let active = shell.active_page;
     let pages = pages_of(shell.active_workspace);
     let design_ready = state.design.is_some();
-    let elapsed_stale = session.is_stale(ArtifactKind::Elaborated);
+    let stale_kinds = session.stale_artifacts_for(shell.active_workspace);
+    let workspace_stale = !stale_kinds.is_empty();
 
     let mut nav = div()
         .id("top-nav")
@@ -110,7 +111,7 @@ pub fn render(
                         .child(format!("rev r{}", session.source_rev)),
                 ),
         )
-        .child(if elapsed_stale {
+        .child(if workspace_stale {
             div()
                 .flex_shrink_0()
                 .px(px(theme::SP1))
@@ -119,8 +120,13 @@ pub fn render(
                 .border_color(theme::border())
                 .text_color(theme::text_dim())
                 .text_size(px(theme::FONT_XS))
-                .child("STALE")
+                .child(format!("STALE {}", stale_label(&stale_kinds)))
                 .into_any_element()
+        } else {
+            div().into_any_element()
+        })
+        .child(if workspace_stale {
+            rebuild_button(cx).into_any_element()
         } else {
             div().into_any_element()
         })
@@ -224,4 +230,90 @@ fn action_button(
                 cx.notify();
             }),
         )
+}
+
+/// Ringkasan artifact stale untuk badge, mis. `elaborated,netlist`.
+fn stale_label(kinds: &[ArtifactKind]) -> String {
+    kinds
+        .iter()
+        .map(|k| k.label())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Tombol Rebuild untuk artifact stale pada workspace aktif.
+fn rebuild_button(cx: &mut Context<MivonApp>) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .flex_shrink_0()
+        .px(px(theme::SP2))
+        .py(px(3.0))
+        .rounded_lg()
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::border())
+        .hover(|style| style.bg(theme::row_hover()))
+        .child(
+            div()
+                .text_color(theme::text())
+                .text_size(px(theme::FONT_XS))
+                .child("Rebuild"),
+        )
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.rebuild_workspace();
+                cx.notify();
+            }),
+        )
+}
+
+/// Banner stale di atas main canvas untuk workspace aktif. Kosong bila tidak
+/// ada artifact stale. Artifact tetap bisa dibaca; banner menawarkan Rebuild.
+pub fn stale_banner(
+    session: &DesignSession,
+    workspace: WorkspaceId,
+    cx: &mut Context<MivonApp>,
+) -> Div {
+    let kinds = session.stale_artifacts_for(workspace);
+    if kinds.is_empty() {
+        return div();
+    }
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(theme::SP2))
+        .flex_shrink_0()
+        .mb(px(theme::SP2))
+        .px(px(theme::SP3))
+        .py(px(theme::SP2))
+        .rounded_lg()
+        .bg(theme::card())
+        .border_1()
+        .border_color(theme::border())
+        .child(
+            div()
+                .px(px(theme::SP1))
+                .rounded_lg()
+                .bg(theme::card_alt())
+                .text_color(theme::text())
+                .text_size(px(theme::FONT_XS))
+                .child("STALE"),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .text_color(theme::text_muted())
+                .text_size(px(theme::FONT_XS))
+                .child(format!(
+                    "Artifact {} dibuat dari source rev lama (source r{}) — tetap bisa dibaca; rebuild untuk menyegarkan.",
+                    stale_label(&kinds),
+                    session.source_rev
+                )),
+        )
+        .child(rebuild_button(cx))
 }

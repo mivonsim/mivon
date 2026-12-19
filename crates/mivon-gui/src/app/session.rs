@@ -5,6 +5,12 @@
 //! revision ID. Perubahan RTL menaikkan `source_rev` dan menandai artifact
 //! yang sudah ada sebagai `stale` — tidak menghapusnya diam-diam.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
+
+use super::navigation::WorkspaceId;
+
 /// Jenis artifact yang dilacak provenance-nya.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactKind {
@@ -43,6 +49,8 @@ pub struct DesignSession {
     pub source_rev: u64,
     /// Build configuration ringkas (mis. `max_time=1000`).
     pub build_config: String,
+    /// Fingerprint isi file source (`.sv`/`.svh`) terakhir yang diamati.
+    pub source_fingerprint: String,
     pub elaborated: Option<Artifact>,
     pub simulation: Option<Artifact>,
     pub netlist: Option<Artifact>,
@@ -55,6 +63,7 @@ impl DesignSession {
             project_id: project_id.into(),
             source_rev: 1,
             build_config: String::new(),
+            source_fingerprint: String::new(),
             elaborated: None,
             simulation: None,
             netlist: None,
@@ -77,6 +86,24 @@ impl DesignSession {
                 }
             }
         }
+    }
+
+    /// Amati fingerprint source. Bila berubah dari pengamatan sebelumnya,
+    /// naikkan `source_rev` dan tandai artifact lama stale. Pengamatan pertama
+    /// hanya menjadi baseline (tidak menaikkan revision). Mengembalikan `true`
+    /// bila source benar-benar berubah.
+    pub fn observe_source(&mut self, fingerprint: impl Into<String>) -> bool {
+        let fp = fingerprint.into();
+        if self.source_fingerprint.is_empty() {
+            self.source_fingerprint = fp;
+            return false;
+        }
+        if self.source_fingerprint == fp {
+            return false;
+        }
+        self.source_fingerprint = fp;
+        self.mark_source_changed();
+        true
     }
 
     fn artifact_mut(&mut self, kind: ArtifactKind) -> &mut Option<Artifact> {
@@ -123,6 +150,68 @@ impl DesignSession {
     pub fn has(&self, kind: ArtifactKind) -> bool {
         self.artifact(kind).is_some()
     }
+
+    /// Semua artifact yang saat ini berstatus stale.
+    pub fn stale_artifacts(&self) -> Vec<ArtifactKind> {
+        [
+            ArtifactKind::Elaborated,
+            ArtifactKind::Simulation,
+            ArtifactKind::Netlist,
+            ArtifactKind::Vm,
+        ]
+        .into_iter()
+        .filter(|k| self.is_stale(*k))
+        .collect()
+    }
+
+    pub fn any_stale(&self) -> bool {
+        !self.stale_artifacts().is_empty()
+    }
+
+    /// Artifact stale yang relevan untuk workspace tertentu (termasuk
+    /// dependency elaborated yang dikonsumsi workspace tersebut).
+    pub fn stale_artifacts_for(&self, workspace: WorkspaceId) -> Vec<ArtifactKind> {
+        let kinds: &[ArtifactKind] = match workspace {
+            WorkspaceId::Editor => &[
+                ArtifactKind::Elaborated,
+                ArtifactKind::Simulation,
+                ArtifactKind::Netlist,
+                ArtifactKind::Vm,
+            ],
+            WorkspaceId::Simulation => &[ArtifactKind::Elaborated, ArtifactKind::Simulation],
+            WorkspaceId::Synthesis => &[ArtifactKind::Elaborated, ArtifactKind::Netlist],
+            WorkspaceId::Vm => &[ArtifactKind::Elaborated, ArtifactKind::Vm],
+        };
+        kinds
+            .iter()
+            .copied()
+            .filter(|k| self.is_stale(*k))
+            .collect()
+    }
+
+    pub fn workspace_stale(&self, workspace: WorkspaceId) -> bool {
+        !self.stale_artifacts_for(workspace).is_empty()
+    }
+}
+
+/// Fingerprint deterministik dari isi file source (path terurut + ukuran +
+/// hash konten). Dipakai untuk mendeteksi perubahan RTL tanpa bergantung
+/// pada timestamp filesystem.
+pub fn fingerprint_paths(paths: &[PathBuf]) -> String {
+    let mut sorted: Vec<&PathBuf> = paths.iter().collect();
+    sorted.sort();
+    let mut hasher = DefaultHasher::new();
+    for path in sorted {
+        path.to_string_lossy().hash(&mut hasher);
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                bytes.len().hash(&mut hasher);
+                bytes.hash(&mut hasher);
+            }
+            Err(_) => "missing".hash(&mut hasher),
+        }
+    }
+    format!("{:016x}", hasher.finish())
 }
 
 #[cfg(test)]
@@ -166,5 +255,72 @@ mod tests {
         assert!(!s.has(ArtifactKind::Vm));
         assert_eq!(s.revision_of(ArtifactKind::Vm), None);
         assert!(!s.is_stale(ArtifactKind::Vm));
+    }
+
+    #[test]
+    fn observe_source_baseline_then_change_marks_stale() {
+        let mut s = DesignSession::new("demo");
+        s.record(ArtifactKind::Elaborated, "compile");
+        s.record(ArtifactKind::Netlist, "synth");
+        assert!(!s.observe_source("fp-a"));
+        assert_eq!(s.source_rev, 1);
+        assert!(!s.is_stale(ArtifactKind::Elaborated));
+        assert!(!s.observe_source("fp-a"));
+        assert_eq!(s.source_rev, 1);
+        assert!(s.observe_source("fp-b"));
+        assert_eq!(s.source_rev, 2);
+        assert!(s.is_stale(ArtifactKind::Elaborated));
+        assert!(s.is_stale(ArtifactKind::Netlist));
+        assert!(!s.observe_source("fp-b"));
+        assert_eq!(s.source_rev, 2);
+    }
+
+    #[test]
+    fn workspace_stale_includes_dependency() {
+        let mut s = DesignSession::new("demo");
+        s.record(ArtifactKind::Elaborated, "compile");
+        s.record(ArtifactKind::Simulation, "sim");
+        s.record(ArtifactKind::Netlist, "synth");
+        s.record(ArtifactKind::Vm, "vm");
+        s.mark_source_changed();
+        assert!(s.workspace_stale(WorkspaceId::Editor));
+        assert!(s.workspace_stale(WorkspaceId::Simulation));
+        assert!(s.workspace_stale(WorkspaceId::Synthesis));
+        assert!(s.workspace_stale(WorkspaceId::Vm));
+        assert_eq!(s.stale_artifacts().len(), 4);
+        assert_eq!(
+            s.stale_artifacts_for(WorkspaceId::Vm),
+            vec![ArtifactKind::Elaborated, ArtifactKind::Vm]
+        );
+        // Rerecord elaborated + netlist saja: simulation & vm tetap stale.
+        s.record(ArtifactKind::Elaborated, "compile");
+        s.record(ArtifactKind::Netlist, "synth");
+        assert!(!s.workspace_stale(WorkspaceId::Synthesis));
+        assert!(s.workspace_stale(WorkspaceId::Simulation));
+        assert!(s.workspace_stale(WorkspaceId::Vm));
+    }
+
+    #[test]
+    fn fingerprint_changes_with_content() {
+        let dir = std::env::temp_dir().join(format!(
+            "mivon_gui_fp_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.sv");
+        let b = dir.join("b.sv");
+        std::fs::write(&a, "module a; endmodule\n").unwrap();
+        std::fs::write(&b, "module b; endmodule\n").unwrap();
+        let fp1 = fingerprint_paths(&[a.clone(), b.clone()]);
+        let fp2 = fingerprint_paths(&[b.clone(), a.clone()]);
+        assert_eq!(fp1, fp2, "urutan path tidak boleh mempengaruhi fingerprint");
+        std::fs::write(&a, "module a; wire x; endmodule\n").unwrap();
+        let fp3 = fingerprint_paths(&[a.clone(), b.clone()]);
+        assert_ne!(fp1, fp3);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

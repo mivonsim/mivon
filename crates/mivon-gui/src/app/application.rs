@@ -8,7 +8,7 @@ use gpui::prelude::*;
 use gpui::{actions, div, px, Context, Render, Window};
 
 use super::navigation::{PageId, WorkspaceId};
-use super::session::{ArtifactKind, DesignSession};
+use super::session::{fingerprint_paths, ArtifactKind, DesignSession};
 use super::workspace::WorkspaceShell;
 use crate::shell;
 use crate::shell::palette::CommandPalette;
@@ -144,6 +144,7 @@ impl MivonApp {
             state.project_name.clone()
         };
         session.build_config = format!("max_time={}", state.max_time);
+        session.observe_source(source_fingerprint(&state));
         if state.project_root.is_some() {
             crate::state::save_workspace(&mut state);
         }
@@ -341,6 +342,7 @@ impl MivonApp {
                 inner.workspace.clear_source();
                 inner.session = DesignSession::new(inner.state.project_name.clone());
                 inner.session.build_config = format!("max_time={}", inner.state.max_time);
+                inner.session.observe_source(source_fingerprint(&inner.state));
                 if let Some(path) = first_source_file(&inner.state.files) {
                     if let Err(error) = inner.workspace.open_source(path) {
                         inner.state.log(error);
@@ -351,7 +353,7 @@ impl MivonApp {
             }
             GuiEvent::CompileRequested => {
                 if inner.state.project_root.is_some() {
-                    inner.session.mark_source_changed();
+                    sync_source_rev(&inner.state, &mut inner.session);
                 }
                 crate::app_cmds::trigger_compile(&mut inner.state);
             }
@@ -444,6 +446,11 @@ impl MivonApp {
                                             .min_h(px(0.0))
                                             .p(px(theme::SP3))
                                             .overflow_hidden()
+                                            .child(shell::navbar::stale_banner(
+                                                &self.inner.session,
+                                                self.inner.workspace.active_workspace,
+                                                cx,
+                                            ))
                                             .child(workspaces::render(
                                                 page,
                                                 &mut self.inner.state,
@@ -486,9 +493,41 @@ impl MivonApp {
 
     pub(crate) fn set_workspace(&mut self, ws: WorkspaceId) {
         self.inner.workspace.set_workspace(ws);
+        if sync_source_rev(&self.inner.state, &mut self.inner.session) {
+            self.inner.state.log(format!(
+                "⚠ Source berubah — artifact lama ditandai STALE (rev r{})",
+                self.inner.session.source_rev
+            ));
+        }
         if ws == WorkspaceId::Vm {
             self.inner.state.refresh_vm();
         }
+    }
+
+    /// Rebuild artifact yang stale pada workspace aktif. Memilih aksi sesuai
+    /// workspace dan status dependency: elaborated stale → compile, simulation
+    /// saja stale → run ulang, synthesis stale → synth.
+    pub(crate) fn rebuild_workspace(&mut self) {
+        let ws = self.inner.workspace.active_workspace;
+        let elab_ready = self.inner.session.has(ArtifactKind::Elaborated)
+            && !self.inner.session.is_stale(ArtifactKind::Elaborated);
+        let event = match ws {
+            WorkspaceId::Simulation if elab_ready => GuiEvent::RunRequested,
+            WorkspaceId::Synthesis if elab_ready => GuiEvent::SynthRequested,
+            _ => GuiEvent::CompileRequested,
+        };
+        let label = match event {
+            GuiEvent::RunRequested => "run",
+            GuiEvent::SynthRequested => "synthesis",
+            _ => "compile",
+        };
+        self.inner.state.log(format!(
+            "↻ Rebuild {} ({}) — rev r{}",
+            ws.tag(),
+            label,
+            self.inner.session.source_rev
+        ));
+        let _ = self.inner.state.tx.send(event);
     }
 
     pub(crate) fn set_bottom_tab(&mut self, tab: crate::app::workspace::BottomTab) {
@@ -1032,6 +1071,18 @@ impl MivonApp {
             .log(format!("💾 Device tree diekspor: {}", path.display()));
         Ok(path)
     }
+}
+
+/// Fingerprint isi file `.sv`/`.svh` pada tree project.
+fn source_fingerprint(state: &GuiState) -> String {
+    fingerprint_paths(&state.collect_sv_files())
+}
+
+/// Sinkronkan `DesignSession` dengan source saat ini. Mengembalikan `true`
+/// bila source berubah dan artifact lama baru saja ditandai stale.
+fn sync_source_rev(state: &GuiState, session: &mut DesignSession) -> bool {
+    session.build_config = format!("max_time={}", state.max_time);
+    session.observe_source(source_fingerprint(state))
 }
 
 impl Render for MivonApp {

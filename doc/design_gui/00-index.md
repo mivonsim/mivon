@@ -92,7 +92,7 @@ Total: **8 + 12 + 14 + 16 = 50 fitur navigasi**.
 | P2 | Simulation (12 halaman aktif) | ✅ selesai |
 | P3 | Synthesis (14 halaman aktif) | ✅ selesai |
 | P4 | VM (16 halaman aktif) | ✅ selesai |
-| P5 | Integration (shared state, artifact revision, stale tracking) | ⏳ belum |
+| P5 | Integration (shared state, artifact revision, stale tracking) | ✅ selesai |
 | P6 | Enterprise polish (performance, persistence, diagnostics) | ⏳ belum |
 
 Catatan P0: modul baru `app/` (`navigation.rs` 4 workspace/50 halaman,
