@@ -169,3 +169,49 @@ fn asic_cell_library_netlist_sim_equals_rtl() {
     assert_eq!(*rtl_count, 30, "30 hitungan setelah reset");
 }
 
+/// E2e equivalence check RTL ↔ netlist ASIC (COMP-16 tahap 1, kombinational).
+/// mux2: output 1-bit `y = sel ? a : b`. `--preset asic --lib generic.lib
+/// --tech-map --equiv` harus melaporkan Ekuivalen via Z3.
+#[test]
+fn asic_equiv_mux2_equivalent() {
+    let dir = std::env::temp_dir().join("mivon_equiv_mux2");
+    std::fs::create_dir_all(&dir).ok();
+    let rtl_path = dir.join("mux2.sv");
+    std::fs::write(
+        &rtl_path,
+        r#"
+module mux2(input logic a, b, sel, output logic y);
+    assign y = sel ? a : b;
+endmodule
+"#,
+    )
+    .expect("tulis mux2.sv");
+    let lib_path = example_path("generic.lib");
+    let prefix = dir.join("mux2_equiv");
+    let args = mivon_api::tools::synth::SynthArgs {
+        targets: &[rtl_path.to_string_lossy().to_string()],
+        incdirs: &[],
+        defines: &[],
+        top: Some("mux2"),
+        output: Some(prefix.to_string_lossy().to_string()),
+        check_only: false,
+        device: "generic".to_string(),
+        preset: "asic".to_string(),
+        lib: Some(lib_path),
+        emit_mvnet: false,
+        dump_sir: false,
+        dump_sir_opt: false,
+        dump_netlist: false,
+        emit_netlist: false,
+        tech_map: true,
+        report_util: None,
+        constraint: None,
+        timing: false,
+        fsm_report: false,
+        equiv: true,
+        quiet: true,
+    };
+    mivon_api::tools::synth::run(&args)
+        .expect("mivon synth --preset asic --tech-map --equiv harus ekuivalen");
+}
+

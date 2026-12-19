@@ -23,6 +23,7 @@ mivon-netlist = { path = "../mivon-netlist" }
 mivon-timing = { path = "../mivon-timing" }
 mivon-synth = { path = "../mivon-synth" }
 mivon-tech = { path = "../mivon-tech" }
+mivon-formal = { path = "../mivon-formal", features = ["formal"] }
 
 # mcov/bench: export coverage/benchmark report sebagai JSON
 serde_json = "1"

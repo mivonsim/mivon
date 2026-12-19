@@ -2012,32 +2012,57 @@ impl<'a> AsicMapper<'a> {
         }
     }
 
-    /// Hubungkan output port: Concat bundling per-bit gate net → net port.
+    /// Hubungkan output port ke net port.
+    ///
+    /// Output 1-bit dihubungkan lewat sel `Buffer` (identity) sehingga tidak
+    /// perlu sel `Concat` — `SecExpr` (equivalence check) tidak punka varian
+    /// `Concat`, jadi output 1-bit tetap dapat direpresentasikan. Output
+    /// multi-bit tetap pakai `Concat` (perilaku lama); equivalence check pada
+    /// output multi-bit melaporkan bahwa Concat belum didukung.
     fn finish(mut self) -> Netlist {
         for p in &self.sir.outputs {
             let w = self.sir.value_width(p.value).max(1);
-            let mut inputs = Vec::with_capacity(w);
-            for bit in (0..w).rev() {
-                // MSB dulu supaya Concat {n7,...,n0} = count[7]=bit7 (MSB).
-                let OneBit { net, .. } = self.bit_net(p.value, bit);
-                inputs.push(PinConn {
-                    net,
-                    pin: "p".to_string(),
-                    bit: None,
-                });
-            }
             let port_net = self.port_net[p.value].expect("port net dibuat di setup");
-            let name = Symbol::intern(&format!("u{}", self.gen_counter));
-            self.gen_counter += 1;
-            let mut ci = CellInstance::new(name, CellKind::Concat, w);
-            ci.in_width = w;
-            ci.inputs = inputs;
-            ci.outputs = vec![PinConn {
-                net: port_net,
-                pin: "y".to_string(),
-                bit: None,
-            }];
-            self.nl.add_cell(ci);
+            if w == 1 {
+                let OneBit { net: bit_net, .. } = self.bit_net(p.value, 0);
+                let name = Symbol::intern(&format!("u{}", self.gen_counter));
+                self.gen_counter += 1;
+                let mut ci = CellInstance::new(name, CellKind::Buffer, 1);
+                ci.in_width = 1;
+                ci.inputs = vec![PinConn {
+                    net: bit_net,
+                    pin: "a".to_string(),
+                    bit: None,
+                }];
+                ci.outputs = vec![PinConn {
+                    net: port_net,
+                    pin: "y".to_string(),
+                    bit: None,
+                }];
+                self.nl.add_cell(ci);
+            } else {
+                let mut inputs = Vec::with_capacity(w);
+                for bit in (0..w).rev() {
+                    // MSB dulu supaya Concat {n7,...,n0} = count[7]=bit7 (MSB).
+                    let OneBit { net, .. } = self.bit_net(p.value, bit);
+                    inputs.push(PinConn {
+                        net,
+                        pin: "p".to_string(),
+                        bit: None,
+                    });
+                }
+                let name = Symbol::intern(&format!("u{}", self.gen_counter));
+                self.gen_counter += 1;
+                let mut ci = CellInstance::new(name, CellKind::Concat, w);
+                ci.in_width = w;
+                ci.inputs = inputs;
+                ci.outputs = vec![PinConn {
+                    net: port_net,
+                    pin: "y".to_string(),
+                    bit: None,
+                }];
+                self.nl.add_cell(ci);
+            }
         }
         self.nl
     }

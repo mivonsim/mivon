@@ -52,7 +52,7 @@ mivon synth alu.sv --top alu --tech-map --timing \
   --constraint chip.mcs                                 # STA + area (phase 5)
 mivon synth --check-only rtl/                # hanya SYN subset check
 mivon synth counter.sv --opt speed --lut-merge on
-mivon synth counter.sv --equiv 20            # equivalence check Z3 (S6)
+mivon synth mux2.sv --top mux2 --preset asic --lib examples/synth/generic.lib --tech-map --equiv  # RTL vs netlist (Z3, COMP-16 tahap 1)
 ```
 
 | Flag | Fungsi |
@@ -155,7 +155,7 @@ Mengikuti urutan implementasi (fondasi IR benar dulu — jangan langsung technol
 | **8** ✅ | FPGA P&R + STA | `mivon mimpl` (place grid + route wire delay → `.routed.mvnet` + `.place.rpt`); `mivon msta` (STA mandiri → `.timing.rpt` + `.area.rpt`) | e2e mimpl_e2e + msta_e2e: routed sim = RTL, WNS/TNS benar (alu 5.60 ns dengan chip.mcs) |
 | **9** | incremental synthesis | MICD `sir.mdb`/`netlist.mdb` + dependency graph → affected region | ubah 1 modul → hanya region itu di-synth ulang |
 
-**Status:** Phase 1 (RTL→SIR), Phase 2 (SIR optimizer), Phase 3 (SIR → generic netlist), Phase 4 (generic tech mapping), **Phase 5 (timing + area)**, **Phase 6 (Liberty parser)**, **Phase 7 (ASIC mapping preset)**, & **Phase 8 (FPGA P&R `mimpl` + STA `msta`)** selesai — `mivon-sir` + `mivon-synth` (pass manager + 5 pass optimizer + `--dump-sir-opt`/`--preset`) + `mivon-netlist` (lowering SIR → netlist 1-driver/N-load + `--dump-netlist`/`--emit-netlist`) + `--tech-map` (LUT cut / CARRY4 / resubstitution / DCE, detail di §12; **6-input LUT selalu di-tie penuh** agar preset `asic` K=2 tidak floating input) + `mivon-timing` (STA `--timing` + constraint `.mcs` `--constraint`, detail di §15-16) + `mivon-tech/liberty.rs` (parser Liberty subset: library/cell/pin/timing arc + `save_mdb`/`load_mdb` `.libmdb`, detail di §12) + `mivon-tech/asic.rs` (`AsicArch`) + CLI `mivon mimpl` / `mivon msta`. Loop verifikasi tertutup: netlist & netlist ter-map yang di-emit **disimulasikan engine Mivon** dan hasilnya sama dengan sim RTL. Fondasi S1 sebelumnya (SYN check + netlist pra-map + `.mvnet` + report utilisasi) tetap ada.
+**Status:** Phase 1 (RTL→SIR), Phase 2 (SIR optimizer), Phase 3 (SIR → generic netlist), Phase 4 (generic tech mapping), **Phase 5 (timing + area)**, **Phase 6 (Liberty parser)**, **Phase 7 (ASIC cell library mapping)**, & **Phase 8 (FPGA P&R `mimpl` + STA `msta`)** selesai — `mivon-sir` + `mivon-synth` (pass manager + 5 pass optimizer + `--dump-sir-opt`/`--preset`) + `mivon-netlist` (lowering SIR → netlist 1-driver/N-load + `--dump-netlist`/`--emit-netlist`) + `--tech-map` (LUT cut / CARRY4 / resubstitution / DCE, detail di §12; **6-input LUT selalu di-tie penuh** agar preset `asic` K=2 tidak floating input) + `mivon-timing` (STA `--timing` + constraint `.mcs` `--constraint`, detail di §15-16) + `mivon-tech/liberty.rs` (parser Liberty subset: library/cell/pin/timing arc + `save_mdb`/`load_mdb` `.libmdb`, detail di §12) + `mivon-tech/asic.rs` (`AsicArch`) + CLI `mivon mimpl` / `mivon msta`. Loop verifikasi tertutup: netlist & netlist ter-map yang di-emit **disimulasikan engine Mivon** (sama dgn sim RTL) **+ dicek ekuivalensi RTL ↔ netlist via Z3** (`mivon synth --tech-map --equiv`, COMP-16 tahap 1, kombinational). Fondasi S1 sebelumnya (SYN check + netlist pra-map + `.mvnet` + report utilisasi) tetap ada.
 
 **F40 — dua perbaikan engine inti (berdampak luas, ditemukan saat validasi fase 4):**
 

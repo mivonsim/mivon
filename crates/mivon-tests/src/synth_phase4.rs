@@ -198,6 +198,7 @@ fn synth_tool_emit_mapped_netlist_smoke() {
         constraint: None,
         timing: false,
         fsm_report: false,
+        equiv: false,
         quiet: true,
     };
     mivon_api::tools::synth::run(&args).expect("mivon synth --emit-netlist --tech-map");

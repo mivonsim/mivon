@@ -11,9 +11,14 @@ use std::path::PathBuf;
 use crate::{kv, section};
 use mivon_core::error::SimError;
 use mivon_elaboration::elaborator::ElaborateMode;
+use mivon_formal::sec::{
+    check_equivalence, design_from_module, SecDesign, SecExpr, SecOutcome,
+};
+use mivon_netlist::{CellInstance, CellKind, Netlist, PortDir};
 use mivon_synth::prelude::*;
 use mivon_synth::DeviceKind;
 use mivon_tech;
+use std::collections::HashMap;
 
 /// Opsi `synth`.
 pub struct SynthArgs<'a> {
@@ -54,7 +59,192 @@ pub struct SynthArgs<'a> {
     /// Laporan FSM extraction (COMP-11 tahap 2): deteksi state register +
     /// transisi dari proses Sequential.
     pub fsm_report: bool,
+    /// Equivalence check RTL ↔ netlist hasil synthesis via Z3 (COMP-16 tahap 1,
+    /// kombinational). Hanya untuk desain kombinational (tanpa register).
+    pub equiv: bool,
     pub quiet: bool,
+}
+
+// ────────────────────────────────────────────────────────────────
+// Netlist → SecDesign (equivalence check RTL ↔ netlist, COMP-16 tahap 1)
+// ────────────────────────────────────────────────────────────────
+
+/// Bangun [`SecDesign`] dari netlist gate-level.
+///
+/// Hanya sel kombinational didukung: Buffer, Inv, Nand2, Nor2, And2, Or2,
+/// Xor2, Mux2 (ASIC, phase 7) dan Not, And, Or, Xor, Mux (generik, phase 3).
+/// Register (Dff/DffR/DffE/DffRE) dan Concat output multi-bit ditolak karena
+/// `SecExpr` tidak punka varian Concat dan equivalence sequential belum ada.
+fn netlist_to_sec_design(nl: &Netlist) -> Result<SecDesign, String> {
+    let mut cache: HashMap<usize, SecExpr> = HashMap::new();
+    let mut inputs = Vec::new();
+    let mut outputs = Vec::new();
+
+    for p in &nl.ports {
+        let (net_id, _net) = nl
+            .nets
+            .iter()
+            .enumerate()
+            .find(|(_, n)| n.name == p.name)
+            .ok_or_else(|| format!("port {} tidak ada dalam netlist", p.name.as_str()))?;
+        match p.dir {
+            PortDir::Input => {
+                inputs.push((p.name.as_str().to_string(), p.width as u32));
+            }
+            PortDir::Output => {
+                let expr = sec_expr_for_net(nl, net_id, &mut cache)?;
+                outputs.push((p.name.as_str().to_string(), p.width as u32, expr));
+            }
+            PortDir::Inout => {
+                return Err(format!(
+                    "port {} adalah inout — SEC tri-state belum didukung",
+                    p.name.as_str()
+                ));
+            }
+        }
+    }
+
+    Ok(SecDesign { inputs, outputs })
+}
+
+/// Ekspresi SecExpr yang menggerakkan net `net_id` (memoisasi di `cache`).
+fn sec_expr_for_net(
+    nl: &Netlist,
+    net_id: usize,
+    cache: &mut HashMap<usize, SecExpr>,
+) -> Result<SecExpr, String> {
+    if let Some(e) = cache.get(&net_id) {
+        return Ok(e.clone());
+    }
+    let net = &nl.nets[net_id];
+
+    if let Some(v) = net.const_value {
+        let e = SecExpr::Const(v, net.width as u32);
+        cache.insert(net_id, e.clone());
+        return Ok(e);
+    }
+
+    if nl.ports
+        .iter()
+        .any(|p| p.name == net.name && matches!(p.dir, PortDir::Input))
+    {
+        let e = SecExpr::Input(net.name.as_str().to_string());
+        cache.insert(net_id, e.clone());
+        return Ok(e);
+    }
+
+    let driver = net
+        .driver
+        .as_ref()
+        .ok_or_else(|| format!("net {} tidak punya driver sel", net.name.as_str()))?;
+    let cell = &nl.cells[driver.cell];
+    for pin in &cell.inputs {
+        if pin.bit.is_some() {
+            return Err(format!(
+                "sel {} memakai bit-select pin {} — SEC tidak mendukung seleksi bit",
+                cell.name.as_str(),
+                pin.pin
+            ));
+        }
+    }
+
+    let e = match cell.kind {
+        CellKind::Buffer => {
+            let in_net = cell.inputs.first().ok_or("Buffer tanpa input")?.net;
+            sec_expr_for_net(nl, in_net, cache)?
+        }
+        CellKind::Inv => {
+            let in_net = cell.inputs.first().ok_or("Inv tanpa input")?.net;
+            SecExpr::Not(Box::new(sec_expr_for_net(nl, in_net, cache)?))
+        }
+        CellKind::And2 => binop2(nl, cell, cache, |l, r| {
+            SecExpr::And(Box::new(l), Box::new(r))
+        })?,
+        CellKind::Or2 => binop2(nl, cell, cache, |l, r| {
+            SecExpr::Or(Box::new(l), Box::new(r))
+        })?,
+        CellKind::Xor2 => binop2(nl, cell, cache, |l, r| {
+            SecExpr::Xor(Box::new(l), Box::new(r))
+        })?,
+        CellKind::Nand2 => {
+            let inner = binop2(nl, cell, cache, |l, r| SecExpr::And(Box::new(l), Box::new(r)))?;
+            SecExpr::Not(Box::new(inner))
+        }
+        CellKind::Nor2 => {
+            let inner = binop2(nl, cell, cache, |l, r| SecExpr::Or(Box::new(l), Box::new(r)))?;
+            SecExpr::Not(Box::new(inner))
+        }
+        CellKind::Mux2 => {
+            let mut pins = cell.inputs.iter();
+            let s = pins.next().ok_or("Mux2 tanpa sel")?.net;
+            let t = pins.next().ok_or("Mux2 tanpa input then")?.net;
+            let f = pins.next().ok_or("Mux2 tanpa input else")?.net;
+            SecExpr::Mux(
+                Box::new(sec_expr_for_net(nl, s, cache)?),
+                Box::new(sec_expr_for_net(nl, t, cache)?),
+                Box::new(sec_expr_for_net(nl, f, cache)?),
+            )
+        }
+        // Generic (phase 3) cell kinds.
+        CellKind::Not => {
+            let in_net = cell.inputs.first().ok_or("Not tanpa input")?.net;
+            SecExpr::Not(Box::new(sec_expr_for_net(nl, in_net, cache)?))
+        }
+        CellKind::And => binop2(nl, cell, cache, |l, r| SecExpr::And(Box::new(l), Box::new(r)))?,
+        CellKind::Or => binop2(nl, cell, cache, |l, r| SecExpr::Or(Box::new(l), Box::new(r)))?,
+        CellKind::Xor => binop2(nl, cell, cache, |l, r| SecExpr::Xor(Box::new(l), Box::new(r)))?,
+        CellKind::Mux => {
+            let mut pins = cell.inputs.iter();
+            let s = pins.next().ok_or("Mux tanpa sel")?.net;
+            let t = pins.next().ok_or("Mux tanpa input then")?.net;
+            let f = pins.next().ok_or("Mux tanpa input else")?.net;
+            SecExpr::Mux(
+                Box::new(sec_expr_for_net(nl, s, cache)?),
+                Box::new(sec_expr_for_net(nl, t, cache)?),
+                Box::new(sec_expr_for_net(nl, f, cache)?),
+            )
+        }
+        CellKind::Concat => {
+            return Err(format!(
+                "sel {} (Concat) menggerakkan output multi-bit — SEC Concat belum didukung; gunakan output 1-bit atau matikan --equiv",
+                cell.name.as_str()
+            ));
+        }
+        CellKind::Dff | CellKind::DffE | CellKind::DffR { .. } | CellKind::DffRE { .. } => {
+            return Err(format!(
+                "sel {} adalah register — equivalence check sequential belum didukung (COMP-16 tahap 2). Gunakan desain kombinational atau matikan --equiv.",
+                cell.name.as_str()
+            ));
+        }
+        _ => {
+            return Err(format!(
+                "sel {} ({}) tidak didukung untuk equivalence check",
+                cell.name.as_str(),
+                cell.kind.cell_name()
+            ));
+        }
+    };
+    cache.insert(net_id, e.clone());
+    Ok(e)
+}
+
+/// Bangun SecExpr biner dari dua input sel.
+fn binop2<F>(
+    nl: &Netlist,
+    cell: &CellInstance,
+    cache: &mut HashMap<usize, SecExpr>,
+    op: F,
+) -> Result<SecExpr, String>
+where
+    F: FnOnce(SecExpr, SecExpr) -> SecExpr,
+{
+    let mut pins = cell.inputs.iter();
+    let a = pins.next().ok_or("sel tanpa input a")?.net;
+    let b = pins.next().ok_or("sel tanpa input b")?.net;
+    Ok(op(
+        sec_expr_for_net(nl, a, cache)?,
+        sec_expr_for_net(nl, b, cache)?,
+    ))
 }
 
 /// Jalankan `synth`.
@@ -274,6 +464,56 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                     }
                 }
                 tech_netlist = Some(res.netlist);
+            }
+        }
+
+        // ── Equivalence check RTL ↔ netlist (COMP-16 tahap 1, kombinational) ──
+        // Hanya aktif bila --tech-map juga diberikan (netlist tech-mapped
+        // adalah yang divisetara-kan dengan RTL).
+        if args.equiv && args.tech_map {
+            let rtl_sec = design_from_module(&ir.top).map_err(|e| {
+                SimError::with_diag(
+                    mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                    format!("RTL extract: {e}"),
+                )
+            })?;
+            let net_sec = netlist_to_sec_design(
+                tech_netlist.as_ref().expect("tech_netlist diset oleh --tech-map"),
+            )
+            .map_err(|e| {
+                SimError::with_diag(
+                    mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                    format!("netlist extract: {e}"),
+                )
+            })?;
+            match check_equivalence(&rtl_sec, &net_sec) {
+                SecOutcome::Equivalent => {
+                    if !args.quiet {
+                        println!("✅ equivalence OK — RTL dan netlist ekuivalen (Z3)");
+                    }
+                }
+                SecOutcome::NotEquivalent {
+                    output,
+                    counterexample,
+                } => {
+                    let ce: String = counterexample
+                        .iter()
+                        .map(|(n, v)| format!("{}={:#x}", n, v))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    return Err(SimError::with_diag(
+                        mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                        format!(
+                            "equivalence FAILED — output '{output}' berbeda, counterexample: {ce}"
+                        ),
+                    ));
+                }
+                SecOutcome::Unsupported(reason) => {
+                    return Err(SimError::with_diag(
+                        mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                        format!("equivalence tidak didukung: {reason}"),
+                    ));
+                }
             }
         }
 

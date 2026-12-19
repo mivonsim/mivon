@@ -778,6 +778,11 @@ pub struct SynthArgs {
     #[arg(long = "fsm-report")]
     pub fsm_report: bool,
 
+    /// Equivalence check RTL ↔ netlist hasil synthesis via Z3 (COMP-16 tahap 1,
+    /// kombinasional). Hanya untuk desain kombinational (tanpa register).
+    #[arg(long = "equiv")]
+    pub equiv: bool,
+
     /// Tambahkan include search path
     #[arg(short = 'I', long = "incdir", num_args = 1)]
     pub incdirs: Vec<String>,

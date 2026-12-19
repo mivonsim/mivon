@@ -277,6 +277,7 @@ pub(crate) fn dispatch_synth(a: &crate::cli::SynthArgs) -> ! {
         constraint: a.constraint.clone(),
         timing: a.timing,
         fsm_report: a.fsm_report,
+        equiv: a.equiv,
         quiet: a.quiet,
     };
     exit_tool(mivon_api::tools::synth::run(&args));
