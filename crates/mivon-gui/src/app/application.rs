@@ -1,0 +1,549 @@
+//! Root application `MivonApp` — window utama gpui.
+//!
+//! Menyatukan `GuiState` (data), `WorkspaceShell` (layout/navigasi),
+//! `DesignSession` (shared revision artifact), shell (sidebar/navbar/
+//! inspector/bottom/statusbar), dan dispatcher 50 halaman workspace.
+
+use gpui::prelude::*;
+use gpui::{actions, div, px, Context, Render, Window};
+
+use super::navigation::{PageId, WorkspaceId};
+use super::session::{ArtifactKind, DesignSession};
+use super::workspace::WorkspaceShell;
+use crate::shell;
+use crate::shell::palette::CommandPalette;
+use crate::state::{GuiEvent, GuiState, ThemeVariant};
+use crate::workspaces;
+use crate::theme;
+
+actions!(
+    MivonApp,
+    [
+        CompileAction,
+        RunAction,
+        PauseAction,
+        StopAction,
+        RestartAction,
+        TogglePaletteAction
+    ]
+);
+
+pub struct MivonAppImpl {
+    pub(crate) state: GuiState,
+    pub(crate) workspace: WorkspaceShell,
+    pub(crate) session: DesignSession,
+    pub(crate) command_palette: CommandPalette,
+    event_poller_started: bool,
+}
+
+/// Root application entity.
+pub struct MivonApp {
+    pub(crate) inner: Box<MivonAppImpl>,
+}
+
+impl Default for MivonApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MivonApp {
+    pub fn new() -> Self {
+        Self::new_with_args(Vec::new(), None, None)
+    }
+
+    pub fn tx(&self) -> std::sync::mpsc::Sender<GuiEvent> {
+        self.inner.state.tx.clone()
+    }
+
+    pub fn new_with_args(
+        targets: Vec<std::path::PathBuf>,
+        max_time: Option<u64>,
+        top: Option<String>,
+    ) -> Self {
+        let mut state = GuiState::new();
+        state.tool_environment = crate::derive::tool_environment();
+        let mut workspace = WorkspaceShell::new();
+        let mut session = DesignSession::new("");
+
+        if targets.is_empty() {
+            if let Some(saved) = crate::state::load_workspace() {
+                state.max_time = saved.max_time;
+                state.theme = match saved.theme.as_str() {
+                    "Light" => ThemeVariant::Light,
+                    "HighContrast" => ThemeVariant::HighContrast,
+                    _ => ThemeVariant::Dark,
+                };
+                if let Some(root) = saved.project_root.map(std::path::PathBuf::from) {
+                    if root.is_dir() {
+                        state.project_name = saved.project_name;
+                        state.files = crate::backend::scan_tree(&root);
+                        state.project_root = Some(root);
+                        if let Some(path) = first_source_file(&state.files) {
+                            if let Err(error) = workspace.open_source(path) {
+                                state.log(error);
+                            } else {
+                                workspace.set_page(PageId::EditorEditor);
+                            }
+                        }
+                    } else {
+                        state.log(format!(
+                            "Workspace tersimpan tidak ditemukan: {}",
+                            root.display()
+                        ));
+                    }
+                }
+            }
+        }
+        if !targets.is_empty() {
+            let dir = &targets[0];
+            let project_root = if dir.is_dir() {
+                Some(dir.clone())
+            } else {
+                dir.parent().map(|p| p.to_path_buf())
+            };
+            let files = crate::backend::scan_tree(
+                project_root.as_deref().unwrap_or(std::path::Path::new("")),
+            );
+            if let Some(root) = project_root {
+                state.project_name = root
+                    .file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Project".to_string());
+                state.project_root = Some(root);
+                state.files = files;
+            }
+            let source_target = if dir.is_file()
+                && matches!(
+                    dir.extension().and_then(|extension| extension.to_str()),
+                    Some("sv" | "svh")
+                ) {
+                Some(dir.clone())
+            } else {
+                first_source_file(&state.files)
+            };
+            if let Some(path) = source_target {
+                if let Err(error) = workspace.open_source(path) {
+                    state.log(error);
+                } else {
+                    workspace.set_page(PageId::EditorEditor);
+                }
+            }
+        }
+        if let Some(mt) = max_time {
+            state.max_time = mt;
+        }
+        if let Some(t) = top {
+            state.log(format!("Top module: {}", t));
+        }
+        apply_theme(&state);
+        session.project_id = if state.project_name.is_empty() {
+            "untitled".to_string()
+        } else {
+            state.project_name.clone()
+        };
+        session.build_config = format!("max_time={}", state.max_time);
+        if state.project_root.is_some() {
+            crate::state::save_workspace(&mut state);
+        }
+        Self {
+            inner: Box::new(MivonAppImpl {
+                state,
+                workspace,
+                session,
+                command_palette: CommandPalette::new(),
+                event_poller_started: false,
+            }),
+        }
+    }
+
+    /// Poll event dari worker thread dan update state. Mengembalikan jumlah
+    /// event yang diproses (0 = tidak ada perubahan → tidak perlu re-render).
+    fn poll_events(&mut self) -> usize {
+        use std::sync::mpsc::TryRecvError;
+        let mut processed = 0;
+        loop {
+            match self.inner.state.rx.try_recv() {
+                Ok(event) => {
+                    self.handle_event(event);
+                    processed += 1;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => break,
+            }
+        }
+        processed
+    }
+
+    fn handle_event(&mut self, event: GuiEvent) {
+        let inner = &mut *self.inner;
+        match event {
+            GuiEvent::CompileDone(result) => match result {
+                Ok((info, design)) => {
+                    inner.state.fsm_info = crate::derive::fsm(Some(&design));
+                    inner.state.signal_infos =
+                        crate::derive::signal_infos(Some(&info), &[], &[]);
+                    inner.state.design = Some(design);
+                    inner.state.compile_info = Some(info);
+                    inner.session.record(ArtifactKind::Elaborated, "compile");
+                    inner.state.log("✅ Compile selesai");
+                }
+                Err(diags) => {
+                    inner.state.log("❌ Compile gagal");
+                    for diag in diags.iter().take(20) {
+                        inner.state.log(format!(
+                            "{}:{} — {:?}: {}",
+                            diag.file, diag.line, diag.level, diag.message
+                        ));
+                    }
+                    if diags.len() > 20 {
+                        inner
+                            .state
+                            .log(format!("… {} diagnostik lainnya", diags.len() - 20));
+                    }
+                    inner.state.diagnostics.extend(diags);
+                    inner.workspace.bottom_open = true;
+                    inner.workspace.bottom_tab =
+                        crate::app::workspace::BottomTab::Diagnostics;
+                }
+            },
+            GuiEvent::SimDone(result) => {
+                inner.state.is_running = false;
+                inner.state.is_paused = false;
+                match result {
+                    Ok(info) => {
+                        inner.state.events =
+                            crate::backend::flatten_events(&info.waveform);
+                        inner.state.signal_infos = crate::derive::signal_infos(
+                            inner.state.compile_info.as_ref(),
+                            &info.signals,
+                            &info.waveform,
+                        );
+                        inner.state.coverage_bins =
+                            crate::derive::coverage_bins(&info.coverage);
+                        inner.state.failures = crate::derive::failures(
+                            &info.assertions,
+                            &inner.state.diagnostics,
+                        );
+                        inner.state.profiler_result = crate::derive::profiler(&info);
+                        inner.state.comparison_result = crate::derive::comparison(
+                            &inner.state.prev_waveform,
+                            &info.waveform,
+                        );
+                        let (tests, matrix) = crate::derive::verification(
+                            &info.assertions,
+                            &info.coverage,
+                        );
+                        inner.state.test_runs = tests;
+                        inner.state.verification_matrix = matrix;
+                        inner.state.clock_reset_info = crate::derive::clock_reset(
+                            &info.signals,
+                            &info.waveform,
+                        );
+                        inner.state.trace_t_max = info
+                            .waveform
+                            .iter()
+                            .filter_map(|w| w.trace.last().map(|(t, _)| *t))
+                            .max()
+                            .unwrap_or(0);
+                        inner.state.wave_cursor_b = inner.state.trace_t_max;
+
+                        inner.state.signals = info.signals;
+                        inner.state.waveform = info.waveform.clone();
+                        inner.state.cycles = info.cycles;
+                        inner.state.sim_time_ms = info.sim_time_ms;
+                        inner.state.coverage = info.coverage;
+                        inner.state.assertions = info.assertions;
+                        inner.state.debug_events = info.debug_events.clone();
+                        inner
+                            .session
+                            .record(ArtifactKind::Simulation, "simulation");
+                        inner.state.log(format!(
+                            "✅ Simulasi selesai — {} signal, {} ms",
+                            inner.state.signals.len(),
+                            info.sim_time_ms as u64
+                        ));
+                    }
+                    Err(e) => {
+                        inner.state.log(format!("❌ Simulasi gagal: {}", e));
+                    }
+                }
+            }
+            GuiEvent::SimPaused(info) => {
+                inner.state.is_running = true;
+                inner.state.is_paused = true;
+                inner.state.events = crate::backend::flatten_events(&info.waveform);
+                inner.state.profiler_result = crate::derive::profiler(&info);
+                inner.state.coverage_bins =
+                    crate::derive::coverage_bins(&info.coverage);
+                inner.state.clock_reset_info =
+                    crate::derive::clock_reset(&info.signals, &info.waveform);
+                inner.state.signal_infos = crate::derive::signal_infos(
+                    inner.state.compile_info.as_ref(),
+                    &info.signals,
+                    &info.waveform,
+                );
+                inner.state.signals = info.signals.clone();
+                inner.state.cycles = info.cycles;
+                inner.state.log("⏸ Simulasi dijeda");
+            }
+            GuiEvent::SynthDone(result) => {
+                inner.state.is_running = false;
+                match result {
+                    Ok(rep) => {
+                        inner.state.synth_report = Some(rep);
+                        inner.session.record(ArtifactKind::Netlist, "synthesis");
+                        inner.state.log("✅ Sintesis selesai");
+                    }
+                    Err(e) => inner.state.log(format!("❌ Sintesis gagal: {}", e)),
+                }
+            }
+            GuiEvent::FormalDone(result) => {
+                inner.state.is_running = false;
+                match result {
+                    Ok(rep) => {
+                        let passed = rep.passed;
+                        let total = rep.total;
+                        inner.state.formal_report = Some(rep);
+                        inner
+                            .state
+                            .log(format!("✅ Formal selesai — {}/{} lulus", passed, total));
+                    }
+                    Err(e) => inner.state.log(format!("❌ Formal gagal: {}", e)),
+                }
+            }
+            GuiEvent::TermOutput(text, _is_err) => {
+                inner.state.log(format!("TERM: {}", text));
+            }
+            GuiEvent::TermExit(code) => {
+                inner.state.log(format!("TERM exit: {}", code));
+            }
+            GuiEvent::LspStarted(detail) => {
+                inner.state.lsp_connected = true;
+                inner.state.lsp_server_info = Some(detail.clone());
+                inner.state.log(format!("🔌 LSP siap: {}", detail));
+            }
+            GuiEvent::LspStopped(reason) => {
+                inner.state.lsp_connected = false;
+                inner.state.lsp_server_info = None;
+                inner.state.log(format!("⛔ LSP: {}", reason));
+            }
+            GuiEvent::LspDiagnostics(_file, diags) => {
+                inner.state.diagnostics.extend(diags);
+            }
+            GuiEvent::LspReply { .. } => {}
+            GuiEvent::OpenProjectRequested => {
+                crate::app_cmds::trigger_open_project(&mut inner.state);
+                inner.workspace.clear_source();
+                inner.session = DesignSession::new(inner.state.project_name.clone());
+                inner.session.build_config = format!("max_time={}", inner.state.max_time);
+                if let Some(path) = first_source_file(&inner.state.files) {
+                    if let Err(error) = inner.workspace.open_source(path) {
+                        inner.state.log(error);
+                    } else {
+                        inner.workspace.set_page(PageId::EditorEditor);
+                    }
+                }
+            }
+            GuiEvent::CompileRequested => {
+                if inner.state.project_root.is_some() {
+                    inner.session.mark_source_changed();
+                }
+                crate::app_cmds::trigger_compile(&mut inner.state);
+            }
+            GuiEvent::RunRequested => {
+                crate::app_cmds::trigger_run(&mut inner.state);
+            }
+            GuiEvent::PauseRequested => {
+                crate::app_cmds::trigger_pause(&mut inner.state);
+            }
+            GuiEvent::StopRequested => {
+                crate::app_cmds::trigger_stop(&mut inner.state);
+            }
+            GuiEvent::RestartRequested => {
+                crate::app_cmds::trigger_restart(&mut inner.state);
+            }
+            GuiEvent::TogglePaletteRequested => {
+                inner.command_palette.toggle();
+            }
+        }
+    }
+
+    pub fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.inner.event_poller_started {
+            self.inner.event_poller_started = true;
+            cx.spawn(async move |this, cx| loop {
+                gpui::Timer::after(std::time::Duration::from_millis(100)).await;
+                let result = this.update(cx, |app, cx| {
+                    if app.poll_events() > 0 {
+                        cx.notify();
+                    }
+                });
+                if result.is_err() {
+                    break;
+                }
+            })
+            .detach();
+        }
+
+        self.poll_events();
+
+        let page = self.inner.workspace.active_page;
+
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(theme::bg())
+            .text_color(theme::text())
+            .child(shell::navbar::render(
+                &self.inner.state,
+                &self.inner.workspace,
+                &self.inner.session,
+                cx,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .child(shell::sidebar::render(&self.inner.workspace, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .min_h(px(0.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .flex_1()
+                                    .min_h(px(0.0))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .min_h(px(0.0))
+                                            .p(px(theme::SP3))
+                                            .overflow_hidden()
+                                            .child(workspaces::render(
+                                                page,
+                                                &mut self.inner.state,
+                                                cx,
+                                            )),
+                                    )
+                                    .child(shell::inspector::render(
+                                        page,
+                                        &self.inner.state,
+                                        &self.inner.session,
+                                    )),
+                            )
+                            .child(shell::bottom_panel::render(
+                                &self.inner.state,
+                                &self.inner.workspace,
+                                &self.inner.session,
+                                cx,
+                            )),
+                    ),
+            )
+            .child(shell::statusbar::render(
+                &self.inner.state,
+                &self.inner.workspace,
+                &self.inner.session,
+            ))
+            .child(self.inner.command_palette.render(cx))
+    }
+
+    // ── Aksi navigasi/shell untuk shell & halaman ──
+
+    pub(crate) fn navigate(&mut self, page: PageId) {
+        self.inner.workspace.set_page(page);
+    }
+
+    pub(crate) fn set_workspace(&mut self, ws: WorkspaceId) {
+        self.inner.workspace.set_workspace(ws);
+    }
+
+    pub(crate) fn set_bottom_tab(&mut self, tab: crate::app::workspace::BottomTab) {
+        self.inner.workspace.bottom_tab = tab;
+        self.inner.workspace.bottom_open = true;
+    }
+
+    pub(crate) fn toggle_bottom(&mut self) {
+        self.inner.workspace.bottom_open = !self.inner.workspace.bottom_open;
+    }
+
+    pub(crate) fn toggle_sidebar(&mut self) {
+        self.inner.workspace.sidebar_expanded = !self.inner.workspace.sidebar_expanded;
+    }
+
+    pub(crate) fn toggle_theme(&mut self) {
+        self.inner.state.theme = match self.inner.state.theme {
+            ThemeVariant::Dark => ThemeVariant::Light,
+            ThemeVariant::Light => ThemeVariant::HighContrast,
+            ThemeVariant::HighContrast => ThemeVariant::Dark,
+        };
+        apply_theme(&self.inner.state);
+        crate::state::save_workspace(&mut self.inner.state);
+    }
+
+    pub(crate) fn close_palette(&mut self) {
+        self.inner.command_palette.toggle();
+    }
+
+    pub(crate) fn open_source(&mut self, path: std::path::PathBuf) -> Result<(), String> {
+        let result = self.inner.workspace.open_source(path);
+        if result.is_ok() {
+            self.inner.workspace.set_page(PageId::EditorEditor);
+        }
+        result
+    }
+
+    pub(crate) fn log(&mut self, message: String) {
+        self.inner.state.log(message);
+    }
+
+    pub(crate) fn select_row(&mut self, row: crate::state::SelectedRow) {
+        self.inner.state.selected_row = Some(row);
+    }
+}
+
+impl Render for MivonApp {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.render(window, cx)
+    }
+}
+
+/// Terapkan `ThemeVariant` ke token tema global.
+fn apply_theme(state: &GuiState) {
+    let mode = match state.theme {
+        ThemeVariant::Dark => theme::Mode::Dark,
+        ThemeVariant::Light => theme::Mode::Light,
+        ThemeVariant::HighContrast => theme::Mode::HighContrast,
+    };
+    theme::set_mode(mode);
+}
+
+fn first_source_file(nodes: &[crate::backend::FileNode]) -> Option<std::path::PathBuf> {
+    for node in nodes {
+        if node.is_dir {
+            if let Some(path) = first_source_file(&node.children) {
+                return Some(path);
+            }
+        } else if matches!(
+            node.path
+                .extension()
+                .and_then(|extension| extension.to_str()),
+            Some("sv" | "svh")
+        ) {
+            return Some(node.path.clone());
+        }
+    }
+    None
+}

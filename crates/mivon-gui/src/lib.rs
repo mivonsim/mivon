@@ -1,11 +1,9 @@
 //! Mivon Hardware Investigation Workbench — native GUI (gpui).
 //!
-//! Dipanggil via `mivon gui`. Tidak lagi ratatui TUI.
-//! Semua operasi berat (compile/sim) dijalankan di worker thread;
+//! Mivon GUI 2.0: 4 workspace (EDITOR, SIMULATION, SYNTHESIS, VM) dengan
+//! 50 halaman navigasi. Desain: `doc/design_gui/`.
+//! Semua operasi berat (compile/sim/synth/formal) dijalankan di worker thread;
 //! hasil dikirim melalui channel dan dirender di gpui main thread.
-//!
-//! Key binding F7/F5/F8/F9/F10 dikirim sebagai GuiEvent melalui channel
-//! global (static Mutex), lalu diproses oleh MivonApp::poll_events() → app_cmds.
 
 pub mod app;
 pub mod app_cmds;
@@ -13,13 +11,12 @@ pub mod backend;
 pub mod derive;
 pub mod diagnostics;
 pub mod lsp_client;
-pub mod navigation;
-pub mod panels;
+pub mod shell;
 pub mod state;
 pub mod syntax;
 pub mod theme;
 pub mod ui;
-pub mod workspace;
+pub mod workspaces;
 
 pub use app::MivonApp;
 
@@ -51,7 +48,7 @@ pub fn run_with_args(
     crate::diagnostics::log("rayon pool 16MB siap");
 
     gpui::Application::new().run(move |cx: &mut gpui::App| {
-        let bounds = gpui::Bounds::centered(None, gpui::size(px(1200.0), px(800.0)), cx);
+        let bounds = gpui::Bounds::centered(None, gpui::size(px(1280.0), px(820.0)), cx);
 
         cx.open_window(
             gpui::WindowOptions {
@@ -68,16 +65,15 @@ pub fn run_with_args(
         )
         .ok();
 
-        // Key binding untuk kontrol simulasi — mengirim GuiEvent melalui channel global.
         cx.bind_keys([
             KeyBinding::new("f7", app::CompileAction, None),
             KeyBinding::new("f5", app::RunAction, None),
             KeyBinding::new("f8", app::PauseAction, None),
             KeyBinding::new("f9", app::StopAction, None),
             KeyBinding::new("f10", app::RestartAction, None),
+            KeyBinding::new("ctrl-shift-p", app::TogglePaletteAction, None),
         ]);
 
-        // Action handler — kirim GuiEvent via global tx, diproses di poll_events().
         use crate::state::GuiEvent;
         cx.on_action::<app::CompileAction>(|_, _cx| {
             if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
@@ -102,6 +98,11 @@ pub fn run_with_args(
         cx.on_action::<app::RestartAction>(|_, _cx| {
             if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
                 let _ = tx.send(GuiEvent::RestartRequested);
+            }
+        });
+        cx.on_action::<app::TogglePaletteAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::TogglePaletteRequested);
             }
         });
 

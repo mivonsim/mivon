@@ -138,6 +138,24 @@ pub struct CoverageInfo {
     pub covergroups: Vec<CovergroupRow>,
 }
 
+impl CoverageInfo {
+    pub fn line_percent(&self) -> f64 {
+        if self.line_items == 0 {
+            0.0
+        } else {
+            self.line_hits as f64 / self.line_items as f64 * 100.0
+        }
+    }
+
+    pub fn toggle_percent(&self) -> f64 {
+        if self.toggle_signals == 0 {
+            0.0
+        } else {
+            self.toggle_transitions as f64 / self.toggle_signals as f64 * 100.0
+        }
+    }
+}
+
 /// Satu baris hasil coverage covergroup.
 #[derive(Debug, Clone)]
 pub struct CovergroupRow {
@@ -337,6 +355,7 @@ pub enum GuiEvent {
     PauseRequested,
     StopRequested,
     RestartRequested,
+    TogglePaletteRequested,
 }
 
 /// Hasil compile + elaborate.

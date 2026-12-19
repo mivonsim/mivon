@@ -1,89 +1,135 @@
 //! Design tokens Mivon — satu sumber kebenaran untuk warna, spacing, radius,
-//! dan ukuran font. Semua panel memakai token ini agar tampilan konsisten.
+//! dan ukuran font.
 //!
-//! Palet: graphite/dark-navy, aksen electric blue, teks high-contrast rendah.
+//! Palet monokrom (hitam/putih/abu-abu). Mode gelap (hitam) adalah default;
+//! mode terang (putih) dapat dipilih lewat `set_mode`. Semua panel memakai
+//! token ini — tidak ada hex langsung di komponen.
 
 use gpui::Rgba;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+/// Varian tema tampilan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Mode malam (default): latar hitam, teks putih.
+    #[default]
+    Dark,
+    /// Mode terang: latar putih, teks hitam.
+    Light,
+    /// Kontras tinggi: hitam/putih penuh, border putih.
+    HighContrast,
+}
+
+static MODE: AtomicU8 = AtomicU8::new(0);
+
+/// Ubah mode tema global. Semua pemanggilan token berikutnya mengikuti mode.
+pub fn set_mode(mode: Mode) {
+    MODE.store(
+        match mode {
+            Mode::Dark => 0,
+            Mode::Light => 1,
+            Mode::HighContrast => 2,
+        },
+        Ordering::Relaxed,
+    );
+}
+
+/// Mode tema aktif.
+pub fn mode() -> Mode {
+    match MODE.load(Ordering::Relaxed) {
+        1 => Mode::Light,
+        2 => Mode::HighContrast,
+        _ => Mode::Dark,
+    }
+}
 
 /// Konversi literal hex `0xRRGGBB` → `Rgba`.
 pub fn c(hex: u32) -> Rgba {
     gpui::rgb(hex)
 }
 
+fn pick(dark: u32, light: u32, hc: u32) -> Rgba {
+    match mode() {
+        Mode::Dark => c(dark),
+        Mode::Light => c(light),
+        Mode::HighContrast => c(hc),
+    }
+}
+
 // ── Warna latar ──
-/// Latar aplikasi (paling gelap).
+/// Latar aplikasi (paling gelap di mode gelap, putih di mode terang).
 pub fn bg() -> Rgba {
-    c(0x0f1117)
+    pick(0x000000, 0xffffff, 0x000000)
 }
 /// Latar surface (header, sidebar, statusbar).
 pub fn surface() -> Rgba {
-    c(0x151922)
+    pick(0x0a0a0a, 0xf7f7f7, 0x000000)
 }
 /// Latar kartu/panel.
 pub fn card() -> Rgba {
-    c(0x1a1f2b)
+    pick(0x121212, 0xffffff, 0x000000)
 }
 /// Latar kartu alternatif (baris tabel, inset).
 pub fn card_alt() -> Rgba {
-    c(0x11151f)
+    pick(0x0d0d0d, 0xf2f2f2, 0x0a0a0a)
 }
 /// Latar baris tabel saat kursor hover.
 pub fn row_hover() -> Rgba {
-    c(0x1f2634)
+    pick(0x1f1f1f, 0xe8e8e8, 0x262626)
 }
 
 // ── Border ──
 /// Border utama kartu.
 pub fn border() -> Rgba {
-    c(0x2a3040)
+    pick(0x2a2a2a, 0xd4d4d4, 0xffffff)
 }
 /// Border halus (pemisah header kartu).
 pub fn border_soft() -> Rgba {
-    c(0x1f2532)
+    pick(0x1c1c1c, 0xe5e5e5, 0x808080)
 }
 
 // ── Teks ──
 /// Teks utama.
 pub fn text() -> Rgba {
-    c(0xe6e9ef)
+    pick(0xffffff, 0x000000, 0xffffff)
 }
 /// Teks sekunder.
 pub fn text_muted() -> Rgba {
-    c(0x94a3b8)
+    pick(0xb3b3b3, 0x4d4d4d, 0xffffff)
 }
 /// Teks dimensi/label.
 pub fn text_dim() -> Rgba {
-    c(0x64748b)
+    pick(0x737373, 0x808080, 0xb3b3b3)
 }
 
-// ── Aksen & status ──
-/// Aksen utama (electric blue).
+// ── Aksen & status (monokrom) ──
+/// Aksen utama (putih di mode gelap, hitam di mode terang).
 pub fn accent() -> Rgba {
-    c(0x0ea5e9)
+    pick(0xffffff, 0x000000, 0xffffff)
 }
 /// Latar aksen lembut (item aktif).
 pub fn accent_soft() -> Rgba {
-    c(0x0b3b57)
+    pick(0x1a1a1a, 0xe6e6e6, 0x262626)
 }
-/// Status sukses (muted green).
+/// Status sukses — monokrom; dibedakan lewat ikon/label, bukan hue.
 pub fn success() -> Rgba {
-    c(0x22c55e)
+    pick(0xffffff, 0x000000, 0xffffff)
 }
-/// Status peringatan (amber).
+/// Status peringatan — monokrom.
 pub fn warn() -> Rgba {
-    c(0xf59e0b)
+    pick(0xd9d9d9, 0x333333, 0xffffff)
 }
-/// Status gagal (restrained red).
+/// Status gagal — monokrom (kontras tinggi + label ERR).
 pub fn danger() -> Rgba {
-    c(0xef4444)
+    pick(0xffffff, 0x000000, 0xffffff)
 }
 /// Latar status gagal gelap (badge kondisi kritis).
 pub fn danger_soft() -> Rgba {
-    c(0x7f1d1d)
+    pick(0x1f1f1f, 0xe0e0e0, 0x262626)
 }
-/// Status kategorikal tambahan (violet) — mis. job flaky / laporan regresi.
+/// Status kategorikal tambahan — monokrom (violet dihapus).
 pub fn violet() -> Rgba {
-    c(0x8b5cf6)
+    pick(0xb3b3b3, 0x4d4d4d, 0xd9d9d9)
 }
 
 // ── Spacing (piksel) ──
