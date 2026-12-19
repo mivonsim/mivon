@@ -145,3 +145,6 @@ dengan data nyata — bukan 50 halaman kosong.
 ## Status implementasi
 
 - P0 ✅ `app/session.rs` (`DesignSession`, `ArtifactKind`, revision + stale) terpasang di `MivonApp`; artifact dicatat saat compile/sim/synth selesai dan ditandai stale saat source berubah (compile ulang).
+- P1 ✅ Editor 8 halaman aktif (modul `workspaces/editor/`).
+- P2 ✅ Simulation 12 halaman aktif (modul `workspaces/simulation/`).
+- P3 ✅ Synthesis 14 halaman aktif (modul `workspaces/synthesis/`, data pipeline nyata di `derive/synth.rs`).

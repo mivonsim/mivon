@@ -1048,19 +1048,23 @@ pub fn spawn_sim(
 /// Sintesis design ter-elaborasi di worker thread. Menghasilkan laporan
 /// sintesizability, utilisasi, dan FSM — dikirim sebagai GuiEvent::SynthDone.
 /// Tidak merekompilasi (design sudah dielaborasi).
-pub fn spawn_synth(tx: Sender<GuiEvent>, design: IrDesign) {
+pub fn spawn_synth(tx: Sender<GuiEvent>, design: IrDesign, project_root: Option<std::path::PathBuf>) {
     spawn_worker(move || {
         let result = {
             let out = synthesize(&design, &SynthOpts::default());
             let cap = DeviceCapacity::fpga_x7();
             let fsms = extract_fsms(&design);
+            let data = crate::derive::synth_data(&design, project_root.as_deref());
+            let timing = data.timing_text.clone();
+            let area = data.area_text.clone();
             Ok(SynthReport {
                 ok: out.check.error_count() == 0,
                 syn_check: render_syn_report(&out.check),
                 util: render_util_report(&out.netlist, &cap),
                 fsm: render_fsm_report(&fsms),
-                timing: String::new(),
-                area: String::new(),
+                timing,
+                area,
+                data,
             })
         };
         let _ = tx.send(GuiEvent::SynthDone(result));

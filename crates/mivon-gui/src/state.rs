@@ -351,6 +351,7 @@ pub enum GuiEvent {
     /// Aksi yang dipicu oleh pengguna dari UI (tombol / key binding).
     OpenProjectRequested,
     CompileRequested,
+    SynthRequested,
     RunRequested,
     PauseRequested,
     StopRequested,
@@ -1214,6 +1215,166 @@ pub struct SynthReport {
     pub fsm: String,
     pub timing: String,
     pub area: String,
+    /// Data terstruktur hasil pipeline synthesis (dipakai halaman 21–34).
+    pub data: SynthData,
+}
+
+/// Satu temuan SYN check (sintesizability).
+#[derive(Debug, Clone, Default)]
+pub struct SynthIssueRow {
+    pub code: String,
+    pub severity: String,
+    pub module: String,
+    pub message: String,
+}
+
+/// Hasil satu pass optimizer SIR.
+#[derive(Debug, Clone, Default)]
+pub struct SynthOptRow {
+    pub name: String,
+    pub before: usize,
+    pub after: usize,
+    pub changed: usize,
+}
+
+/// Satu tipe sel hasil technology mapping (agregat).
+#[derive(Debug, Clone, Default)]
+pub struct SynthCellTypeRow {
+    pub name: String,
+    pub count: usize,
+    pub area_units: f64,
+    pub delay_ns: f64,
+    pub sequential: bool,
+}
+
+/// Satu FSM hasil `extract_fsms`.
+#[derive(Debug, Clone, Default)]
+pub struct SynthFsmRow {
+    pub process_name: String,
+    pub state_signal: String,
+    pub state_width: usize,
+    pub states: Vec<u64>,
+    /// (from label; "default" bila None, to state)
+    pub transitions: Vec<(String, u64)>,
+    /// (signal, "Mealy"/"Moore")
+    pub outputs: Vec<(String, String)>,
+}
+
+/// Satu endpoint timing (FF-D atau output port).
+#[derive(Debug, Clone, Default)]
+pub struct SynthEndpointRow {
+    pub name: String,
+    pub from: String,
+    pub arrival_ns: f64,
+    pub required_ns: f64,
+    pub slack_ns: f64,
+    pub kind: String,
+    pub false_path: bool,
+}
+
+/// Satu critical path hasil STA.
+#[derive(Debug, Clone, Default)]
+pub struct SynthCriticalPath {
+    pub from: String,
+    pub to: String,
+    pub delay_ns: f64,
+    pub cells: Vec<String>,
+}
+
+/// Ringkasan STA (EST — model delay deterministik).
+#[derive(Debug, Clone, Default)]
+pub struct SynthTimingData {
+    pub wns_ns: f64,
+    pub tns_ns: f64,
+    pub period_ns: f64,
+    pub max_fanout: usize,
+    pub endpoints: Vec<SynthEndpointRow>,
+    pub critical_paths: Vec<SynthCriticalPath>,
+    pub constraint_name: String,
+}
+
+/// Ringkasan estimasi area (unit area, EST).
+#[derive(Debug, Clone, Default)]
+pub struct SynthAreaData {
+    pub lut: usize,
+    pub carry4: usize,
+    pub ff: usize,
+    pub buf: usize,
+    pub other: usize,
+    pub area_units: f64,
+    pub logic_units: f64,
+    pub seq_units: f64,
+}
+
+/// Satu sel pada netlist (baris tabel / inspector).
+#[derive(Debug, Clone, Default)]
+pub struct NetlistCellRow {
+    pub name: String,
+    pub kind: String,
+    pub width: usize,
+    pub inputs: Vec<String>,
+    pub outputs: Vec<String>,
+    pub fan_in: usize,
+    pub fan_out: usize,
+    pub depth: usize,
+    pub delay_ns: f64,
+    pub on_critical: bool,
+}
+
+/// Satu net pada netlist.
+#[derive(Debug, Clone, Default)]
+pub struct NetlistNetRow {
+    pub name: String,
+    pub width: usize,
+    pub driver: String,
+    pub loads: usize,
+    pub const_value: Option<u64>,
+    pub is_clock: bool,
+    pub is_reset: bool,
+    pub is_io: bool,
+}
+
+/// Satu net dengan ekspresi Boolean (dari netlist generik).
+#[derive(Debug, Clone, Default)]
+pub struct BooleanRow {
+    pub net: String,
+    pub expr: String,
+    pub literals: usize,
+    pub depth: usize,
+}
+
+/// Data terstruktur hasil pipeline synthesis (RTL → SIR → optimasi →
+/// netlist generik → tech map → timing/area + FSM). Semua nyata dari
+/// backend; tidak ada nilai dummy.
+#[derive(Debug, Clone, Default)]
+pub struct SynthData {
+    pub check_score: f64,
+    pub check_errors: usize,
+    pub check_warnings: usize,
+    pub issues: Vec<SynthIssueRow>,
+    pub per_module: Vec<(String, usize, usize, f64)>,
+    pub opt_passes: Vec<SynthOptRow>,
+    pub sir_nodes_before: usize,
+    pub sir_nodes_after: usize,
+    pub skipped: Vec<String>,
+    pub generic_cells: usize,
+    pub generic_nets: usize,
+    pub lut_count: usize,
+    pub carry4_count: usize,
+    pub ff_count: usize,
+    pub tech_cells: Vec<SynthCellTypeRow>,
+    pub area: Option<SynthAreaData>,
+    pub timing: Option<SynthTimingData>,
+    pub fsms: Vec<SynthFsmRow>,
+    pub netlist_cells: Vec<NetlistCellRow>,
+    pub netlist_nets: Vec<NetlistNetRow>,
+    pub boolean_rows: Vec<BooleanRow>,
+    pub port_count: usize,
+    pub max_depth: usize,
+    pub dag_ok: bool,
+    pub dag_issues: Vec<String>,
+    pub timing_text: String,
+    pub area_text: String,
 }
 
 /// Laporan formal verification.
@@ -1274,6 +1435,15 @@ pub enum SelectedRow {
     Assertion(usize),
     Event(usize),
     Process(usize),
+    SynthIssue(usize),
+    SynthInstance(String),
+    SynthProcess(usize),
+    SynthOptPass(usize),
+    BooleanNet(String),
+    SynthFsm(usize),
+    SynthCellType(String),
+    NetlistCell(String),
+    TimingPath(usize),
 }
 
 /// State utama GUI.
@@ -1370,6 +1540,12 @@ pub struct GuiState {
 
     // ── Regression / CI ──
     pub synth_report: Option<SynthReport>,
+    pub synth_data: Option<SynthData>,
+    pub synth_filter: String,
+    /// Node hierarchy yang di-collapse (path instance).
+    pub hierarchy_collapsed: std::collections::HashSet<String>,
+    /// Netlist Viewer: true = schematic, false = tabel.
+    pub netlist_schematic: bool,
     pub formal_report: Option<FormalReport>,
 
     // ── Verification ──
@@ -1489,6 +1665,10 @@ impl GuiState {
             editor_scroll: 0,
             theme: ThemeVariant::Dark,
             synth_report: None,
+            synth_data: None,
+            synth_filter: String::new(),
+            hierarchy_collapsed: std::collections::HashSet::new(),
+            netlist_schematic: true,
             formal_report: None,
             test_runs: Vec::new(),
             checker_results: Vec::new(),

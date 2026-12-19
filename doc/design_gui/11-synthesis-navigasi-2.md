@@ -172,3 +172,14 @@
 - Ringkasan hasil synthesis + semua metrik dengan label `EST/LIB`.
 - Daftar warning/error synthesis.
 - Export laporan (desain tombol; implementasi menyusul).
+
+## Status implementasi
+
+- P3 ✅ 28 FSM Extraction (states/transisi/output Mealy-Moore dari
+  `extract_fsms`), 29 Technology Mapping (tipe sel, count, area, delay EST,
+  skipped), 30 Netlist Viewer (mode Schematic/Table, net list, inspector sel
+  lengkap dengan delay EST + critical path), 31 Timing Analysis (WNS/TNS,
+  critical path, endpoints, constraint default/.mcs, label EST),
+  32 Area Analysis (logic vs sequential + per tipe sel, label EST),
+  33 Power Analysis (`—`, belum ada model daya), 34 Synthesis Reports
+  (summary, warning, export `synth_report.txt`).

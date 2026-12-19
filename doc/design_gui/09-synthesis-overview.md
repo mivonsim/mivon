@@ -94,3 +94,14 @@ Saat objek dipilih di Netlist Viewer:
 | Belum synth | Tiap halaman: `Jalankan sintesis dulu` |
 | Netlist kosong | Netlist Viewer: `Belum ada netlist` |
 | Timing/area/power belum ada | Nilai `—`, label `EST` tidak ditampilkan |
+
+## Status implementasi
+
+- P3 ✅ Workspace SYNTHESIS aktif: pipeline nyata (SYN check, SIR lowering,
+  optimizer, netlist generik, technology mapping fpga-x7, STA + area EST, FSM
+  extraction) dikumpulkan di `SynthData` (`derive/synth.rs`). Tombol
+  `Run synthesis` (F6) memicu `GuiEvent::SynthRequested`. Constraint `.mcs`
+  di project dipakai bila ada; selain itu `default (10ns)` — selalu label `EST`.
+  Status bar menampilkan `synth cells <N> · area <v> u (EST)`.
+- Catatan jujur: Power Analysis belum memiliki model daya → nilai `—`.
+  Breakdown area per module belum tersedia karena netlist hasil mapping flat.

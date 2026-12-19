@@ -90,7 +90,7 @@ Total: **8 + 12 + 14 + 16 = 50 fitur navigasi**.
 | P0 | GUI Shell (sidebar 4 workspace, navbar per workspace, 5 zona, routing 50 halaman, tema hitam default/putih) | ✅ selesai |
 | P1 | Editor (8 halaman aktif) | ✅ selesai |
 | P2 | Simulation (12 halaman aktif) | ✅ selesai |
-| P3 | Synthesis (14 halaman aktif) | ⏳ belum |
+| P3 | Synthesis (14 halaman aktif) | ✅ selesai |
 | P4 | VM (16 halaman aktif) | ⏳ belum |
 | P5 | Integration (shared state, artifact revision, stale tracking) | ⏳ belum |
 | P6 | Enterprise polish (performance, persistence, diagnostics) | ⏳ belum |
@@ -101,3 +101,12 @@ Catatan P0: modul baru `app/` (`navigation.rs` 4 workspace/50 halaman,
 statusbar, palette), `workspaces/` dispatcher 4 workspace. Tema monokrom
 dinamis (Dark default, Light, HighContrast). File panel ratatui lama dan
 file yatim dihapus.
+
+Catatan P3: pipeline synthesis nyata di `derive/synth.rs` (SYN check → SIR
+lowering → pass optimizer → netlist generik → tech mapping fpga-x7 → STA +
+estimasi area → FSM extraction). `SynthData` disimpan di `GuiState` lewat
+`GuiEvent::SynthDone`; tombol Run synthesis (F6, `GuiEvent::SynthRequested`)
+menjalankan worker `spawn_synth`. 14 halaman `workspaces/synthesis/` aktif
+dengan label `EST` jujur; halaman Power menampilkan `—` (belum ada model
+daya). Status bar menampilkan `synth cells <N> · area <v> u (EST)` saat
+workspace SYNTHESIS aktif.

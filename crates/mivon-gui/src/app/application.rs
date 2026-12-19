@@ -20,6 +20,7 @@ actions!(
     MivonApp,
     [
         CompileAction,
+        SynthAction,
         RunAction,
         PauseAction,
         StopAction,
@@ -290,7 +291,8 @@ impl MivonApp {
             GuiEvent::SynthDone(result) => {
                 inner.state.is_running = false;
                 match result {
-                    Ok(rep) => {
+                    Ok(mut rep) => {
+                        inner.state.synth_data = Some(std::mem::take(&mut rep.data));
                         inner.state.synth_report = Some(rep);
                         inner.session.record(ArtifactKind::Netlist, "synthesis");
                         inner.state.log("✅ Sintesis selesai");
@@ -350,6 +352,9 @@ impl MivonApp {
                     inner.session.mark_source_changed();
                 }
                 crate::app_cmds::trigger_compile(&mut inner.state);
+            }
+            GuiEvent::SynthRequested => {
+                crate::app_cmds::trigger_synth(&mut inner.state);
             }
             GuiEvent::RunRequested => {
                 crate::app_cmds::trigger_run(&mut inner.state);
@@ -565,6 +570,54 @@ impl MivonApp {
         self.inner
             .state
             .log(format!("💾 Laporan simulasi: {}", path.display()));
+        Ok(path)
+    }
+
+    /// Ekspor laporan sintesis ke `synth_report.txt` di project root (atau cwd).
+    pub(crate) fn export_synth_report(&mut self) -> Result<std::path::PathBuf, String> {
+        let state = &self.inner.state;
+        let mut out = String::new();
+        out.push_str("MIVON SYNTHESIS REPORT\n");
+        out.push_str(&format!("project: {}\n", state.project_name));
+        if let Some(rep) = &state.synth_report {
+            out.push_str(&format!("status: {}\n", if rep.ok { "ok" } else { "failed" }));
+            out.push_str(&rep.syn_check);
+            out.push_str(&rep.util);
+            out.push_str(&rep.fsm);
+            out.push_str(&rep.timing);
+            out.push_str(&rep.area);
+        } else {
+            out.push_str("status: belum ada hasil sintesis\n");
+        }
+        if let Some(data) = &state.synth_data {
+            out.push_str(&format!("cells: {}\n", data.netlist_cells.len()));
+            out.push_str(&format!("ffs: {}\n", data.ff_count));
+            out.push_str(&format!("fsms: {}\n", data.fsms.len()));
+            if let Some(area) = &data.area {
+                out.push_str(&format!("area_units_est: {:.2}\n", area.area_units));
+            }
+            if let Some(timing) = &data.timing {
+                out.push_str(&format!("wns_ns_est: {:.2}\n", timing.wns_ns));
+                out.push_str(&format!("tns_ns_est: {:.2}\n", timing.tns_ns));
+            }
+            out.push_str(&format!("warnings: {}\n", data.check_warnings));
+            for issue in &data.issues {
+                out.push_str(&format!(
+                    "  {} [{}] {}: {}\n",
+                    issue.code, issue.severity, issue.module, issue.message
+                ));
+            }
+        }
+        let dir = state
+            .project_root
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+        let path = dir.join("synth_report.txt");
+        std::fs::write(&path, out)
+            .map_err(|e| format!("gagal menulis {}: {}", path.display(), e))?;
+        self.inner
+            .state
+            .log(format!("💾 Laporan sintesis: {}", path.display()));
         Ok(path)
     }
 }

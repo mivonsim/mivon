@@ -67,6 +67,7 @@ pub fn run_with_args(
 
         cx.bind_keys([
             KeyBinding::new("f7", app::CompileAction, None),
+            KeyBinding::new("f6", app::SynthAction, None),
             KeyBinding::new("f5", app::RunAction, None),
             KeyBinding::new("f8", app::PauseAction, None),
             KeyBinding::new("f9", app::StopAction, None),
@@ -78,6 +79,11 @@ pub fn run_with_args(
         cx.on_action::<app::CompileAction>(|_, _cx| {
             if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
                 let _ = tx.send(GuiEvent::CompileRequested);
+            }
+        });
+        cx.on_action::<app::SynthAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::SynthRequested);
             }
         });
         cx.on_action::<app::RunAction>(|_, _cx| {

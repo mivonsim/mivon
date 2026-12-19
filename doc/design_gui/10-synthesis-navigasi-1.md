@@ -170,3 +170,12 @@
 - Inspector: bentuk SOP/simplifikasi bila tersedia, truth table (untuk input
   kecil).
 - Bila analisis belum dijalankan → empty state.
+
+## Status implementasi
+
+- P3 ✅ 21 Synthesis Overview (status pipeline + summary + artifact/stale),
+  22 Source Analysis (temuan SYN check + skor per module), 23 Elaboration
+  (instance + parameter ter-resolve), 24 Design Hierarchy (tree module/instance/
+  signal, collapse/expand), 25 Process Lowering (jenis process + clock/reset +
+  status lowered/skip), 26 Logic Optimization (pass SIR before/after/rewrite +
+  skipped), 27 Boolean Analysis (net, ekspresi Boolean, literal, depth).

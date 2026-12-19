@@ -4,6 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, px, Div};
 
+use crate::app::navigation::WorkspaceId;
 use crate::app::session::{ArtifactKind, DesignSession};
 use crate::app::workspace::WorkspaceShell;
 use crate::state::GuiState;
@@ -74,6 +75,7 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, session: &DesignSession)
                     rev_label(session, ArtifactKind::Vm),
                 )),
         )
+        .child(synth_segment(state, shell))
         .child(
             div()
                 .flex_shrink_0()
@@ -89,6 +91,25 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, session: &DesignSession)
                 .flex_shrink_0()
                 .child(format!("LSP {}", if state.lsp_connected { "●" } else { "○" })),
         )
+}
+
+/// Segmen status khusus workspace SYNTHESIS: sel + area EST.
+fn synth_segment(state: &GuiState, shell: &WorkspaceShell) -> Div {
+    if shell.active_workspace != WorkspaceId::Synthesis {
+        return div();
+    }
+    let text = match &state.synth_data {
+        Some(data) => {
+            let area = data
+                .area
+                .as_ref()
+                .map(|a| format!("{:.2} u (EST)", a.area_units))
+                .unwrap_or_else(|| "—".to_string());
+            format!("synth cells {} · area {}", data.netlist_cells.len(), area)
+        }
+        None => "synth idle".to_string(),
+    };
+    div().flex_shrink_0().child(text)
 }
 
 fn rev_label(session: &DesignSession, kind: ArtifactKind) -> String {

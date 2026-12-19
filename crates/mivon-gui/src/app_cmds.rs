@@ -156,7 +156,8 @@ pub fn trigger_synth(state: &mut GuiState) {
     };
     state.log("⚙️ Sintesis design...");
     let tx = state.tx.clone();
-    spawn_synth(tx, _design);
+    let project_root = state.project_root.clone();
+    spawn_synth(tx, _design, project_root);
 }
 
 /// Jalankan formal verification (BMC) pada design ter-elaborasi.

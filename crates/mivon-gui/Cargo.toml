@@ -14,6 +14,9 @@ mivon-compiler = { path = "../mivon-compiler" }
 mivon-simulator = { path = "../mivon-simulator" }
 mivon-mv = { path = "../mivon-mv" }
 mivon-synth = { path = "../mivon-synth" }
+mivon-sir = { path = "../mivon-sir" }
+mivon-netlist = { path = "../mivon-netlist" }
+mivon-tech = { path = "../mivon-tech" }
 mivon-timing = { path = "../mivon-timing" }
 mivon-formal = { path = "../mivon-formal", features = ["formal"] }
 
