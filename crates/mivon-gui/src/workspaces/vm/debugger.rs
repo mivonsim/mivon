@@ -165,14 +165,59 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             body.into_any_element()
         }
         crate::derive::vm::VmDebugTab::Interrupts => {
+            let rt_devices = rt.map(|r| r.runtime_devices.as_slice()).unwrap_or(&[]);
             let irq_devices: Vec<&crate::derive::vm::VmDeviceRow> = data
                 .hardware
                 .devices
                 .iter()
                 .filter(|d| d.irq.is_some())
                 .collect();
-            if irq_devices.is_empty() {
-                common::empty_state("Tidak ada IRQ teranotasi di MHIR").into_any_element()
+            if !rt_devices.is_empty() {
+                let mut rows = div().flex().flex_col();
+                for d in rt_devices {
+                    rows = rows.child(
+                        table::body_row()
+                            .child(common::col(
+                                d.irq.map(|i| i.to_string()).unwrap_or_else(|| "—".into()),
+                                48.0,
+                            ))
+                            .child(common::col(d.name.clone(), 100.0))
+                            .child(common::col(d.kind.clone(), 90.0))
+                            .child(common::col(if d.irq_pending { "yes" } else { "no" }, 64.0))
+                            .child(common::col(format!("{} / {}", d.reads, d.writes), 88.0))
+                            .child(common::flex_cell(d.detail.clone())),
+                    );
+                }
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        table::header_row()
+                            .child(common::col("IRQ", 48.0))
+                            .child(common::col("Device", 100.0))
+                            .child(common::col("Type", 90.0))
+                            .child(common::col("Pending", 64.0))
+                            .child(common::col("R / W", 88.0))
+                            .child(common::flex_cell("Detail")),
+                    )
+                    .child(rows)
+                    .child(
+                        div()
+                            .pt(px(theme::SP2))
+                            .text_color(theme::text_dim())
+                            .text_size(px(theme::FONT_XS))
+                            .child(format!(
+                                "Garis IRQ device MMIO (CLINT timer=7/soft=3, PLIC/block external=11) \
+                                 · rising-edge total: {}",
+                                rt.map(|r| r.interrupts).unwrap_or(0)
+                            )),
+                    )
+                    .into_any_element()
+            } else if irq_devices.is_empty() {
+                common::empty_state(
+                    "Tidak ada device MMIO runtime / IRQ teranotasi di MHIR — Start VM dulu",
+                )
+                .into_any_element()
             } else {
                 let mut rows = div().flex().flex_col();
                 for d in irq_devices {
@@ -205,9 +250,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                             .pt(px(theme::SP2))
                             .text_color(theme::text_dim())
                             .text_size(px(theme::FONT_XS))
-                            .child(
-                                "Pending/count interrupt belum diekspos oleh interpreter — ditampilkan `—`.",
-                            ),
+                            .child("VM belum berjalan — level IRQ device runtime belum tersedia."),
                     )
                     .into_any_element()
             }

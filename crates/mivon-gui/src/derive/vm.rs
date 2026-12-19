@@ -30,6 +30,7 @@ use mivon_vm::snapshot::MachineSnapshot;
 use mivon_vm::state::MachineStatus;
 use mivon_vm::transaction::BusTransaction;
 
+use crate::derive::vm_devices;
 use crate::state::GuiState;
 
 // ───────────────────────── Mode & kontrak akurasi ─────────────────────────
@@ -1697,6 +1698,8 @@ pub struct VmRuntime {
     pub last_error: Option<String>,
     pub max_chunk: u64,
     pub breakpoint_hit: Option<u64>,
+    /// Info device MMIO runtime (UART/CLINT/PLIC/block) terakhir.
+    pub runtime_devices: Vec<vm_devices::VmDeviceRuntime>,
 }
 
 impl VmRuntime {
@@ -1774,6 +1777,28 @@ impl VmRuntime {
                 (cpu, ram_base, "raw".to_string())
             };
 
+        // Device MMIO standar RISC-V (UART/CLINT/PLIC/block) — hanya untuk
+        // arsitektur RISC-V; x86 memakai port I/O internal CPU.
+        let arch_lc = arch.to_ascii_lowercase();
+        let arch_is_riscv = arch_lc.starts_with("riscv") || arch_lc == "rv32" || arch_lc == "rv64";
+        if arch_is_riscv {
+            let storage_rel = cfg
+                .storage
+                .as_ref()
+                .and_then(|s| s.image.clone())
+                .or_else(|| cfg.block.first().cloned());
+            let storage_path = storage_rel.map(|s| {
+                let p = PathBuf::from(&s);
+                if p.is_absolute() || p.exists() {
+                    p
+                } else if machine_dir.join(&p).exists() {
+                    machine_dir.join(&p)
+                } else {
+                    p
+                }
+            });
+            vm_devices::attach_standard_devices(&mut mem, storage_path.as_deref())?;
+        }
         mem.enable_transaction_recording();
         let machine = Machine::new(cpu, mem, 0);
         let mut rt = Self {
@@ -1807,8 +1832,19 @@ impl VmRuntime {
             last_error: None,
             max_chunk: 2000,
             breakpoint_hit: None,
+            runtime_devices: Vec::new(),
         };
+        rt.refresh_devices();
         rt.sync_regs();
+        if !rt.runtime_devices.is_empty() {
+            let names = rt
+                .runtime_devices
+                .iter()
+                .map(|d| format!("{}@{}", d.name, hex_addr(d.base)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            rt.events.push(format!("0 cyc  device MMIO: {}", names));
+        }
         rt.events.push(format!(
             "0 cyc  boot {} ({}) dimuat @ 0x{:08x}",
             boot.display(),
@@ -1816,6 +1852,10 @@ impl VmRuntime {
             entry
         ));
         Ok(rt)
+    }
+
+    fn refresh_devices(&mut self) {
+        self.runtime_devices = vm_devices::collect_runtime_devices(&self.machine.mem);
     }
 
     fn sync_regs(&mut self) {
@@ -1831,23 +1871,29 @@ impl VmRuntime {
         self.instructions = res.steps;
         if !res.console.is_empty() || !res.serial.is_empty() {
             let mut out = String::new();
-            for b in res.console.iter().chain(res.serial.iter()) {
-                if *b == b'\n' || *b == b'\r' || *b == b'\t' || (32..=126).contains(b) {
-                    out.push(*b as char);
-                } else {
-                    out.push_str(&format!("\\x{:02x}", b));
-                }
-            }
+            format_console_bytes(&mut out, res.console.iter().chain(res.serial.iter()));
             self.console = out;
         }
+        // Output device MMIO (UART 16550) bersifat inkremental — append.
+        let dev_out = self.machine.mem.take_device_output();
+        if !dev_out.is_empty() {
+            let mut text = String::new();
+            format_console_bytes(&mut text, dev_out.iter());
+            append_console(&mut self.console, &text);
+        }
+        let mut irq = self.machine.irq_events();
         if res.halted {
             self.halted = true;
             self.halt_reason = Some(res.summary_without_console());
             self.state = VmRunState::Halted;
             if res.cause & 0x8000_0000 != 0 {
-                self.interrupts = self.interrupts.saturating_add(1);
+                irq = irq.saturating_add(1);
             }
         }
+        if irq > 0 {
+            self.interrupts = irq.min(u32::MAX as u64) as u32;
+        }
+        self.refresh_devices();
         self.sync_regs();
     }
 
@@ -1986,6 +2032,7 @@ impl VmRuntime {
         self.halted = false;
         self.halt_reason = None;
         self.state = VmRunState::Paused;
+        self.refresh_devices();
         self.sync_regs();
         self.push_event(format!(
             "restore snapshot — {} instr / {} cyc @ 0x{:08x}",
@@ -2025,6 +2072,9 @@ impl VmRuntime {
     }
 
     pub fn region_at(&self, addr: u64) -> Option<String> {
+        if let Some(idx) = self.machine.mem.mmio_index(addr) {
+            return Some(self.machine.mem.mmio[idx].name.as_str().to_string());
+        }
         self.machine
             .mem
             .region_at(addr)
@@ -2132,6 +2182,30 @@ pub fn memory_rows_with_runtime(state: &GuiState) -> Vec<VmMemoryRow> {
     rows
 }
 
+// ───────────────────────── Console helper ─────────────────────────
+
+fn format_console_bytes<'a>(out: &mut String, bytes: impl Iterator<Item = &'a u8>) {
+    for b in bytes {
+        if *b == b'\n' || *b == b'\r' || *b == b'\t' || (32..=126).contains(b) {
+            out.push(*b as char);
+        } else {
+            out.push_str(&format!("\\x{:02x}", b));
+        }
+    }
+}
+
+fn append_console(console: &mut String, text: &str) {
+    const MAX_CONSOLE_CHARS: usize = 64 * 1024;
+    console.push_str(text);
+    if console.len() > MAX_CONSOLE_CHARS {
+        let mut cut = console.len() - MAX_CONSOLE_CHARS;
+        while cut < console.len() && !console.is_char_boundary(cut) {
+            cut += 1;
+        }
+        console.drain(0..cut);
+    }
+}
+
 // ───────────────────────── Reports ─────────────────────────
 
 pub fn build_report(state: &GuiState) -> String {
@@ -2189,6 +2263,23 @@ pub fn build_report(state: &GuiState) -> String {
         }
         if let Some(e) = &rt.last_error {
             out.push_str(&format!("error: {}\n", e));
+        }
+        if !rt.runtime_devices.is_empty() {
+            out.push_str("\n[runtime_devices]\n");
+            for d in &rt.runtime_devices {
+                out.push_str(&format!(
+                    "{}: {} @ {} · state={} · irq={:?} pending={} · r/w={}/{} · {}\n",
+                    d.name,
+                    d.kind,
+                    hex_addr(d.base),
+                    d.state,
+                    d.irq,
+                    d.irq_pending,
+                    d.reads,
+                    d.writes,
+                    d.detail
+                ));
+            }
         }
     } else {
         out.push_str("runtime_state: not started\n");
@@ -2283,6 +2374,53 @@ mod tests {
             VmExecMode::effective_runtime(VmExecMode::Functional),
             VmExecMode::Functional
         );
+    }
+
+    #[test]
+    fn runtime_uart_console_and_bus_transaction() {
+        let dir = std::env::temp_dir().join(format!(
+            "mivon_gui_rt_uart_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = "[machine]\nname = \"t\"\narchitecture = \"riscv32\"\nprofile = \"default\"\n\n\
+                   [execution]\nengine = \"interpreter\"\nmode = \"functional\"\n\n\
+                   [cpu]\nimplementation = \"riscv32\"\ncores = 1\n\n\
+                   [memory]\nbase = 0x80000000\nram = \"1MiB\"\nrom = \"0B\"\n";
+        std::fs::write(dir.join("machine.toml"), cfg).unwrap();
+        // lui x5,0x10000 ; addi x6,x0,'H' ; sb x6,0(x5) ; ebreak
+        let words: [u32; 4] = [0x1000_02B7, 0x0480_0313, 0x0062_8023, 0x0010_0073];
+        let mut boot = Vec::new();
+        for w in words {
+            boot.extend_from_slice(&w.to_le_bytes());
+        }
+        let boot_path = dir.join("boot.bin");
+        std::fs::write(&boot_path, &boot).unwrap();
+
+        let mut rt = VmRuntime::build(&dir, "t", Some(&boot_path), VmExecMode::Functional).unwrap();
+        assert!(rt.runtime_devices.iter().any(|d| d.kind == "uart16550"));
+        assert!(rt.runtime_devices.iter().any(|d| d.kind == "clint"));
+        assert!(rt.runtime_devices.iter().any(|d| d.kind == "plic"));
+        assert!(rt.runtime_devices.iter().any(|d| d.kind == "block"));
+        rt.start(&[], 100).unwrap();
+        assert!(rt.halted);
+        assert!(rt.console.contains('H'), "console={:?}", rt.console);
+        let uart = rt
+            .runtime_devices
+            .iter()
+            .find(|d| d.kind == "uart16550")
+            .unwrap();
+        assert!(uart.writes >= 1);
+        let txs = rt.transactions();
+        assert!(
+            txs.iter().any(|t| t.addr == 0x1000_0000),
+            "transaksi UART MMIO harus tercatat"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

@@ -228,7 +228,10 @@ impl Plic {
             }
         }
 
-        Err(format!("PLIC read at offset 0x{:x}: unsupported register", offset))
+        Err(format!(
+            "PLIC read at offset 0x{:x}: unsupported register",
+            offset
+        ))
     }
 
     /// Tulis register PLIC pada alamat tertentu.
@@ -274,10 +277,24 @@ impl Plic {
             }
         }
 
-        Err(format!("PLIC write at offset 0x{:x}: unsupported register", offset))
+        Err(format!(
+            "PLIC write at offset 0x{:x}: unsupported register",
+            offset
+        ))
     }
 
     /// Jumlah total interrupt yang telah diproses.
+    /// Apakah ada source pending + enabled dengan prioritas di atas threshold
+    /// hart ini (untuk memicu garis interrupt eksternal).
+    pub fn any_pending(&self, hart_id: u64) -> bool {
+        let threshold = self.threshold.get(&hart_id).copied().unwrap_or(0);
+        let Some(enable) = self.enable.get(&hart_id) else {
+            return false;
+        };
+        (1..self.max_sources as usize)
+            .any(|s| self.pending[s] && enable[s] && self.priorities[s] > threshold)
+    }
+
     pub fn total_interrupts(&self) -> u64 {
         self.total_interrupts
     }

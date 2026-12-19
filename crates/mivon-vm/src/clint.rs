@@ -114,7 +114,10 @@ impl Clint {
             }
         }
 
-        Err(format!("CLINT read at offset 0x{:x}: unsupported register", offset))
+        Err(format!(
+            "CLINT read at offset 0x{:x}: unsupported register",
+            offset
+        ))
     }
 
     /// Tulis register CLINT pada alamat tertentu.
@@ -136,13 +139,13 @@ impl Clint {
             let hart_id = (offset - 0x4000) / 8;
             let low_offset = (offset - 0x4000) % 8;
             if hart_id < self.max_harts {
-                let mut val = self.mtimecmp.get(&hart_id).copied().unwrap_or(0);
-                if low_offset == 0 {
-                    val = (val & 0xFFFF_FFFF_0000_0000) | (val & 0xFFFF_FFFF);
+                let old = self.mtimecmp.get(&hart_id).copied().unwrap_or(0);
+                let merged = if low_offset == 0 {
+                    (old & 0xFFFF_FFFF_0000_0000) | (val & 0xFFFF_FFFF)
                 } else {
-                    val = (val & 0x0000_0000_FFFF_FFFF) | (val << 32);
-                }
-                self.mtimecmp.insert(hart_id, val);
+                    (old & 0x0000_0000_FFFF_FFFF) | ((val & 0xFFFF_FFFF) << 32)
+                };
+                self.mtimecmp.insert(hart_id, merged);
                 return Ok(());
             }
             return Err(format!("CLINT hart id {} out of range", hart_id));
@@ -153,12 +156,15 @@ impl Clint {
             if offset == 0xBFF8 {
                 self.mtime = (self.mtime & 0xFFFF_FFFF_0000_0000) | (val & 0xFFFF_FFFF);
             } else {
-                self.mtime = (self.mtime & 0x0000_0000_FFFF_FFFF) | (val << 32);
+                self.mtime = (self.mtime & 0x0000_0000_FFFF_FFFF) | ((val & 0xFFFF_FFFF) << 32);
             }
             return Ok(());
         }
 
-        Err(format!("CLINT write at offset 0x{:x}: unsupported register", offset))
+        Err(format!(
+            "CLINT write at offset 0x{:x}: unsupported register",
+            offset
+        ))
     }
 
     /// Base address CLINT.

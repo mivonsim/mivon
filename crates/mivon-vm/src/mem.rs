@@ -9,6 +9,8 @@ use std::cell::RefCell;
 
 use mivon_core::intern::Symbol;
 
+use crate::mmio::{MmioDeviceInfo, MmioRegion};
+
 /// Jenis region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegionKind {
@@ -296,6 +298,8 @@ impl RamRegion {
 /// Peta alamat: daftar region + decode + dispatch.
 pub struct MemoryMap {
     pub regions: Vec<RamRegion>,
+    /// Region MMIO (device bus) — didispatch sebelum `regions`.
+    pub mmio: Vec<MmioRegion>,
     /// Log transaksi bus (None = belum diaktifkan). RefCell agar dapat
     /// dicatat dari `read()` yang mengambil `&self`.
     pub transaction_log: Option<RefCell<crate::transaction::TransactionLog>>,
@@ -305,6 +309,7 @@ impl std::fmt::Debug for MemoryMap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MemoryMap")
             .field("regions", &self.regions)
+            .field("mmio_count", &self.mmio.len())
             .finish()
     }
 }
@@ -313,6 +318,7 @@ impl MemoryMap {
     pub fn new() -> Self {
         Self {
             regions: Vec::new(),
+            mmio: Vec::new(),
             transaction_log: None,
         }
     }
@@ -340,10 +346,85 @@ impl MemoryMap {
         Ok(())
     }
 
+    /// Daftarkan region MMIO device; tolak overlap dengan RAM/ROM maupun MMIO lain.
+    pub fn add_mmio(&mut self, region: MmioRegion) -> Result<(), String> {
+        let a = region.base;
+        let b = region.base.saturating_add(region.size);
+        for r in &self.regions {
+            let c = r.base;
+            let d = r.base.saturating_add(r.size);
+            if a < d && c < b {
+                return Err(format!(
+                    "mmio '{}' (0x{:x}-0x{:x}) overlap dengan region '{}' (0x{:x}-0x{:x})",
+                    region.name.as_str(),
+                    a,
+                    b.saturating_sub(1),
+                    r.name.as_str(),
+                    c,
+                    d.saturating_sub(1)
+                ));
+            }
+        }
+        for r in &self.mmio {
+            let c = r.base;
+            let d = r.base.saturating_add(r.size);
+            if a < d && c < b {
+                return Err(format!(
+                    "mmio '{}' (0x{:x}-0x{:x}) overlap dengan mmio '{}' (0x{:x}-0x{:x})",
+                    region.name.as_str(),
+                    a,
+                    b.saturating_sub(1),
+                    r.name.as_str(),
+                    c,
+                    d.saturating_sub(1)
+                ));
+            }
+        }
+        self.mmio.push(region);
+        Ok(())
+    }
+
+    pub fn mmio_index(&self, addr: u64) -> Option<usize> {
+        self.mmio.iter().position(|r| r.contains(addr))
+    }
+
     pub fn region_at(&self, addr: u64) -> Option<&RamRegion> {
         self.regions
             .iter()
             .find(|r| addr >= r.base && addr < r.base + r.size)
+    }
+
+    /// Majukan semua device MMIO sejumlah `cycles` (timer dsb).
+    pub fn tick_devices(&mut self, cycles: u64) {
+        for r in &mut self.mmio {
+            r.tick(cycles);
+        }
+    }
+
+    /// Kumpulkan level IRQ dari semua device MMIO.
+    pub fn device_irq_levels(&self) -> Vec<(u32, bool)> {
+        let mut out = Vec::new();
+        for r in &self.mmio {
+            r.irq_levels(&mut out);
+        }
+        out
+    }
+
+    /// Ambil byte output baru dari semua device (mis. console UART).
+    pub fn take_device_output(&mut self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for r in &mut self.mmio {
+            out.extend_from_slice(&r.take_output());
+        }
+        out
+    }
+
+    /// Info ringkas semua region MMIO: (nama, base, size, info).
+    pub fn mmio_infos(&self) -> Vec<(String, u64, u64, MmioDeviceInfo)> {
+        self.mmio
+            .iter()
+            .map(|r| (r.name.as_str().to_string(), r.base, r.size, r.info()))
+            .collect()
     }
 
     /// Salin byte ke region yang memuat `addr` (untuk loader ELF/ISO).
@@ -379,12 +460,18 @@ impl Default for MemoryMap {
 
 impl MemoryPort for MemoryMap {
     fn read(&self, addr: u64, size: u8) -> Result<u64, AccessFault> {
-        let result = match self.region_at(addr) {
-            Some(r) => r.read(addr, size),
-            None => Err(AccessFault {
-                addr,
-                reason: "unmapped".into(),
-            }),
+        let result = if let Some(idx) = self.mmio_index(addr) {
+            self.mmio[idx]
+                .read(addr, size)
+                .map_err(|reason| AccessFault { addr, reason })
+        } else {
+            match self.region_at(addr) {
+                Some(r) => r.read(addr, size),
+                None => Err(AccessFault {
+                    addr,
+                    reason: "unmapped".into(),
+                }),
+            }
         };
         if let Some(ref log) = self.transaction_log {
             if result.is_ok() {
@@ -401,16 +488,22 @@ impl MemoryPort for MemoryMap {
     }
 
     fn write(&mut self, addr: u64, size: u8, val: u64) -> Result<(), AccessFault> {
-        // Bounds-checked mutable access: cari index dulu (hindari borrow ganda).
-        let idx = self
-            .regions
-            .iter()
-            .position(|r| addr >= r.base && addr < r.base + r.size)
-            .ok_or_else(|| AccessFault {
-                addr,
-                reason: "unmapped".into(),
-            })?;
-        let result = self.regions[idx].write(addr, size, val);
+        let result = if let Some(midx) = self.mmio_index(addr) {
+            self.mmio[midx]
+                .write(addr, size, val)
+                .map_err(|reason| AccessFault { addr, reason })
+        } else {
+            // Bounds-checked mutable access: cari index dulu (hindari borrow ganda).
+            let idx = self
+                .regions
+                .iter()
+                .position(|r| addr >= r.base && addr < r.base + r.size)
+                .ok_or_else(|| AccessFault {
+                    addr,
+                    reason: "unmapped".into(),
+                })?;
+            self.regions[idx].write(addr, size, val)
+        };
         if let Some(ref log) = self.transaction_log {
             if result.is_ok() {
                 log.borrow_mut().record(
@@ -425,6 +518,12 @@ impl MemoryPort for MemoryMap {
     }
 
     fn region_of(&self, addr: u64) -> Option<RegionRef> {
+        if let Some(i) = self.mmio_index(addr) {
+            return Some(RegionRef {
+                kind: RegionKind::Mmio,
+                index: i,
+            });
+        }
         self.regions
             .iter()
             .position(|r| addr >= r.base && addr < r.base + r.size)

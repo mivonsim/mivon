@@ -36,6 +36,7 @@ pub mod iso;
 pub mod uefi;
 pub mod machine;
 pub mod mem;
+pub mod mmio;
 pub mod mhir;
 pub mod pic;
 pub mod pit;

@@ -10,6 +10,7 @@ pub mod metrics;
 pub mod signals;
 pub mod synth;
 pub mod vm;
+pub mod vm_devices;
 
 pub use analysis::{coverage_bins, failures, verification};
 pub use env::tool_environment;

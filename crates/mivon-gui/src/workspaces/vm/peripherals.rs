@@ -18,6 +18,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         return no_design(PageId::VmPeripheralManager);
     }
     let devices = &data.hardware.devices;
+    let rt_devices = state
+        .vm_active_runtime()
+        .map(|r| r.runtime_devices.as_slice())
+        .unwrap_or(&[]);
     let mut rows = div().flex().flex_col();
     if devices.is_empty() {
         rows = rows.child(common::empty_state(
@@ -25,6 +29,10 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         ));
     } else {
         for d in devices {
+            let live = crate::derive::vm_devices::find_runtime_device(rt_devices, d.base, &d.kind);
+            let live_state = live
+                .map(|l| l.state.clone())
+                .unwrap_or_else(|| d.state.clone());
             let selected = state.selected_row == Some(SelectedRow::VmDevice(d.name.clone()));
             let name = d.name.clone();
             let mut row = if selected {
@@ -54,7 +62,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                             .unwrap_or_else(|| "—".to_string()),
                         52.0,
                     ))
-                    .child(common::col(d.state.clone(), 76.0))
+                    .child(common::col(live_state, 76.0))
                     .child(common::flex_cell(d.module.clone())),
             );
         }
@@ -65,7 +73,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         format!("{} device · {}", devices.len(), super::selected_name(state)),
     )
     .child(toolbar(
-        "Sumber: MHIR + machine.toml; behavior device runtime belum dimodelkan interpreter",
+        "Sumber: MHIR + machine.toml; state live dari device MMIO interpreter RISC-V (UART 0x10000000 · CLINT 0x02000000 · PLIC 0x0C000000 · block 0x10010000)",
         div()
             .flex()
             .flex_row()
@@ -130,7 +138,12 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                     .collect::<Vec<_>>()
                     .join(", ")
             };
-            return div()
+            let rt_devices = state
+                .vm_active_runtime()
+                .map(|r| r.runtime_devices.as_slice())
+                .unwrap_or(&[]);
+            let live = crate::derive::vm_devices::find_runtime_device(rt_devices, d.base, &d.kind);
+            let mut col = div()
                 .flex()
                 .flex_col()
                 .gap(px(theme::SP1))
@@ -156,19 +169,43 @@ pub fn inspector(state: &GuiState) -> AnyElement {
                 ))
                 .child(common::kv(
                     "irq",
-                    d.irq.map(|i| i.to_string()).unwrap_or_else(|| "—".to_string()),
+                    d.irq
+                        .map(|i| i.to_string())
+                        .unwrap_or_else(|| "—".to_string()),
                 ))
                 .child(common::kv("state", d.state.clone()))
                 .child(common::kv("source", d.source.clone()))
                 .child(common::kv("back-pointer", d.back.clone()))
-                .child(common::kv("ports", ports))
-                .child(
-                    div()
-                        .text_color(theme::text_dim())
-                        .text_size(px(theme::FONT_XS))
-                        .child("Register/state live device belum tersedia — model device interpreter belum dihubungkan."),
-                )
-                .into_any_element();
+                .child(common::kv("ports", ports));
+            match live {
+                Some(l) => {
+                    col = col
+                        .child(common::kv("runtime", "live"))
+                        .child(common::kv("runtime kind", l.kind.clone()))
+                        .child(common::kv("runtime state", l.state.clone()))
+                        .child(common::kv(
+                            "irq pending",
+                            if l.irq_pending { "yes" } else { "no" },
+                        ))
+                        .child(common::kv(
+                            "reads / writes",
+                            format!("{} / {}", l.reads, l.writes),
+                        ))
+                        .child(common::kv("detail", l.detail.clone()));
+                }
+                None => {
+                    col = col.child(
+                        div()
+                            .text_color(theme::text_dim())
+                            .text_size(px(theme::FONT_XS))
+                            .child(
+                                "Device ini belum punya model MMIO di interpreter \
+                                 (model standar: UART 16550, CLINT, PLIC, block).",
+                            ),
+                    );
+                }
+            }
+            return col.into_any_element();
         }
     }
     div()

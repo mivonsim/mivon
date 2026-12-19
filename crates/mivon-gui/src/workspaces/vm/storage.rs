@@ -90,6 +90,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         return no_machine(PageId::VmStorageManager);
     }
     let rows = disk_rows(state);
+    let block_rt = state
+        .vm_active_runtime()
+        .and_then(|rt| rt.runtime_devices.iter().find(|d| d.kind == "block"));
     let mut table_rows = div().flex().flex_col();
     if rows.is_empty() {
         table_rows = table_rows.child(common::empty_state(
@@ -127,6 +130,12 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                         84.0,
                     ))
                     .child(common::col(d.interface.clone(), 100.0))
+                    .child(common::col(
+                        block_rt
+                            .map(|b| format!("{} · r{} w{}", b.state, b.reads, b.writes))
+                            .unwrap_or_else(|| "—".to_string()),
+                        150.0,
+                    ))
                     .child(common::flex_cell(d.path.clone())),
             );
         }
@@ -166,6 +175,7 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                             .child(common::col("Size", 84.0))
                             .child(common::col("Used", 84.0))
                             .child(common::col("Interface", 100.0))
+                            .child(common::col("Runtime", 150.0))
                             .child(common::flex_cell("Path")),
                     )
                     .child(table_rows),
@@ -175,8 +185,9 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .text_color(theme::text_dim())
                     .text_size(px(theme::FONT_XS))
                     .child(
-                        "Statistik I/O (read/write sector) belum tersedia di runtime interpreter — \
-                         ditampilkan `—`. Attach/detach dilakukan lewat machine.toml.",
+                        "Block device MMIO @0x10010000: state + hitungan akses register read/write \
+                         dari runtime interpreter; ukuran sektor/used belum dilacak. Attach/detach \
+                         dilakukan lewat machine.toml.",
                     ),
             ),
     )
@@ -223,6 +234,27 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .child(common::kv("interface", d.interface.clone()))
         .child(common::kv("path", d.path.clone()))
         .child(common::kv("exists", if d.exists { "yes" } else { "no" }))
-        .child(common::kv("read/write", "— (tidak ada model I/O)"))
+        .child({
+            let block_rt = state
+                .vm_active_runtime()
+                .and_then(|rt| rt.runtime_devices.iter().find(|b| b.kind == "block"));
+            match block_rt {
+                Some(b) => div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(theme::SP1))
+                    .child(common::kv("runtime state", b.state.clone()))
+                    .child(common::kv(
+                        "irq pending",
+                        if b.irq_pending { "yes" } else { "no" },
+                    ))
+                    .child(common::kv(
+                        "reads / writes",
+                        format!("{} / {}", b.reads, b.writes),
+                    ))
+                    .child(common::kv("detail", b.detail.clone())),
+                None => common::kv("read/write", "— (VM belum berjalan)"),
+            }
+        })
         .into_any_element()
 }

@@ -195,3 +195,4 @@
 - VM Manager: buat (`+ New VM`), clone, hapus (konfirmasi dua klik), filter read-only, tabel memakai data `Manager` nyata di `<project>/.mivon/machines`.
 - Hardware Profile/CPU/Memory/Interconnect/Peripherals/Clock & Reset memakai `mhir::extract` + override `[[devices]]` config; transaksi bus berasal dari `MemoryMap` transaction recording runtime.
 - Nilai yang tidak diekstrak dari MHIR ditampilkan `—` dengan catatan jujur: frekuensi clock, protokol bus AXI/AHB/APB, model device/IRQ pending, pipeline.
+- P7 ✅ Peripherals & Interconnect: state live device dari runtime MMIO (kind/state/irq pending/reads/writes/detail) dicocokkan via base/tipe; transaksi bus MMIO ikut tercatat di bus trace. Device MHIR non-standar tetap ditandai belum punya model MMIO.

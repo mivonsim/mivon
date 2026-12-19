@@ -94,6 +94,7 @@ Total: **8 + 12 + 14 + 16 = 50 fitur navigasi**.
 | P4 | VM (16 halaman aktif) | ✅ selesai |
 | P5 | Integration (shared state, artifact revision, stale tracking) | ✅ selesai |
 | P6 | Enterprise polish (performance, persistence, diagnostics) | ✅ selesai |
+| P7 | Runtime device MMIO VM (UART 16550, CLINT, PLIC, block) + console/IRQ/storage nyata | ✅ selesai |
 
 Catatan P0: modul baru `app/` (`navigation.rs` 4 workspace/50 halaman,
 `session.rs` shared design session + stale, `workspace.rs` shell state,

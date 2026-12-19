@@ -82,6 +82,10 @@ pub struct Machine {
     /// run lanjutan dihitung dari angka tersimpan (summary CLI utuh).
     steps: u64,
     cycles: u64,
+    /// Level IRQ terakhir yang dikirim ke CPU (index = nomor IRQ).
+    irq_levels: [bool; 32],
+    /// Jumlah rising-edge IRQ device (garis naik) sejak reset.
+    irq_events: u64,
 }
 
 impl Machine {
@@ -92,16 +96,48 @@ impl Machine {
             max_steps,
             steps: 0,
             cycles: 0,
+            irq_levels: [false; 32],
+            irq_events: 0,
+        }
+    }
+
+    /// Jumlah rising-edge IRQ device (garis naik) sejak reset.
+    pub fn irq_events(&self) -> u64 {
+        self.irq_events
+    }
+
+    /// Poll level IRQ device MMIO dan kirim perubahan ke CPU (`raise_interrupt`).
+    fn poll_device_irqs(&mut self) {
+        if self.mem.mmio.is_empty() {
+            return;
+        }
+        let mut want = [false; 32];
+        for (irq, level) in self.mem.device_irq_levels() {
+            if (irq as usize) < want.len() {
+                want[irq as usize] |= level;
+            }
+        }
+        for irq in 0..want.len() {
+            if want[irq] != self.irq_levels[irq] {
+                self.irq_levels[irq] = want[irq];
+                self.cpu.raise_interrupt(irq as u32, want[irq]);
+                if want[irq] {
+                    self.irq_events += 1;
+                }
+            }
         }
     }
 
     /// Jalankan sampai trap / max_steps. `MmioAccess` (R4, co-sim RTL device)
-    /// diabaikan untuk saat ini — RAM/ROM di-service langsung oleh MemoryMap.
+    /// diabaikan untuk saat ini — RAM/ROM/MMIO di-service langsung oleh MemoryMap.
     pub fn run(&mut self) -> Result<MachineResult, CpuFault> {
         let mut run_steps = 0u64;
         let mut run_cycles = 0u64;
         while run_steps < self.max_steps {
-            match self.cpu.step(&mut self.mem)? {
+            let step = self.cpu.step(&mut self.mem)?;
+            self.mem.tick_devices(1);
+            self.poll_device_irqs();
+            match step {
                 CpuStep::InstructionExecuted { cycles: c } => {
                     run_steps += 1;
                     run_cycles += c;
@@ -192,6 +228,8 @@ impl Machine {
     pub fn restore(&mut self, snap: &crate::snapshot::MachineSnapshot) -> Result<(), String> {
         // 1. State CPU dulu — gagal = tak ada perubahan apa pun.
         self.cpu.restore(&snap.cpu)?;
+        self.irq_levels = [false; 32];
+        self.poll_device_irqs();
 
         // 2. Validasi pasangan region dua arah (snapshot ↔ map).
         let mut matched = vec![false; self.mem.regions.len()];

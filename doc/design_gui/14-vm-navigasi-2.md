@@ -204,3 +204,4 @@
 - Runtime Monitor + Hardware Debugger: register file 32 reg, PC/SP, console, recent events, breakpoint, hex dump memori, bus trace, IRQ list; mode efektif selalu `FUNCTIONAL`/`DEBUG`.
 - Snapshots: simpan `.mivsnap` + metadata `.json` (`mode`, `hw_rev`), restore, hapus (konfirmasi dua klik), compare delta cycles/steps/size.
 - Reports: export `vm_report.txt` berisi ringkasan runtime + hardware model.
+- P7 ✅ Runtime Monitor/Hardware Debugger/Storage: console menerima output UART MMIO (append, cap 64 KiB); tab Interrupts menampilkan garis IRQ device (CLINT timer=7/soft=3, PLIC/block external=11) + pending + rising-edge total; Storage menampilkan state block device + hitungan akses register; Reports memuat `[runtime_devices]`. Batasan jujur: state device belum disnapshot, statistik sektor/used belum dilacak.

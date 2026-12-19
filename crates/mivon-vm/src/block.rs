@@ -211,7 +211,10 @@ impl BlockDevice {
             0x14 => Ok(self.status as u64),
             0x18 => Ok(if self.irq_enable { 1 } else { 0 }),
             0x1C => Ok(if self.irq_pending { 1 } else { 0 }),
-            _ => Err(format!("block device read at offset 0x{:x}: unsupported", offset)),
+            _ => Err(format!(
+                "block device read at offset 0x{:x}: unsupported",
+                offset
+            )),
         }
     }
 
@@ -268,7 +271,10 @@ impl BlockDevice {
                 }
                 Ok(())
             }
-            _ => Err(format!("block device write at offset 0x{:x}: unsupported", offset)),
+            _ => Err(format!(
+                "block device write at offset 0x{:x}: unsupported",
+                offset
+            )),
         }
     }
 
@@ -290,6 +296,26 @@ impl BlockDevice {
     /// Cek apakah IRQ pending.
     pub fn irq_pending(&self) -> bool {
         self.irq_pending
+    }
+
+    /// IRQ sedang di-assert ke CPU (pending + enable).
+    pub fn irq_asserted(&self) -> bool {
+        self.irq_pending && self.irq_enable
+    }
+
+    /// Status device saat ini.
+    pub fn status(&self) -> BlockStatus {
+        self.status
+    }
+
+    /// Alamat sektor aktif (SECTOR_H:SECTOR_L).
+    pub fn sector_address(&self) -> u64 {
+        ((self.sector_h as u64) << 32) | self.sector_l as u64
+    }
+
+    /// Jumlah sektor pada operasi terakhir.
+    pub fn sector_count(&self) -> u32 {
+        self.sector_count
     }
 
     /// Base address.
@@ -333,10 +359,7 @@ mod tests {
     #[test]
     fn block_cmd_read_sector() {
         // Buat disk image sementara dengan data tes.
-        let dir = std::env::temp_dir().join(format!(
-            "mivon_block_test_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("mivon_block_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let img_path = dir.join("disk.img");
         let mut file = std::fs::File::create(&img_path).unwrap();
