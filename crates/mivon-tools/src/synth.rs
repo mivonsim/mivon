@@ -61,10 +61,17 @@ pub struct SynthArgs<'a> {
     /// Equivalence check RTL ↔ netlist hasil synthesis via Z3 (COMP-16 tahap 1,
     /// kombinational). Hanya untuk desain kombinational (tanpa register).
     pub equiv: bool,
+    /// Power analysis setelah tech-mapping (leakage + internal + switching
+    /// power, mW). Hanya bermakna dengan --preset asic --lib.
+    pub power: bool,
     pub quiet: bool,
 }
 
 // ────────────────────────────────────────────────────────────────
+// Netlist → SecDesign (equivalence check RTL ↔ netlist, COMP-16 tahap 1)
+// ────────────────────────────────────────────────────────────────
+
+use crate::power::{analyze_power, PowerOptions};
 // Netlist → Z3 BV (equivalence check RTL ↔ netlist, COMP-16 tahap 1)
 // ────────────────────────────────────────────────────────────────
 //
@@ -424,7 +431,7 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                     )
                 })?;
                 let cells = mivon_synth::AsicCells::pick(&lib);
-                let res = mivon_synth::tech_map_with_library(&sir_opt, cells);
+                let res = mivon_synth::tech_map_with_library(&sir_opt, &lib, cells);
                 section(&format!("Tech Mapping (phase 7 — asic, library {})", lib.name));
                 kv("cells", res.cells.len().to_string());
                 kv("nets", res.nets.len().to_string());
@@ -445,6 +452,38 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                     })?;
                     if !args.quiet {
                         println!("  tech netlist → {}", path.display());
+                    }
+                }
+                if args.power {
+                    let opts = PowerOptions {
+                        vdd: 1.0,
+                        clock_period_ns: 10.0,
+                        wire_load_pf: 0.001,
+                    };
+                    let pa = analyze_power(&res, &lib, &HashMap::new(), &opts);
+                    let power_rpt = format!(
+                        "Power Report (top: {top_name})\n\
+                         Leakage:  {:.6}mW\n\
+                         Internal: {:.6}mW\n\
+                         Switching: {:.6}mW\n\
+                         Total:    {:.6}mW\n\
+                         (activity-based internal/switching power = 0 without \
+                         trace-driven activity from gate-level simulation)\n",
+                        pa.leakage_power_mw,
+                        pa.internal_power_mw,
+                        pa.switching_power_mw,
+                        pa.total_power_mw
+                    );
+                    let power_path = PathBuf::from(format!("{}.power.rpt", prefix));
+                    std::fs::write(&power_path, &power_rpt).map_err(|e| {
+                        SimError::with_diag(
+                            mivon_core::diagnostics::DiagCode::IoError,
+                            format!("{}: {}", power_path.display(), e),
+                        )
+                    })?;
+                    if !args.quiet {
+                        println!("  power report → {}", power_path.display());
+                        println!("  total power = {:.6} mW", pa.total_power_mw);
                     }
                 }
                 tech_netlist = Some(res);

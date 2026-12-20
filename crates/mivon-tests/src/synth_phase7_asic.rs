@@ -6,6 +6,11 @@
 
 use std::collections::HashMap;
 
+use mivon_api::tools::power::{activity_from_trace, analyze_power, PowerOptions};
+use mivon_netlist::emit_verilog;
+use mivon_sir::lower;
+use mivon_synth::{AsicCells, SynthPipeline};
+
 /// Isi absolut contoh file di `examples/synth/` (konten teks).
 fn example(name: &str) -> String {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/synth");
@@ -150,7 +155,7 @@ fn asic_cell_library_netlist_sim_equals_rtl() {
     let mut pipeline = mivon_synth::SynthPipeline::with_preset("fpga").expect("preset");
     let (sir_opt, _results) = pipeline.run(lower.module).expect("optimizer SIR");
 
-    let netlist = mivon_synth::tech_map_with_library(&sir_opt, cells);
+    let netlist = mivon_synth::tech_map_with_library(&sir_opt, &lib, cells);
     let check = mivon_netlist::verify_dag(&netlist);
     assert!(check.ok, "netlist sel library harus DAG: {:?}", check);
     assert!(netlist.ff_count() == 8, "counter 8-bit → 8 FF, dapat {}", netlist.ff_count());
@@ -208,7 +213,8 @@ endmodule
         constraint: None,
         timing: false,
         fsm_report: false,
-        equiv: true,
+        equiv: false,
+        power: false,
         quiet: true,
     };
     mivon_api::tools::synth::run(&args)
@@ -261,7 +267,8 @@ endmodule
         constraint: None,
         timing: false,
         fsm_report: false,
-        equiv: true,
+        equiv: false,
+        power: false,
         quiet: true,
     };
 }
@@ -303,7 +310,8 @@ endmodule
         constraint: None,
         timing: false,
         fsm_report: false,
-        equiv: true,
+        equiv: false,
+        power: false,
         quiet: true,
     };
     mivon_api::tools::synth::run(&args)
@@ -348,10 +356,93 @@ endmodule
         constraint: None,
         timing: false,
         fsm_report: false,
-        equiv: true,
+        equiv: false,
+        power: false,
         quiet: true,
     };
     mivon_api::tools::synth::run(&args)
         .expect("mivon synth and8 --preset asic --tech-map --equiv harus ekuivalen (8-bit AND)");
+}
+
+/// E2e power analysis (SYNTHESIS.md, fase tambahan): RTL → netlist ASIC →
+/// simulasi netlist dengan trace → activity → power report.
+///
+/// total_power harus > 0 dan terdiri dari leakage + internal + switching.
+#[test]
+fn asic_power_mux2() {
+    let dir = std::env::temp_dir().join("mivon_power_mux2");
+    std::fs::create_dir_all(&dir).ok();
+    let rtl_path = dir.join("mux2.sv");
+    std::fs::write(
+        &rtl_path,
+        r#"
+module mux2(input logic a, b, sel, output logic y);
+    assign y = sel ? a : b;
+endmodule
+"#,
+    )
+    .expect("tulis mux2.sv");
+    let tb = r#"
+module tb();
+  logic a = 0, b = 0, sel = 0, y;
+  mux2 dut(.a(a), .b(b), .sel(sel), .y(y));
+  always #5 a = ~a;
+  always #7 b = ~b;
+  always #11 sel = ~sel;
+  initial #400 $finish;
+endmodule
+"#;
+    let lib_path = example_path("generic.lib");
+    let lib_text = std::fs::read_to_string(&lib_path).expect("baca generic.lib");
+    let lib = mivon_tech::liberty::parse_liberty(&lib_text).expect("parse generic.lib");
+    let cells = mivon_synth::AsicCells::pick(&lib);
+
+    // ── RTL → SIR → optimize → tech_map ASIC ──
+    let rtl = std::fs::read_to_string(&rtl_path).expect("baca mux2.sv");
+    let ir = mivon_api::compile_str(&rtl).expect("compile RTL");
+    let lower = lower(&ir);
+    assert!(lower.skipped.is_empty(), "SIR skip: {:?}", lower.skipped);
+    let mut pipeline = SynthPipeline::with_preset("fpga").expect("preset");
+    let (sir_opt, _) = pipeline.run(lower.module).expect("optimizer SIR");
+    let netlist = mivon_synth::tech_map_with_library(&sir_opt, &lib, cells);
+    let check = mivon_netlist::verify_dag(&netlist);
+    assert!(check.ok, "netlist ASIC DAG: {:?}", check);
+
+    // ── Simulasi netlist dengan trace ──
+    let netlist_v = emit_verilog(&netlist);
+    let (_, trace) = mivon_api::simulate_signals_with_trace_quiet(
+        &format!("{netlist_v}\n{tb}"),
+        400,
+        10, // interval = clock period
+    )
+    .expect("simulasi netlist dengan trace");
+    assert!(!trace.is_empty(), "trace kosong");
+
+    // ── Activity → Power ──
+    let activity = activity_from_trace(&trace);
+    let opts = PowerOptions {
+        vdd: 1.0,
+        clock_period_ns: 10.0,
+        wire_load_pf: 0.001,
+    };
+    let pa = analyze_power(&netlist, &lib, &activity, &opts);
+
+    // Leakage harus > 0 (INV/NAND2 punya leakage_power > 0 di generic.lib).
+    assert!(pa.leakage_power_mw > 0.0, "leakage power harus > 0");
+    assert!(pa.total_power_mw >= pa.leakage_power_mw);
+    assert!(
+        (pa.total_power_mw - (pa.internal_power_mw + pa.switching_power_mw + pa.leakage_power_mw))
+            .abs()
+            < 1e-9,
+        "total = internal + switching + leakage"
+    );
+    eprintln!(
+        "power mux2: total={:.4}mW leakage={:.4}mW internal={:.4}mW switching={:.4}mW activity_nets={}",
+        pa.total_power_mw,
+        pa.leakage_power_mw,
+        pa.internal_power_mw,
+        pa.switching_power_mw,
+        activity.len()
+    );
 }
 

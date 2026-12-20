@@ -278,6 +278,7 @@ pub(crate) fn dispatch_synth(a: &crate::cli::SynthArgs) -> ! {
         timing: a.timing,
         fsm_report: a.fsm_report,
         equiv: a.equiv,
+        power: a.power,
         quiet: a.quiet,
     };
     exit_tool(mivon_api::tools::synth::run(&args));

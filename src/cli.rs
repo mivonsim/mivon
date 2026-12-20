@@ -779,9 +779,14 @@ pub struct SynthArgs {
     pub fsm_report: bool,
 
     /// Equivalence check RTL ↔ netlist hasil synthesis via Z3 (COMP-16 tahap 1,
-    /// kombinasional). Hanya untuk desain kombinational (tanpa register).
+    /// kombinational). Hanya untuk desain kombinational (tanpa register).
     #[arg(long = "equiv")]
     pub equiv: bool,
+
+    /// Power analysis setelah tech-mapping (leakage + internal + switching
+    /// power, mW). Hanya bermakna dengan --preset asic --lib (Liberty library).
+    #[arg(long = "power")]
+    pub power: bool,
 
     /// Tambahkan include search path
     #[arg(short = 'I', long = "incdir", num_args = 1)]

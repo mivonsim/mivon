@@ -284,6 +284,10 @@ pub struct CellInstance {
     /// Lokasi fisik pada grid place & route (baris, kolom, slot slice).
     /// `None` sebelum place. Diisi oleh `mivon mimpl`.
     pub loc: Option<(usize, usize, usize)>,
+    /// Nama cell asli dari library teknologi (mis. "INV_X1", "NAND2_X1")
+    /// bila sel ini hasil mapping ASIC dari Liberty `.lib`; `None` untuk
+    /// cell generik (LUT6, CARRY4, atau sel fase 3/4).
+    pub lib_cell: Option<String>,
 }
 
 impl CellInstance {
@@ -296,6 +300,7 @@ impl CellInstance {
             inputs: Vec::new(),
             outputs: Vec::new(),
             loc: None,
+            lib_cell: None,
         }
     }
 }

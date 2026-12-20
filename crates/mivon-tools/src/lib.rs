@@ -71,6 +71,7 @@ pub mod std_vip;
 pub mod synth;
 pub mod mimpl;
 pub mod msta;
+pub mod power;
 pub mod synth_interface;
 pub mod tbgen;
 pub mod tcl;

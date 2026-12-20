@@ -79,6 +79,8 @@ pub struct LibertyCell {
     pub name: String,
     pub area: f64,
     pub footprint: Option<String>,
+    /// Leakage power sel (mW, pada kondisi library typical).
+    pub leakage_power: f64,
     pub pins: Vec<LibertyPin>,
 }
 
@@ -536,6 +538,7 @@ fn build_cell(name: &str, body: &[Item]) -> Result<Option<LibertyCell>, String> 
         name: name.to_string(),
         area: 0.0,
         footprint: None,
+        leakage_power: 0.0,
         pins: Vec::new(),
     };
     for item in body {
@@ -548,6 +551,8 @@ fn build_cell(name: &str, body: &[Item]) -> Result<Option<LibertyCell>, String> 
                         .map_err(|_| format!("area tak valid: {v}"))?;
                 } else if n == "cell_footprint" {
                     cell.footprint = Some(v.trim_matches('"').to_string());
+                } else if n == "leakage_power" {
+                    cell.leakage_power = extract_first_number(v).unwrap_or(0.0);
                 }
             }
             Item::Group { name: gn, body, .. } => {
@@ -555,6 +560,10 @@ fn build_cell(name: &str, body: &[Item]) -> Result<Option<LibertyCell>, String> 
                     let pin_name = item.args_str().unwrap_or_default();
                     if let Some(pin) = build_pin(&pin_name, body)? {
                         cell.pins.push(pin);
+                    }
+                } else if gn == "leakage_power" {
+                    if let Some(v) = first_value(body) {
+                        cell.leakage_power = v;
                     }
                 }
             }
@@ -684,6 +693,7 @@ pub fn save_mdb(lib: &LibertyLibrary, path: &Path) -> std::io::Result<()> {
     for c in &lib.cells {
         s.push_str(&format!("cell: {}\n", c.name));
         s.push_str(&format!("  area: {}\n", c.area));
+        s.push_str(&format!("  leakage_power: {}\n", c.leakage_power));
         if let Some(fp) = &c.footprint {
             s.push_str(&format!("  footprint: {}\n", fp));
         }
@@ -738,12 +748,17 @@ pub fn load_mdb(path: &Path) -> std::io::Result<LibertyLibrary> {
                 name: v.to_string(),
                 area: 0.0,
                 footprint: None,
+                leakage_power: 0.0,
                 pins: Vec::new(),
             });
             pin_name = None;
         } else if let Some(v) = t.strip_prefix("area: ") {
             if let Some(c) = &mut cell {
                 c.area = v.trim().parse::<f64>().unwrap_or(0.0);
+            }
+        } else if let Some(v) = t.strip_prefix("leakage_power: ") {
+            if let Some(c) = &mut cell {
+                c.leakage_power = v.trim().parse::<f64>().unwrap_or(0.0);
             }
         } else if let Some(v) = t.strip_prefix("footprint: ") {
             if let Some(c) = &mut cell {
