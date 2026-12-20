@@ -10,12 +10,14 @@ mod const_fold;
 mod cse;
 mod dce;
 mod mux;
+mod width;
 
 pub use arith::ArithmeticSimplify;
 pub use const_fold::ConstFold;
 pub use cse::Cse;
 pub use dce::Dce;
 pub use mux::MuxSimplify;
+pub use width::WidthOpt;
 
 use mivon_core::LogicVal;
 use mivon_core::LogicVec;

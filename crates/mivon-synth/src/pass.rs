@@ -25,7 +25,7 @@
 use mivon_core::error::SimError;
 use mivon_sir::SirModule;
 
-use crate::opt::{ArithmeticSimplify, ConstFold, Cse, Dce, MuxSimplify};
+use crate::opt::{ArithmeticSimplify, ConstFold, Cse, Dce, MuxSimplify, WidthOpt};
 
 /// Hasil satu pass (untuk report/statistik).
 #[derive(Debug, Clone, PartialEq)]
@@ -92,6 +92,7 @@ impl SynthPipeline {
                 let mut p = SynthPipeline::new();
                 p.add(ConstFold);
                 p.add(ArithmeticSimplify);
+                p.add(WidthOpt);
                 p.add(MuxSimplify);
                 p.add(Cse);
                 p.add(Dce);
@@ -100,6 +101,7 @@ impl SynthPipeline {
                 // → sel konstanta) ikut tersederhanakan.
                 p.add(ConstFold);
                 p.add(Dce);
+                p.add(WidthOpt);
                 Ok(p)
             }
             other => Err(SimError::with_diag(
@@ -141,8 +143,8 @@ mod tests {
         let (m2, results) = p.run(m).unwrap();
         assert_eq!(
             results.len(),
-            7,
-            "const_fold, arith, mux, cse, dce + fixed-point fold/dce"
+            9,
+            "const_fold, arith, width, mux, cse, dce + fixed-point fold/dce/width"
         );
         // And(0,1) → const 0 → node mati → DCE menghapusnya. Dengan
         // fixed-point, DCE pertama yang membersihkan; DCE kedua (trailing)

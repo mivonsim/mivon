@@ -11,6 +11,7 @@ Minimal yang harus dimiliki Mivon:
 | **CSE** | `x = a&b; y = a&b` | `t = a&b; x=t; y=t` (1 node) |
 | **MUX simplification** | `mux(1, a, b)`, `mux(c, a, a)` | `a` |
 | **Arithmetic simplify** | `a * 2^k`, `a << k`, `x ? x : y` | `a << k`, `x \| y` |
+| **Bit-width optimization** | `assign x[3:0] = a[7:0] + b[7:0];` | adder 8-bit → 4-bit, bits atas di-prune |
 
 ## 7. Width Optimization (Bit-Width Analysis)
 
