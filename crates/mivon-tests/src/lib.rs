@@ -53,6 +53,10 @@ mod mimpl_e2e;
 #[cfg(test)]
 mod msta_e2e;
 
+/// Phase 9 — Incremental Synthesis via node_cache / PrecompiledDb.
+#[cfg(test)]
+mod synth_phase9_incremental;
+
 #[cfg(test)]
 mod parallel_emi_tests;
 

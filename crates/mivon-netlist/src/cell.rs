@@ -6,11 +6,12 @@
 //! di phase 4/7.
 
 use mivon_core::intern::Symbol;
+use serde::{Deserialize, Serialize};
 
 pub type CellId = usize;
 
 /// Referensi pin: sel mana + nama pin apa (dipakai net.driver / net.loads).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PinRef {
     pub cell: CellId,
     pub pin: String,
@@ -20,7 +21,7 @@ pub struct PinRef {
 ///
 /// `bit: Some(i)` berarti koneksi ke bit `i` dari net (LUT/carry memakai
 /// bit-select `.I0(a[3])`); `None` = seluruh net (net scalar/vector utuh).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PinConn {
     pub net: crate::net::NetId,
     pub pin: String,
@@ -48,7 +49,7 @@ impl PinConn {
 }
 
 /// Jenis sel generik (teknologi-agnostik).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CellKind {
     // ── Boolean —─
     And,
@@ -255,7 +256,13 @@ impl CellKind {
             CellKind::Lut { .. } => vec!["o"],
             CellKind::Carry4 => vec!["s", "co"],
             // ASIC sel — output tunggal `y`.
-            CellKind::Inv | CellKind::And2 | CellKind::Or2 | CellKind::Xor2 | CellKind::Nand2 | CellKind::Nor2 | CellKind::Mux2 => {
+            CellKind::Inv
+            | CellKind::And2
+            | CellKind::Or2
+            | CellKind::Xor2
+            | CellKind::Nand2
+            | CellKind::Nor2
+            | CellKind::Mux2 => {
                 vec!["y"]
             }
             _ => {
@@ -270,7 +277,7 @@ impl CellKind {
 }
 
 /// Instance sel dalam netlist.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CellInstance {
     pub name: Symbol,
     pub kind: CellKind,

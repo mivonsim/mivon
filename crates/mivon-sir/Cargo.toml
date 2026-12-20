@@ -8,3 +8,4 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 mivon-core = { path = "../mivon-core" }
 mivon-ir = { path = "../mivon-ir" }
+serde = { version = "1", features = ["derive"] }

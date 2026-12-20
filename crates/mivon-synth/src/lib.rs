@@ -13,6 +13,7 @@
 
 pub mod emit;
 pub mod fsm;
+pub mod incremental;
 pub mod infer;
 pub mod netlist;
 pub mod opt;
@@ -24,9 +25,10 @@ pub mod techmap;
 use mivon_core::intern::Symbol;
 use mivon_ir::IrDesign;
 
+pub use incremental::IncrementalSynth;
 pub use infer::{infer_netlist, SynthOpts};
 pub use netlist::{CellKind, DeviceKind, Instance, Net, Netlist, PinRef, Port, PortDir};
-pub use opt::{ArithmeticSimplify, ConstFold, Cse, Dce, MuxSimplify};
+pub use opt::{ArithmeticSimplify, ConstFold, Cse, Dce, MuxSimplify, WidthOpt};
 pub use pass::{PassResult, SynthContext, SynthPass, SynthPipeline};
 pub use report::DeviceCapacity;
 pub use subset::{check as synth_check, SynCheck, SynIssue, SynSeverity};

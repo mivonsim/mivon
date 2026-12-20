@@ -21,7 +21,10 @@ fn example(name: &str) -> String {
 /// Path absolut contoh file di `examples/synth/`.
 fn example_path(name: &str) -> String {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/synth");
-    std::path::Path::new(dir).join(name).to_string_lossy().to_string()
+    std::path::Path::new(dir)
+        .join(name)
+        .to_string_lossy()
+        .to_string()
 }
 
 /// Pipeline RTL → netlist tech-mapped dengan arsitektur ASIC (K=2, ripple).
@@ -158,7 +161,11 @@ fn asic_cell_library_netlist_sim_equals_rtl() {
     let netlist = mivon_synth::tech_map_with_library(&sir_opt, &lib, cells);
     let check = mivon_netlist::verify_dag(&netlist);
     assert!(check.ok, "netlist sel library harus DAG: {:?}", check);
-    assert!(netlist.ff_count() == 8, "counter 8-bit → 8 FF, dapat {}", netlist.ff_count());
+    assert!(
+        netlist.ff_count() == 8,
+        "counter 8-bit → 8 FF, dapat {}",
+        netlist.ff_count()
+    );
 
     let netlist_v = mivon_netlist::emit_verilog(&netlist);
 
@@ -215,6 +222,7 @@ endmodule
         fsm_report: false,
         equiv: false,
         power: false,
+        incremental: false,
         quiet: true,
     };
     mivon_api::tools::synth::run(&args)
@@ -269,6 +277,7 @@ endmodule
         fsm_report: false,
         equiv: false,
         power: false,
+        incremental: false,
         quiet: true,
     };
 }
@@ -312,6 +321,7 @@ endmodule
         fsm_report: false,
         equiv: false,
         power: false,
+        incremental: false,
         quiet: true,
     };
     mivon_api::tools::synth::run(&args)
@@ -358,6 +368,7 @@ endmodule
         fsm_report: false,
         equiv: false,
         power: false,
+        incremental: false,
         quiet: true,
     };
     mivon_api::tools::synth::run(&args)
@@ -445,4 +456,3 @@ endmodule
         activity.len()
     );
 }
-

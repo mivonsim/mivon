@@ -22,6 +22,7 @@
 
 use mivon_core::intern::Symbol;
 use mivon_core::LogicVec;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub type PortId = usize;
@@ -31,7 +32,7 @@ pub type RegisterId = usize;
 pub type ValueId = usize;
 
 /// Arah port top-level SIR.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PortDir {
     Input,
     Output,
@@ -49,7 +50,7 @@ impl PortDir {
 }
 
 /// Port top-level modul SIR.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SirPort {
     pub name: Symbol,
     pub dir: PortDir,
@@ -59,7 +60,7 @@ pub struct SirPort {
 }
 
 /// Wire bernama (net) — koneksi antar node/register yang punya nama RTL.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SirWire {
     pub name: Symbol,
     pub width: usize,
@@ -71,7 +72,7 @@ pub struct SirWire {
 }
 
 /// Jenis node logika SIR (primitif teknologi-agnostik).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SirNodeKind {
     // ── Boolean —─
     And,
@@ -147,7 +148,7 @@ impl SirNodeKind {
 }
 
 /// Node logika SIR — hasilnya adalah satu bit-vector (lebar `width`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SirNode {
     pub kind: SirNodeKind,
     /// Operand (ValueId). Mux: [sel, t, f]. Slice: [base].
@@ -162,7 +163,7 @@ pub struct SirNode {
 }
 
 /// Spesifikasi reset register.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResetSpec {
     /// Nilai (ValueId) dari signal reset.
     pub signal: ValueId,
@@ -178,7 +179,7 @@ pub struct ResetSpec {
 ///
 /// Bukan bentuk `always_ff begin if ... end` — synthesis hanya peduli:
 /// clock, reset(+nilai), enable, D, Q.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SirRegister {
     pub name: Symbol,
     /// Nilai data (dari D-logic: MUX/ADD/... hasil lowering).
@@ -198,7 +199,7 @@ pub struct SirRegister {
 /// Catatan: wire bernama (`SirWire`) TIDAK punya varian nilai sendiri —
 /// `SirWire.value` menunjuk ke slot ini (bisa berisi Port/Const/Node/Reg).
 /// Ini menjaga satu sumber kebenaran untuk nilai.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum SirValue {
     Port(PortId),
     Const(LogicVec),
@@ -207,7 +208,7 @@ pub enum SirValue {
 }
 
 /// Modul SIR hasil lowering.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SirModule {
     pub name: Symbol,
     pub inputs: Vec<SirPort>,

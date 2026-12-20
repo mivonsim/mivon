@@ -14,10 +14,12 @@ use mivon_core::error::SimError;
 use mivon_elaboration::elaborator::ElaborateMode;
 use mivon_formal::sec::{design_from_module, SecDesign, SecOutcome};
 use mivon_netlist::{CellKind, Netlist, PortDir};
+use mivon_node_cache::filesystem::Layout;
+use mivon_node_cache::precompiled::PrecompiledDb;
 use mivon_synth::prelude::*;
 use mivon_synth::DeviceKind;
 use mivon_tech;
-use z3::{ast::BV, ast::Bool, SatResult, Params, Solver};
+use z3::{ast::Bool, ast::BV, Params, SatResult, Solver};
 
 /// Opsi `synth`.
 pub struct SynthArgs<'a> {
@@ -64,6 +66,10 @@ pub struct SynthArgs<'a> {
     /// Power analysis setelah tech-mapping (leakage + internal + switching
     /// power, mW). Hanya bermakna dengan --preset asic --lib.
     pub power: bool,
+    /// Incremental synthesis via node_cache (phase 9): hanya re-synthesize
+    /// modul yang berubah + affected region. Memerlukan --preset dan --lib
+    /// (untuk asic).
+    pub incremental: bool,
     pub quiet: bool,
 }
 
@@ -104,7 +110,11 @@ fn netlist_outputs_z3(
         }
         let net = &nl.nets[net_id];
 
-        if nl.ports.iter().any(|p| p.name == net.name && matches!(p.dir, PortDir::Input)) {
+        if nl
+            .ports
+            .iter()
+            .any(|p| p.name == net.name && matches!(p.dir, PortDir::Input))
+        {
             let bv = env
                 .get(net.name.as_str())
                 .ok_or_else(|| format!("input {} tidak ada di environment", net.name))?
@@ -196,10 +206,7 @@ fn netlist_outputs_z3(
 }
 
 /// Equivalence check RTL (SecDesign) ↔ netlist (DAG dievaluasi langsung ke Z3).
-pub fn check_netlist_equivalence(
-    rtl: &SecDesign,
-    netlist: &Netlist,
-) -> SecOutcome {
+pub fn check_netlist_equivalence(rtl: &SecDesign, netlist: &Netlist) -> SecOutcome {
     let widths: HashMap<String, u32> = rtl.inputs.iter().map(|(n, w)| (n.clone(), *w)).collect();
 
     // Environment: setiap input RTL → konstanta Z3 bebas.
@@ -432,7 +439,10 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                 })?;
                 let cells = mivon_synth::AsicCells::pick(&lib);
                 let res = mivon_synth::tech_map_with_library(&sir_opt, &lib, cells);
-                section(&format!("Tech Mapping (phase 7 — asic, library {})", lib.name));
+                section(&format!(
+                    "Tech Mapping (phase 7 — asic, library {})",
+                    lib.name
+                ));
                 kv("cells", res.cells.len().to_string());
                 kv("nets", res.nets.len().to_string());
                 let dag = mivon_netlist::verify_dag(&res);
@@ -537,7 +547,9 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
                     format!("RTL extract: {e}"),
                 )
             })?;
-            let netlist = tech_netlist.as_ref().expect("tech_netlist diset oleh --tech-map");
+            let netlist = tech_netlist
+                .as_ref()
+                .expect("tech_netlist diset oleh --tech-map");
             match check_netlist_equivalence(&rtl_sec, netlist) {
                 SecOutcome::Equivalent => {
                     if !args.quiet {
@@ -687,6 +699,37 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
         }
     } else if !args.quiet {
         print!("{}", util);
+    }
+
+    // ── Incremental synthesis via node_cache (phase 9) ──
+    if args.incremental {
+        let pid = format!("mivon_synth_{}", top_name);
+        let layout = Layout::new(std::env::temp_dir());
+        let root = layout.root().join("precompiled").join(&pid);
+        let mut db = mivon_node_cache::precompiled::PrecompiledDb::open(&root);
+        let mut inc = mivon_synth::IncrementalSynth::new(
+            &mut db,
+            &args.preset,
+            args.lib.as_deref().and_then(|_| None),
+            &top_name,
+        );
+        // TODO: integrasi content_hash detection dari file system change
+        // Saat ini semua modul di-cache sebagai "changed" saat pertama kali.
+        let results = inc.run()?;
+        if !args.quiet {
+            println!("\n🔄 Incremental synthesis:");
+            for r in &results {
+                println!(
+                    "  {}: cached={} changed={} nodes {}→{} rewrites={}",
+                    r.name,
+                    r.cached,
+                    r.changed,
+                    r.sir_nodes_before,
+                    r.sir_nodes_after,
+                    r.opt_rewrites
+                );
+            }
+        }
     }
 
     Ok(())

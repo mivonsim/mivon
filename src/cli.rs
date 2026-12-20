@@ -788,6 +788,12 @@ pub struct SynthArgs {
     #[arg(long = "power")]
     pub power: bool,
 
+    /// Incremental synthesis via node_cache (phase 9): hanya re-synthesize
+    /// modul yang berubah + affected region. Memerlukan --preset dan --lib
+    /// (untuk asic).
+    #[arg(long = "incremental")]
+    pub incremental: bool,
+
     /// Tambahkan include search path
     #[arg(short = 'I', long = "incdir", num_args = 1)]
     pub incdirs: Vec<String>,

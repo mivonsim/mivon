@@ -279,6 +279,7 @@ pub(crate) fn dispatch_synth(a: &crate::cli::SynthArgs) -> ! {
         fsm_report: a.fsm_report,
         equiv: a.equiv,
         power: a.power,
+        incremental: a.incremental,
         quiet: a.quiet,
     };
     exit_tool(mivon_api::tools::synth::run(&args));

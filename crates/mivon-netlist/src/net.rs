@@ -7,13 +7,14 @@
 //! 4. Traceability: `src_map` dipakai dari SIR.
 
 use mivon_core::intern::Symbol;
+use serde::{Deserialize, Serialize};
 
 use crate::cell::{CellId, PinRef};
 
 pub type NetId = usize;
 
 /// Arah port top-level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PortDir {
     Input,
     Output,
@@ -31,7 +32,7 @@ impl PortDir {
 }
 
 /// Port top-level netlist.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Port {
     pub name: Symbol,
     pub dir: PortDir,
@@ -39,7 +40,7 @@ pub struct Port {
 }
 
 /// Net (sinyal listrik): satu driver, banyak loads.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Net {
     pub name: Symbol,
     pub width: usize,
@@ -59,7 +60,7 @@ pub struct Net {
 }
 
 /// Netlist gate-level hasil mapping SIR.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Netlist {
     pub name: Symbol,
     pub ports: Vec<Port>,

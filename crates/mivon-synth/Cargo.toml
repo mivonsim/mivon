@@ -10,3 +10,6 @@ mivon-ir = { path = "../mivon-ir" }
 mivon-sir = { path = "../mivon-sir" }
 mivon-netlist = { path = "../mivon-netlist" }
 mivon-tech = { path = "../mivon-tech" }
+mivon-node-cache = { path = "../mivon-node-cache" }
+serde = { version = "1", features = ["derive"] }
+bincode = "1"
