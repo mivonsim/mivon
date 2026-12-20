@@ -27,9 +27,11 @@ pub struct MstaArgs<'a> {
     /// Output prefix (default: nama top). Menghasilkan `<prefix>.timing.rpt`
     /// + `<prefix>.area.rpt`.
     pub output: Option<String>,
-    /// File constraint `.mcs` (default: period 10ns, delay 0).
-    pub constraint: Option<String>,
-    pub quiet: bool,
+/// File constraint `.mcs` (default: period 10ns, delay 0).
+pub constraint: Option<String>,
+/// Jalankan CDC analysis & tulis `<prefix>.cdc.rpt`.
+pub cdc_report: bool,
+pub quiet: bool,
 }
 
 /// Jalankan `msta`.
@@ -109,6 +111,23 @@ pub fn run(args: &MstaArgs) -> Result<(), SimError> {
     if !args.quiet {
         println!("  area report → {}", apath.display());
         println!("  WNS = {:.3} ns  TNS = {:.3} ns", rep.wns_ns, rep.tns_ns);
+    }
+
+    // ── CDC analysis ──
+    if args.cdc_report {
+        let cdc = mivon_timing::analyze_cdc(nl);
+        let cdc_rpt = mivon_timing::render_cdc_report(&cdc);
+        let cpath = PathBuf::from(format!("{prefix}.cdc.rpt"));
+        std::fs::write(&cpath, &cdc_rpt).map_err(|e| {
+            SimError::with_diag(
+                mivon_core::diagnostics::DiagCode::IoError,
+                format!("{}: {}", cpath.display(), e),
+            )
+        })?;
+        if !args.quiet {
+            println!("  CDC report → {}", cpath.display());
+            println!("  CDC domains={} crossings={} violations={}", cdc.domain_count, cdc.crossing_count, cdc.violation_count);
+        }
     }
 
     Ok(())

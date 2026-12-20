@@ -308,6 +308,7 @@ pub(crate) fn dispatch_msta(a: &crate::cli::MstaArgs) -> ! {
         top: a.top.as_deref(),
         output: a.output.clone(),
         constraint: a.constraint.clone(),
+        cdc_report: a.cdc_report,
         quiet: a.quiet,
     };
     exit_tool(mivon_api::tools::msta::run(&args));

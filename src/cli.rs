@@ -866,6 +866,10 @@ pub struct MstaArgs {
     #[arg(long = "constraint")]
     pub constraint: Option<String>,
 
+    /// Jalankan CDC analysis & tulis `<prefix>.cdc.rpt`.
+    #[arg(long = "cdc-report")]
+    pub cdc_report: bool,
+
     /// Tambahkan include search path
     #[arg(short = 'I', long = "incdir", num_args = 1)]
     pub incdirs: Vec<String>,

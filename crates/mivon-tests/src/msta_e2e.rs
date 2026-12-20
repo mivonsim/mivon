@@ -31,6 +31,7 @@ fn msta_tool_writes_timing_and_area_report() {
         top: Some("counter"),
         output: Some(prefix.to_string_lossy().to_string()),
         constraint: None,
+        cdc_report: false,
         quiet: true,
     };
     msta::run(&args).expect("mivon msta");
@@ -67,6 +68,7 @@ fn msta_counter_wns_positive_default_constraint() {
         top: Some("counter"),
         output: Some(prefix.to_string_lossy().to_string()),
         constraint: None,
+        cdc_report: false,
         quiet: true,
     };
     msta::run(&args).expect("mivon msta");
@@ -117,6 +119,7 @@ fn msta_alu_wns_matches_manual() {
         top: Some("alu"),
         output: Some(prefix.to_string_lossy().to_string()),
         constraint: Some(mcs_path),
+        cdc_report: false,
         quiet: true,
     };
     msta::run(&args).expect("mivon msta alu");
@@ -152,6 +155,7 @@ fn msta_constraint_file() {
         top: Some("counter"),
         output: Some(prefix.to_string_lossy().to_string()),
         constraint: Some(mcs_path),
+        cdc_report: false,
         quiet: true,
     };
     msta::run(&args).expect("mivon msta dengan constraint");

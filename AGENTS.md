@@ -8,7 +8,7 @@ Rust-based SystemVerilog simulator. Pipeline: preprocessor → lexer → parser 
 wajib jalankan shell ini 
 
 ```shell 
-cargo clipyy --all-targets --all-features
+cargo clipyy --all-targets --D-warning
 cargo fmt --all 
  
 ## Build & Test

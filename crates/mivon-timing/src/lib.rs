@@ -21,10 +21,12 @@
 pub mod area;
 pub mod constraint;
 pub mod timing;
+pub mod cdc;
 
 pub use area::{estimate_area, render_area_report, AreaReport};
 pub use constraint::{load_constraints, parse_constraints, ClockSpec, Constraint, PathSpec};
 pub use timing::{analyze, render_timing_report, TimingOptions, TimingReport};
+pub use cdc::{analyze_cdc, render_cdc_report, CdcReport};
 
 /// Versi library.
 pub const VERSION: &str = "0.1.0";

@@ -19,7 +19,7 @@ use std::collections::HashMap;
 
 use mivon_core::intern::Symbol;
 use mivon_netlist::{CellInstance, CellKind, Netlist, PinConn, PortDir};
-use mivon_tech::liberty::LibertyLibrary;
+use mivon_tech::liberty::{LibertyCell, LibertyLibrary, LibertyPin};
 
 /// Hasil analisis power (mW).
 #[derive(Debug, Clone, PartialEq)]
@@ -156,16 +156,15 @@ pub fn analyze_power(
 /// Nilai dibandingkan antar snapshot consecutive; jika berbeda → transition.
 /// Activity = transition_count / (num_snapshots - 1).
 pub fn activity_from_trace(trace: &[String]) -> ActivityMap {
-    let mut prev: Option<Vec<(&str, bool)>> = None;
+    let mut prev: Option<HashMap<String, bool>> = None;
     let mut trans_count: HashMap<String, usize> = HashMap::new();
-    let mut names: Vec<String> = Vec::new();
     let mut samples = 0usize;
 
     for line in trace {
         let Some((_t, rest)) = line.split_once(':') else {
             continue;
         };
-        let mut cur: Vec<(&str, bool)> = Vec::new();
+        let mut cur: HashMap<String, bool> = HashMap::new();
         for part in rest.split(',') {
             let Some((name, val)) = part.split_once('=') else {
                 continue;
@@ -175,15 +174,14 @@ pub fn activity_from_trace(trace: &[String]) -> ActivityMap {
                 "0" | "l" | "L" => false,
                 _ => false, // x/z treated as low for switching activity
             };
-            cur.push((name, high));
-            if prev.is_none() {
-                names.push(name.to_string());
-            }
+            cur.insert(name.to_string(), high);
         }
         if let Some(p) = &prev {
-            for (i, (name, high)) in cur.iter().enumerate() {
-                if i < p.len() && p[i].1 != *high {
-                    *trans_count.entry(name.to_string()).or_insert(0) += 1;
+            for (name, high) in &cur {
+                if let Some(&prev_high) = p.get(name) {
+                    if prev_high != *high {
+                        *trans_count.entry(name.clone()).or_insert(0) += 1;
+                    }
                 }
             }
         }
@@ -198,9 +196,6 @@ pub fn activity_from_trace(trace: &[String]) -> ActivityMap {
     trans_count
         .into_iter()
         .map(|(n, c)| (n, c as f64 / cycles))
-        .collect::<HashMap<_, _>>()
-        .into_iter()
-        .chain(names.iter().cloned().map(|n| (n, 0.0)))
         .collect()
 }
 
@@ -218,6 +213,7 @@ mod tests {
                     name: "INV_X1".into(),
                     area: 1.0,
                     leakage_power: 0.5,
+                    footprint: None,
                     pins: vec![
                         LibertyPin {
                             name: "a".into(),
@@ -239,6 +235,7 @@ mod tests {
                     name: "NAND2_X1".into(),
                     area: 1.5,
                     leakage_power: 0.8,
+                    footprint: None,
                     pins: vec![
                         LibertyPin {
                             name: "a".into(),
@@ -282,7 +279,7 @@ mod tests {
     #[test]
     fn analyze_power_leakage_only() {
         let lib = lib();
-        let mut nl = Netlist::new("top");
+        let mut nl = Netlist::new(Symbol::intern("top"));
         let _ = nl.add_port(Symbol::intern("a"), PortDir::Input, 1);
         let _ = nl.add_port(Symbol::intern("y"), PortDir::Output, 1);
         // INV_X1 instance.
@@ -302,6 +299,7 @@ mod tests {
             pin: "y".into(),
             bit: None,
         }];
+        ci.lib_cell = Some("INV_X1".into());
         nl.add_cell(ci);
 
         let act = HashMap::from([("n1".into(), 0.5)]);
