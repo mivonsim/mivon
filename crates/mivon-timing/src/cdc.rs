@@ -73,22 +73,12 @@ pub fn analyze_cdc(nl: &Netlist) -> CdcReport {
         }
         // Cari pin "c" (clock) dan pin "d" (data) dan pin "q" (output).
         let mut clock_net_name: Option<String> = None;
-        let mut data_net_name: Option<String> = None;
-        let mut q_net_name: Option<String> = None;
         let reg_name = cell.name.as_str().to_string();
 
         for pin in &cell.inputs {
             let net_name = nl.nets[pin.net].name.as_str().to_string();
             if pin.pin == "c" || pin.pin == "clk" {
                 clock_net_name = Some(net_name.clone());
-            }
-            if pin.pin == "d" || pin.pin == "data" {
-                data_net_name = Some(net_name);
-            }
-        }
-        for pin in &cell.outputs {
-            if pin.pin == "q" || pin.pin == "q_out" {
-                q_net_name = Some(nl.nets[pin.net].name.as_str().to_string());
             }
         }
 
@@ -127,7 +117,10 @@ pub fn analyze_cdc(nl: &Netlist) -> CdcReport {
         }
         for pin in &cell.outputs {
             if pin.pin == "q" || pin.pin == "q_out" {
-                net_to_reg.insert(nl.nets[pin.net].name.as_str().to_string(), cell.name.as_str().to_string());
+                net_to_reg.insert(
+                    nl.nets[pin.net].name.as_str().to_string(),
+                    cell.name.as_str().to_string(),
+                );
             }
         }
     }
@@ -157,9 +150,11 @@ pub fn analyze_cdc(nl: &Netlist) -> CdcReport {
 
         // Data input berasal dari output logika kombinasi atau langsung dari port/input.
         // Cari driver cell dari data_net.
-        let driver_cell = nl.nets.iter().find(|n| n.name == data_net).and_then(|net| {
-            net.driver.as_ref().map(|d| d.cell)
-        });
+        let driver_cell = nl
+            .nets
+            .iter()
+            .find(|n| n.name == data_net)
+            .and_then(|net| net.driver.as_ref().map(|d| d.cell));
 
         let Some(drv_cell_idx) = driver_cell else {
             // Data input dari port langsung (primary input) — tidak dianggap CDC
@@ -192,11 +187,7 @@ pub fn analyze_cdc(nl: &Netlist) -> CdcReport {
         // di domain tujuan yang menerima input dari domain lain?
         let has_sync = is_synchronizer_target(cell, nl, &reg_clock, &to_domain);
 
-        let risk_level = if has_sync {
-            "low"
-        } else {
-            "high"
-        };
+        let risk_level = if has_sync { "low" } else { "high" };
 
         let key = (reg_name.clone(), data_net.clone());
         if seen.insert(key) {
@@ -255,16 +246,22 @@ fn find_origin_domain(
         }
 
         // Cek apakah net ini adalah port input.
-        if nl.ports.iter().any(|p| p.name.as_str() == *net_name && matches!(p.dir, PortDir::Input)) {
+        if nl
+            .ports
+            .iter()
+            .any(|p| p.name.as_str() == *net_name && matches!(p.dir, PortDir::Input))
+        {
             // Primary input — tidak punya domain clock spesifik.
             domains.insert("primary_input".to_string());
             continue;
         }
 
         // Cari driver cell dari net ini dan telusuri lebih dalam.
-        let driver_cell = nl.nets.iter().find(|n| n.name == *net_name).and_then(|net| {
-            net.driver.as_ref().map(|d| d.cell)
-        });
+        let driver_cell = nl
+            .nets
+            .iter()
+            .find(|n| n.name == *net_name)
+            .and_then(|net| net.driver.as_ref().map(|d| d.cell));
         if let Some(drv_idx) = driver_cell {
             let drv_cell = &nl.cells[drv_idx];
             if drv_cell.kind.is_sequential() {
@@ -303,9 +300,11 @@ fn is_synchronizer_target(
     reg_clock: &HashMap<String, String>,
     to_domain: &String,
 ) -> bool {
-    let q_net_name = cell.outputs.iter().find(|p| p.pin == "q" || p.pin == "q_out").and_then(|p| {
-        Some(nl.nets[p.net].name.as_str().to_string())
-    });
+    let q_net_name = cell
+        .outputs
+        .iter()
+        .find(|p| p.pin == "q" || p.pin == "q_out")
+        .map(|p| nl.nets[p.net].name.as_str().to_string());
 
     let Some(q_net) = q_net_name else {
         return false;
@@ -320,9 +319,10 @@ fn is_synchronizer_target(
             continue;
         }
         // Cek apakah D dari other di-drive oleh q_net.
-        let d_driven_by_q = other.inputs.iter().any(|pin| {
-            (pin.pin == "d" || pin.pin == "data") && nl.nets[pin.net].name == q_net
-        });
+        let d_driven_by_q = other
+            .inputs
+            .iter()
+            .any(|pin| (pin.pin == "d" || pin.pin == "data") && nl.nets[pin.net].name == q_net);
         if !d_driven_by_q {
             continue;
         }
@@ -348,7 +348,12 @@ pub fn render_cdc_report(report: &CdcReport) -> String {
     writeln!(s).unwrap();
     writeln!(s, "Clock domain:     {}", report.domain_count).unwrap();
     writeln!(s, "Lintasan lintas domain: {}", report.crossing_count).unwrap();
-    writeln!(s, "Pelanggaran (tidak ada sync): {}", report.violation_count).unwrap();
+    writeln!(
+        s,
+        "Pelanggaran (tidak ada sync): {}",
+        report.violation_count
+    )
+    .unwrap();
     writeln!(s).unwrap();
 
     if !report.domains.is_empty() {
@@ -365,8 +370,12 @@ pub fn render_cdc_report(report: &CdcReport) -> String {
             writeln!(
                 s,
                 "  {:<12} → {:<12}  reg={:<20} net={:<20} sync={:<5} risk={}",
-                c.from_domain, c.to_domain, c.target_register, c.crossing_net,
-                c.has_synchronizer, c.risk_level
+                c.from_domain,
+                c.to_domain,
+                c.target_register,
+                c.crossing_net,
+                c.has_synchronizer,
+                c.risk_level
             )
             .unwrap();
         }
@@ -374,8 +383,17 @@ pub fn render_cdc_report(report: &CdcReport) -> String {
     }
 
     if report.violation_count > 0 {
-        writeln!(s, "PERINGATAN: {} pelanggaran CDC terdeteksi (tidak ada synchronizer).", report.violation_count).unwrap();
-        writeln!(s, "Tambahkan synchronizer (2-FF) di domain tujuan untuk setiap lintasan lintas domain.").unwrap();
+        writeln!(
+            s,
+            "PERINGATAN: {} pelanggaran CDC terdeteksi (tidak ada synchronizer).",
+            report.violation_count
+        )
+        .unwrap();
+        writeln!(
+            s,
+            "Tambahkan synchronizer (2-FF) di domain tujuan untuk setiap lintasan lintas domain."
+        )
+        .unwrap();
     } else if report.crossing_count > 0 {
         writeln!(s, "Semua lintasan lintas domain dilindungi synchronizer.").unwrap();
     } else {
@@ -401,17 +419,26 @@ mod tests {
         let in_a = nl.add_net(Symbol::intern("in_a"), 1);
         let clk_a = nl.add_net(Symbol::intern("clk_a"), 1);
         let clk_b = nl.add_net(Symbol::intern("clk_b"), 1);
-        nl.ports.push(Port { name: Symbol::intern("in_a"), dir: PortDir::Input, width: 1 });
-        nl.ports.push(Port { name: Symbol::intern("clk_a"), dir: PortDir::Input, width: 1 });
-        nl.ports.push(Port { name: Symbol::intern("clk_b"), dir: PortDir::Input, width: 1 });
+        nl.ports.push(Port {
+            name: Symbol::intern("in_a"),
+            dir: PortDir::Input,
+            width: 1,
+        });
+        nl.ports.push(Port {
+            name: Symbol::intern("clk_a"),
+            dir: PortDir::Input,
+            width: 1,
+        });
+        nl.ports.push(Port {
+            name: Symbol::intern("clk_b"),
+            dir: PortDir::Input,
+            width: 1,
+        });
 
         // Register A: clk_a -> c, in_a -> d, qa -> q.
         let qa = nl.add_net(Symbol::intern("qa"), 1);
         let mut reg_a = CellInstance::new(Symbol::intern("reg_a"), CellKind::Dff, 1);
-        reg_a.inputs = vec![
-            PinConn::whole(clk_a, "c"),
-            PinConn::whole(in_a, "d"),
-        ];
+        reg_a.inputs = vec![PinConn::whole(clk_a, "c"), PinConn::whole(in_a, "d")];
         reg_a.outputs = vec![PinConn::whole(qa, "q")];
 
         // LUT: qa -> mid.
@@ -423,10 +450,7 @@ mod tests {
         // Register B: clk_b -> c, mid -> d, qb -> q.
         let qb = nl.add_net(Symbol::intern("qb"), 1);
         let mut reg_b = CellInstance::new(Symbol::intern("reg_b"), CellKind::Dff, 1);
-        reg_b.inputs = vec![
-            PinConn::whole(clk_b, "c"),
-            PinConn::whole(mid, "d"),
-        ];
+        reg_b.inputs = vec![PinConn::whole(clk_b, "c"), PinConn::whole(mid, "d")];
         reg_b.outputs = vec![PinConn::whole(qb, "q")];
 
         nl.add_cell(reg_a);
@@ -441,13 +465,25 @@ mod tests {
 
         let clk_a = nl.add_net(Symbol::intern("clk_a"), 1);
         let clk_b = nl.add_net(Symbol::intern("clk_b"), 1);
-        nl.ports.push(Port { name: Symbol::intern("clk_a"), dir: PortDir::Input, width: 1 });
-        nl.ports.push(Port { name: Symbol::intern("clk_b"), dir: PortDir::Input, width: 1 });
+        nl.ports.push(Port {
+            name: Symbol::intern("clk_a"),
+            dir: PortDir::Input,
+            width: 1,
+        });
+        nl.ports.push(Port {
+            name: Symbol::intern("clk_b"),
+            dir: PortDir::Input,
+            width: 1,
+        });
 
         // Register A: clk_a, data dari port.
         let in_port = nl.add_net(Symbol::intern("data_in"), 1);
         let qa = nl.add_net(Symbol::intern("qa"), 1);
-        nl.ports.push(Port { name: Symbol::intern("data_in"), dir: PortDir::Input, width: 1 });
+        nl.ports.push(Port {
+            name: Symbol::intern("data_in"),
+            dir: PortDir::Input,
+            width: 1,
+        });
         let mut reg_a = CellInstance::new(Symbol::intern("reg_a"), CellKind::Dff, 1);
         reg_a.inputs = vec![PinConn::whole(clk_a, "c"), PinConn::whole(in_port, "d")];
         reg_a.outputs = vec![PinConn::whole(qa, "q")];
@@ -482,8 +518,14 @@ mod tests {
         let nl = cdc_netlist_violation();
         let report = analyze_cdc(&nl);
         assert_eq!(report.domain_count, 2, "harus ada 2 domain");
-        assert_eq!(report.crossing_count, 1, "harus ada 1 lintasan lintas domain");
-        assert_eq!(report.violation_count, 1, "harus ada 1 pelanggaran (tidak ada sync)");
+        assert_eq!(
+            report.crossing_count, 1,
+            "harus ada 1 lintasan lintas domain"
+        );
+        assert_eq!(
+            report.violation_count, 1,
+            "harus ada 1 pelanggaran (tidak ada sync)"
+        );
         assert_eq!(report.crossings[0].risk_level, "high");
         assert!(!report.crossings[0].has_synchronizer);
     }
@@ -493,8 +535,14 @@ mod tests {
         let nl = cdc_netlist_sync();
         let report = analyze_cdc(&nl);
         assert_eq!(report.domain_count, 2, "harus ada 2 domain");
-        assert_eq!(report.crossing_count, 1, "harus ada 1 lintasan lintas domain");
-        assert_eq!(report.violation_count, 0, "tidak boleh ada pelanggaran (ada sync)");
+        assert_eq!(
+            report.crossing_count, 1,
+            "harus ada 1 lintasan lintas domain"
+        );
+        assert_eq!(
+            report.violation_count, 0,
+            "tidak boleh ada pelanggaran (ada sync)"
+        );
         assert!(report.crossings[0].has_synchronizer);
         assert_eq!(report.crossings[0].risk_level, "low");
     }
@@ -504,7 +552,11 @@ mod tests {
         // Satu domain saja — tidak ada lintasan lintas domain.
         let mut nl = Netlist::new(Symbol::intern("top"));
         let clk = nl.add_net(Symbol::intern("clk"), 1);
-        nl.ports.push(Port { name: Symbol::intern("clk"), dir: PortDir::Input, width: 1 });
+        nl.ports.push(Port {
+            name: Symbol::intern("clk"),
+            dir: PortDir::Input,
+            width: 1,
+        });
         let q = nl.add_net(Symbol::intern("q"), 1);
         let mut ff = CellInstance::new(Symbol::intern("ff"), CellKind::Dff, 1);
         ff.inputs = vec![PinConn::whole(clk, "c"), PinConn::whole(clk, "d")]; // clk ke d juga (sama domain)

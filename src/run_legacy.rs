@@ -2098,8 +2098,9 @@ pub(crate) fn run(cli: Cli, env: &mut mivon_api::env::GlobalEnv) -> Result<(), S
     if let Some(trace_path) = &structured_trace_path {
         if let Some(trace) = &debugger.engine.structured_trace {
             let json = trace.to_json();
-            std::fs::write(trace_path, &json)
-                .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("tulis trace: {}", e)))?;
+            std::fs::write(trace_path, &json).map_err(|e| {
+                SimError::with_diag(DiagCode::IoError, format!("tulis trace: {}", e))
+            })?;
             eprintln!("structured trace diekspor: {}", trace_path);
         }
     }

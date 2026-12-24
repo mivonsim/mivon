@@ -1,6 +1,6 @@
 //! String ops (movs/cmps/stos/lods) + REP untuk X86Cpu.
 
-use super::{FLAG_AF, FLAG_CF, FLAG_DF, FLAG_IF, FLAG_OF, FLAG_PF, FLAG_SF, FLAG_ZF, w_trace_window, X86Cpu};
+use super::{w_trace_window, X86Cpu};
 use crate::mem::MemoryPort;
 
 impl X86Cpu {
@@ -33,10 +33,7 @@ impl X86Cpu {
                 let dst_lin = self.lin(self.es, di);
                 let no_overlap = src_lin.wrapping_add(total) <= dst_lin
                     || dst_lin.wrapping_add(total) <= src_lin;
-                if !self.paging_enabled()
-                    && no_overlap
-                    && !self.vga_hits(dst_lin, total as usize)
-                {
+                if !self.paging_enabled() && no_overlap && !self.vga_hits(dst_lin, total as usize) {
                     let mut buf = [0u8; 4096];
                     let mut off = 0i64;
                     let mut left = total as i64;
@@ -243,11 +240,7 @@ impl X86Cpu {
         Ok(())
     }
 
-    pub(crate) fn lods(
-        &mut self,
-        mem: &mut dyn MemoryPort,
-        n: u32,
-    ) -> Result<(), super::CpuFault> {
+    pub(crate) fn lods(&mut self, mem: &mut dyn MemoryPort, n: u32) -> Result<(), super::CpuFault> {
         let step = self.dir_step(n);
         let si = self.si32();
         let mut buf = [0u8; 4];

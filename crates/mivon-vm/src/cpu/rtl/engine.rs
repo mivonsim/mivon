@@ -1,8 +1,8 @@
 //! Engine RTL: recreate_engine, drive_reset, poke, schedule_write, bit/val,
 //! step_once, tick, serve, capture_console.
 
-use super::{CAUSE_ECALL_M, CpuPorts, RtlLinkedCpu};
 use super::super::CpuFault;
+use super::RtlLinkedCpu;
 use crate::mem::MemoryPort;
 use mivon_ir::{LogicVec, SignalId};
 use mivon_simulator::debugger::Debugger;
@@ -13,7 +13,8 @@ use mivon_simulator::simulator::{
 impl RtlLinkedCpu {
     /// Engine baru + zero-kan SEMUA sinyal (hindari X di input bus / regfile).
     pub(crate) fn engine_recreate_engine(&mut self) {
-        let mut engine = SimulationEngine::new_with_limit(self.design.clone(), SimulationLimit::Unlimited);
+        let mut engine =
+            SimulationEngine::new_with_limit(self.design.clone(), SimulationLimit::Unlimited);
         engine.debug_mode = DebugMode::Debug;
         engine.step_mode = StepMode::StepCycle;
         for id in 0..engine.state.signals.len() {
@@ -113,7 +114,10 @@ impl RtlLinkedCpu {
     /// berikutnya setelah serve (ready yang kita poke di-sample CPU), bukan
     /// dari mem_valid turun. MMIO (decoder RTL yang ack) tetap memakai
     /// deteksi mem_valid turun.
-    pub(crate) fn engine_tick(&mut self, mem: Option<&mut dyn MemoryPort>) -> Result<bool, CpuFault> {
+    pub(crate) fn engine_tick(
+        &mut self,
+        mem: Option<&mut dyn MemoryPort>,
+    ) -> Result<bool, CpuFault> {
         // ── High phase (posedge): CPU men-sampling mem_ready/mem_rdata ──
         self.engine_schedule_write(self.ports.clk, LogicVec::from_u64(1, 1));
         self.engine_step_once()?;
@@ -159,7 +163,11 @@ impl RtlLinkedCpu {
         self.served_instr = self.engine_bit(self.ports.mem_instr);
         self.served_addr = addr;
         self.served = true;
-        let is_mmio = self.ports.mmio_sel.map(|id| self.engine_bit(id)).unwrap_or(false);
+        let is_mmio = self
+            .ports
+            .mmio_sel
+            .map(|id| self.engine_bit(id))
+            .unwrap_or(false);
         self.served_mmio = is_mmio;
         if is_mmio {
             // Direct RTL Device: RTL decoder yang ack. Host tidak men-drive
@@ -199,5 +207,3 @@ impl RtlLinkedCpu {
         }
     }
 }
-
-

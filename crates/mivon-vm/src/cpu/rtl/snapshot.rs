@@ -1,6 +1,6 @@
 //! Snapshot/restore state engine RTL + state bus/host.
 
-use super::{RTL_SNAPSHOT_VER, RtlLinkedCpu};
+use super::{RtlLinkedCpu, RTL_SNAPSHOT_VER};
 use crate::snapshot::Writer;
 
 impl RtlLinkedCpu {

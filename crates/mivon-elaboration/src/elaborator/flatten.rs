@@ -364,20 +364,7 @@ impl Elaborator {
             let needs_custom_params =
                 inst_module.is_some_and(|m| !m.params.is_empty()) && !inst.param_map.is_empty();
             let needs_type_params = !inst.type_param_map.is_empty();
-            if std::env::var("DBG_FLAT").is_ok() {
-                eprintln!(
-                    "[DBG-FLAT-RE] mod={} inst={} in_idx={} nparams={} pmap={} tpmap={} ncp={} ntp={} pristine={}",
-                    inst.module_name.as_str(),
-                    inst.instance_name.as_str(),
-                    inst_module.is_some(),
-                    inst_module.map(|m| m.params.len()).unwrap_or(0),
-                    inst.param_map.len(),
-                    inst.type_param_map.len(),
-                    needs_custom_params,
-                    needs_type_params,
-                    self.pristine_param_modules.contains_key(&inst.module_name),
-                );
-            }
+
             let mut child = if needs_custom_params || needs_type_params {
                 // Cache IR per signature (module + override). Ribuan instance
                 // dengan override identik → elaborasi hanya SEKALI per
@@ -514,6 +501,8 @@ impl Elaborator {
                                 return Err(e.into());
                             }
                         }
+                        self.cur_type_param_struct_fields =
+                            (*inst.type_param_struct_fields).clone();
                         let ir = match self.elaborate_module_with_params_and_type(
                             &ast_module,
                             known_mods,
@@ -550,7 +539,13 @@ impl Elaborator {
                             // (signals, processes) — never mutated. flatten_instances_inner
                             // is a no-op for leaf modules (std::mem::take returns empty
                             // vec, loop body never executes).
-                            self.translate_child_into_parent(ir, inst, top, &mut hier_signal_map)?;
+                            self.translate_child_into_parent(
+                                ir,
+                                inst,
+                                top,
+                                &mut hier_signal_map,
+                                &HashMap::new(),
+                            )?;
                             continue;
                         }
                         ir.clone()
@@ -582,9 +577,13 @@ impl Elaborator {
             )?;
             inst_path.pop();
             chain.pop();
-            hier_signal_map.extend(child_hier_map);
-
-            self.translate_child_into_parent(&child, inst, top, &mut hier_signal_map)?;
+            self.translate_child_into_parent(
+                &child,
+                inst,
+                top,
+                &mut hier_signal_map,
+                &child_hier_map,
+            )?;
         }
         Ok(hier_signal_map)
     }
@@ -598,6 +597,7 @@ impl Elaborator {
         inst: &IrInstance,
         top: &mut IrModule,
         hier_signal_map: &mut HashMap<Symbol, SignalId>,
+        child_hier_map: &HashMap<Symbol, SignalId>,
     ) -> Result<(), SimError> {
         // Build signal remapping: child_signal_id -> parent_signal_id
         let mut sig_remap: Vec<Option<SignalId>> = vec![None; child.signals.len()];
@@ -691,6 +691,13 @@ impl Elaborator {
                         );
                 }
                 sig_remap[child_sig] = Some(parent_sig);
+                // Preserve struct field info on the (possibly implicit) parent
+                // signal so hierarchical struct-field access
+                // (`inst.port.field`) can resolve at runtime.
+                if !child.signals[child_sig].struct_fields.is_empty() {
+                    top.signals[parent_sig].struct_fields =
+                        child.signals[child_sig].struct_fields.clone();
+                }
                 // Add hierarchical alias: inst_name.port_name -> parent signal ID
                 hier_signal_map.insert(
                     Symbol::intern(&format!("{}.{}", inst.instance_name, port_name)),
@@ -772,6 +779,15 @@ impl Elaborator {
         let map_sig = |child_id: SignalId| -> SignalId {
             sig_remap.get(child_id).and_then(|&v| v).unwrap_or(child_id)
         };
+
+        // Propagate nested hier_signal_map (child_hier_map) to parent with
+        // instance-name prefix + signal-id remapping. Without this, 3+ level
+        // hierarchical references (e.g. `a.b.c`) never resolve at runtime.
+        for (ck, &csv) in child_hier_map {
+            let new_key = Symbol::intern(&format!("{}.{}", inst.instance_name, ck.as_str()));
+            let new_val = map_sig(csv);
+            hier_signal_map.insert(new_key, new_val);
+        }
 
         for process in &child.processes {
             let translated = self.translate_process(process, &map_sig)?;

@@ -3,7 +3,7 @@
 //! Menguji lewat binary sungguhan: structured trace recording pada simulasi
 //! RTL sederhana.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 fn bin() -> &'static str {
@@ -76,7 +76,7 @@ fn structured_trace_record_and_export() {
     let v: serde_json::Value = serde_json::from_str(&text).expect("JSON valid");
     assert!(v.get("version").is_some(), "harus punya field version");
     assert!(v.get("events").is_some(), "harus punya field events");
-    let events = v["events"].as_array().expect("events harus array");
+    let _events = v["events"].as_array().expect("events harus array");
     // Boleh kosong bila tidak ada event yang tertangkap (tergantung implementasi),
     // tapi struktur harus valid.
 }
@@ -85,15 +85,14 @@ fn structured_trace_record_and_export() {
 fn structured_trace_without_flag_no_file() {
     let sb = Sandbox::new("structured_trace_no");
     let sv = sb.dir.join("top.sv");
-    std::fs::write(
-        &sv,
-        "module top;\n  initial #10 $finish;\nendmodule\n",
-    )
-    .unwrap();
+    std::fs::write(&sv, "module top;\n  initial #10 $finish;\nendmodule\n").unwrap();
 
     let trace_file = sb.dir.join("trace.json");
 
     let (code, out) = sb.run(&["--max-time", "20", &sv.to_string_lossy()]);
     assert_eq!(code, 0, "run gagal:\n{}", out);
-    assert!(!trace_file.is_file(), "file trace tidak boleh dibuat bila tanpa flag");
+    assert!(
+        !trace_file.is_file(),
+        "file trace tidak boleh dibuat bila tanpa flag"
+    );
 }

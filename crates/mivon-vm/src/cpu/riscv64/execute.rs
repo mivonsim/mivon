@@ -1,18 +1,17 @@
 //! ExecErr, execute() (jalur instruksi) untuk Rv64Cpu (XLEN=64).
 //! Termasuk paging Sv39, S-mode CSR/trap, sret, SBI ecall, dan CLINT timer.
 
-use crate::cpu::CpuFault;
 use crate::mem::{AccessFault, MemoryPort};
 use std::io::Write;
 
-use super::{Rv64Cpu, Priv, SSTATUS_SIE, SSTATUS_SPIE, SSTATUS_SPP, CAUSE_ECALL_M, CAUSE_BREAKPOINT,
-    CAUSE_ECALL_S, CAUSE_ECALL_U, CAUSE_INST_ACCESS_FAULT, CAUSE_INST_PAGE_FAULT,
-    CAUSE_LOAD_ACCESS_FAULT, CAUSE_LOAD_PAGE_FAULT, CAUSE_STORE_ACCESS_FAULT,
-    CAUSE_STORE_PAGE_FAULT, CSR_MCAUSE, CSR_MEPC, CSR_MIP, CSR_MSTATUS, CSR_MTVAL, CSR_MTVEC,
-    CSR_SEPC, CSR_SCAUSE, CSR_SIE, CSR_SIP, CSR_SSTATUS, CSR_STVAL, CSR_STVEC, IRQ_MEI, IRQ_MSI,
-    IRQ_MTI, MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP};
 use super::decode::sext;
-use super::decode::{Decoded, Instr};
+use super::decode::Instr;
+use super::{
+    Priv, Rv64Cpu, CAUSE_INST_PAGE_FAULT, CAUSE_LOAD_PAGE_FAULT, CAUSE_STORE_PAGE_FAULT,
+    CSR_MCAUSE, CSR_MEPC, CSR_MIP, CSR_MSTATUS, CSR_MTVAL, CSR_MTVEC, CSR_SCAUSE, CSR_SEPC,
+    CSR_SIE, CSR_SIP, CSR_SSTATUS, CSR_STVAL, CSR_STVEC, IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE,
+    MSTATUS_MPIE, MSTATUS_MPP, SSTATUS_SIE, SSTATUS_SPIE, SSTATUS_SPP,
+};
 
 // ── branch funct3 ──
 const BEQ: u8 = 0;
@@ -147,13 +146,25 @@ impl Rv64Cpu {
             let idx = ((va >> shift) & 0x1FF) as u64;
             let pte_addr = (ppn << 12) + idx * 8;
             let pte = mem.read(pte_addr, 8).map_err(|e| PageFaultInfo {
-                cause: if exec { CAUSE_INST_PAGE_FAULT } else if write { CAUSE_STORE_PAGE_FAULT } else { CAUSE_LOAD_PAGE_FAULT },
+                cause: if exec {
+                    CAUSE_INST_PAGE_FAULT
+                } else if write {
+                    CAUSE_STORE_PAGE_FAULT
+                } else {
+                    CAUSE_LOAD_PAGE_FAULT
+                },
                 tval: e.addr,
                 va,
             })?;
             if pte & PTE_V == 0 {
                 return Err(PageFaultInfo {
-                    cause: if exec { CAUSE_INST_PAGE_FAULT } else if write { CAUSE_STORE_PAGE_FAULT } else { CAUSE_LOAD_PAGE_FAULT },
+                    cause: if exec {
+                        CAUSE_INST_PAGE_FAULT
+                    } else if write {
+                        CAUSE_STORE_PAGE_FAULT
+                    } else {
+                        CAUSE_LOAD_PAGE_FAULT
+                    },
                     tval: pte_addr,
                     va,
                 });
@@ -165,7 +176,13 @@ impl Rv64Cpu {
                 let priv_u = self.priv_mode == Priv::U;
                 if priv_u && !u_allowed {
                     return Err(PageFaultInfo {
-                        cause: if exec { CAUSE_INST_PAGE_FAULT } else if write { CAUSE_STORE_PAGE_FAULT } else { CAUSE_LOAD_PAGE_FAULT },
+                        cause: if exec {
+                            CAUSE_INST_PAGE_FAULT
+                        } else if write {
+                            CAUSE_STORE_PAGE_FAULT
+                        } else {
+                            CAUSE_LOAD_PAGE_FAULT
+                        },
                         tval: pte_addr,
                         va,
                     });
@@ -222,7 +239,7 @@ impl Rv64Cpu {
             CSR_MSTATUS => self.mstatus = val,
             CSR_MIE => self.mie = val,
             CSR_MTVEC => self.mtvec = val,
-            CSR_MSCRATCH => self.mscratch = val,
+            _CSR_MSCRATCH => self.mscratch = val,
             CSR_MEPC => self.mepc = val,
             CSR_MCAUSE => self.mcause = val,
             CSR_MTVAL => self.mtval = val,
@@ -231,13 +248,13 @@ impl Rv64Cpu {
             CSR_SSTATUS => self.sstatus = val,
             CSR_SIE => self.sie = val,
             CSR_STVEC => self.stvec = val,
-            CSR_SSCRATCH => self.sscratch = val,
+            _CSR_SSCRATCH => self.sscratch = val,
             CSR_SEPC => self.sepc = val,
             CSR_SCAUSE => self.scause = val,
             CSR_STVAL => self.stval = val,
             CSR_SIP => self.sip = val,
-            CSR_SEDELEG => self.sedeleg = val,
-            CSR_SATP => self.satp = val,
+            _CSR_SEDELEG => self.sedeleg = val,
+            _CSR_SATP => self.satp = val,
             _ => {}
         }
     }
@@ -299,16 +316,28 @@ impl Rv64Cpu {
         // M-mode interrupt (hanya bila priv=M atau MIE global).
         if self.mstatus & MSTATUS_MIE != 0 {
             let pending = self.mip & self.mie;
-            if pending & (1 << IRQ_MSI) != 0 { return Some((0x8000_0000 | IRQ_MSI as u64, false)); }
-            if pending & (1 << IRQ_MTI) != 0 { return Some((0x8000_0000 | IRQ_MTI as u64, false)); }
-            if pending & (1 << IRQ_MEI) != 0 { return Some((0x8000_0000 | IRQ_MEI as u64, false)); }
+            if pending & (1 << IRQ_MSI) != 0 {
+                return Some((0x8000_0000 | IRQ_MSI as u64, false));
+            }
+            if pending & (1 << IRQ_MTI) != 0 {
+                return Some((0x8000_0000 | IRQ_MTI as u64, false));
+            }
+            if pending & (1 << IRQ_MEI) != 0 {
+                return Some((0x8000_0000 | IRQ_MEI as u64, false));
+            }
         }
         // S-mode interrupt.
         if self.sstatus & SSTATUS_SIE != 0 {
             let pending = self.sip & self.sie;
-            if pending & (1 << IRQ_MSI) != 0 { return Some((0x8000_0000 | IRQ_MSI as u64, true)); }
-            if pending & (1 << IRQ_MTI) != 0 { return Some((0x8000_0000 | IRQ_MTI as u64, true)); }
-            if pending & (1 << IRQ_MEI) != 0 { return Some((0x8000_0000 | IRQ_MEI as u64, true)); }
+            if pending & (1 << IRQ_MSI) != 0 {
+                return Some((0x8000_0000 | IRQ_MSI as u64, true));
+            }
+            if pending & (1 << IRQ_MTI) != 0 {
+                return Some((0x8000_0000 | IRQ_MTI as u64, true));
+            }
+            if pending & (1 << IRQ_MEI) != 0 {
+                return Some((0x8000_0000 | IRQ_MEI as u64, true));
+            }
         }
         None
     }
@@ -322,7 +351,13 @@ impl Rv64Cpu {
     }
 
     /// SBI ecall handler. Return `Err(ExecErr::SbiShutdown)` untuk SBI_SHUTDOWN.
-    pub(crate) fn sbi_ecall(&mut self, a0: u64, _a1: u64, _a2: u64, a7: u64) -> Result<(), ExecErr> {
+    pub(crate) fn sbi_ecall(
+        &mut self,
+        a0: u64,
+        _a1: u64,
+        _a2: u64,
+        a7: u64,
+    ) -> Result<(), ExecErr> {
         match a7 {
             SBI_CONSOLE_PUTCHAR => {
                 let c = a0 as u8;
@@ -416,32 +451,60 @@ impl Rv64Cpu {
             }
             Instr::Load { op, rd, rs1, imm } => {
                 let ea = self.regs[rs1 as usize].wrapping_add(imm as u64);
-                let pa = self.translate(ea, false, false, mem).map_err(|pf| {
-                    ExecErr::LoadFault(pf.tval)
-                })?;
+                let pa = self
+                    .translate(ea, false, false, mem)
+                    .map_err(|pf| ExecErr::LoadFault(pf.tval))?;
                 let v = match op {
-                    LB => mem.read(pa, 1).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i8 as u64,
-                    LH => mem.read(pa, 2).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i16 as u64,
-                    LW => mem.read(pa, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as i32 as u64,
-                    LD => mem.read(pa, 8).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?,
-                    LBU => mem.read(pa, 1).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
-                    LHU => mem.read(pa, 2).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
-                    LWU => mem.read(pa, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))? as u64,
+                    LB => mem
+                        .read(pa, 1)
+                        .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?
+                        as i8 as u64,
+                    LH => mem
+                        .read(pa, 2)
+                        .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?
+                        as i16 as u64,
+                    LW => mem
+                        .read(pa, 4)
+                        .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?
+                        as i32 as u64,
+                    LD => mem
+                        .read(pa, 8)
+                        .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?,
+                    LBU => mem
+                        .read(pa, 1)
+                        .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?
+                        as u64,
+                    LHU => mem
+                        .read(pa, 2)
+                        .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?
+                        as u64,
+                    LWU => mem
+                        .read(pa, 4)
+                        .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?
+                        as u64,
                     _ => return Err(ExecErr::Illegal(0)),
                 };
                 self.regs[rd as usize] = v;
             }
             Instr::Store { op, rs1, rs2, imm } => {
                 let ea = self.regs[rs1 as usize].wrapping_add(imm as u64);
-                let pa = self.translate(ea, true, false, mem).map_err(|pf| {
-                    ExecErr::StoreFault(pf.tval)
-                })?;
+                let pa = self
+                    .translate(ea, true, false, mem)
+                    .map_err(|pf| ExecErr::StoreFault(pf.tval))?;
                 let v = self.regs[rs2 as usize];
                 match op {
-                    SB => mem.write(pa, 1, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
-                    SH => mem.write(pa, 2, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
-                    SW => mem.write(pa, 4, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
-                    SD => mem.write(pa, 8, v).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SB => mem
+                        .write(pa, 1, v as u64)
+                        .map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SH => mem
+                        .write(pa, 2, v as u64)
+                        .map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SW => mem
+                        .write(pa, 4, v as u64)
+                        .map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
+                    SD => mem
+                        .write(pa, 8, v)
+                        .map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?,
                     _ => return Err(ExecErr::Illegal(0)),
                 }
             }
@@ -456,7 +519,11 @@ impl Rv64Cpu {
                     SLTIU => u64::from(a < (imm as u64)),
                     XORI => a ^ (imm as u64),
                     SRLI => {
-                        if is_srai { ((a as i64) >> shamt) as u64 } else { a >> shamt }
+                        if is_srai {
+                            ((a as i64) >> shamt) as u64
+                        } else {
+                            a >> shamt
+                        }
                     }
                     ORI => a | (imm as u64),
                     ANDI => a & (imm as u64),
@@ -494,29 +561,42 @@ impl Rv64Cpu {
                             // Signed division. Div-by-zero → all ones. Overflow (MIN/-1) → MIN.
                             if b == 0 {
                                 u64::MAX
-                            } else if a == i64::MIN as u64 && b == (i64::MAX as u64).wrapping_add(1) {
+                            } else if a == i64::MIN as u64 && b == (i64::MAX as u64).wrapping_add(1)
+                            {
                                 a
                             } else {
                                 (a as i64).wrapping_div(b as i64) as u64
                             }
                         }
                         DIVU => {
-                            if b == 0 { u64::MAX } else { a / b }
+                            if b == 0 {
+                                u64::MAX
+                            } else {
+                                a / b
+                            }
                         }
                         REM => {
-                            if b == 0 { a } else if a == i64::MIN as u64 && b == 1 { 0 } else {
+                            if b == 0 {
+                                a
+                            } else if a == i64::MIN as u64 && b == 1 {
+                                0
+                            } else {
                                 (a as i64).wrapping_rem(b as i64) as u64
                             }
                         }
                         REMU => {
-                            if b == 0 { a } else { a % b }
+                            if b == 0 {
+                                a
+                            } else {
+                                a % b
+                            }
                         }
                         _ => return Err(ExecErr::Illegal(0)),
                     }
                 } else {
                     match f3 {
-                        0 if !is_sra => a.wrapping_add(b),   // ADD (funct7=0x00)
-                        0 if is_sra => a.wrapping_sub(b),    // SUB (funct7=0x20)
+                        0 if !is_sra => a.wrapping_add(b),     // ADD (funct7=0x00)
+                        0 if is_sra => a.wrapping_sub(b),      // SUB (funct7=0x20)
                         1 => a.rotate_left((b & 0x3f) as u32), // SLL
                         SLT => u64::from((a as i64) < (b as i64)),
                         SLTU => u64::from(a < b),
@@ -534,21 +614,25 @@ impl Rv64Cpu {
             Instr::FenceI => {} // FENCE.I: no-op for simple interpreter (no I-cache)
             Instr::Amo { op, rd, rs1, rs2 } => {
                 let ea = self.regs[rs1 as usize].wrapping_add(0);
-                let pa = self.translate(ea, true, false, mem).map_err(|pf| {
-                    ExecErr::StoreFault(pf.tval)
-                })?;
-                let old = mem.read(pa, 8).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?;
+                let pa = self
+                    .translate(ea, true, false, mem)
+                    .map_err(|pf| ExecErr::StoreFault(pf.tval))?;
+                let old = mem
+                    .read(pa, 8)
+                    .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?;
                 let b = self.regs[rs2 as usize];
 
                 let new = match op {
-                    0b000 => old.wrapping_add(b),   // AMOADD.W
-                    0b001 => b,                     // AMOSWAP.W
-                    0b010 => old,                   // LR.W  (no store)
-                    0b011 => b,                     // SC.W  (store b, success=1)
+                    0b000 => old.wrapping_add(b), // AMOADD.W
+                    0b001 => b,                   // AMOSWAP.W
+                    0b010 => old,                 // LR.W  (no store)
+                    0b011 => b,                   // SC.W  (store b, success=1)
                     _ => return Err(ExecErr::Illegal(0)),
                 };
-                if op != 0b010 { // LR doesn't write memory
-                    mem.write(pa, 8, new).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?;
+                if op != 0b010 {
+                    // LR doesn't write memory
+                    mem.write(pa, 8, new)
+                        .map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?;
                 }
                 self.regs[rd as usize] = match op {
                     0b011 => 1, // SC.W success
@@ -565,11 +649,13 @@ impl Rv64Cpu {
                 let rs1 = ((raw >> 15) & 31) as u8;
                 let rs2 = ((raw >> 20) & 31) as u8;
                 match op {
-                    0b00 => { // C.ADDI (op=00, funct3=000) / C.EBREAK (funct3=000, rs2=00000) / C.NOP
+                    0b00 => {
+                        // C.ADDI (op=00, funct3=000) / C.EBREAK (funct3=000, rs2=00000) / C.NOP
                         if funct3 == 0 && rs1 != 0 && rs2 == 0 && rd != 0 {
                             let imm = (((raw >> 12) & 1) << 5) | (((raw >> 2) & 31) << 0);
                             let imm = sext(imm as u64, 6);
-                            self.regs[rd as usize] = self.regs[rs1 as usize].wrapping_add(imm as u64);
+                            self.regs[rd as usize] =
+                                self.regs[rs1 as usize].wrapping_add(imm as u64);
                             self.pc = pc.wrapping_add(2);
                             return Ok(());
                         }
@@ -579,7 +665,8 @@ impl Rv64Cpu {
                             return Ok(());
                         }
                     }
-                    0b01 => { // C.LI (op=01, rd != 0) / C.ADDI16SP (rd == 0)
+                    0b01 => {
+                        // C.LI (op=01, rd != 0) / C.ADDI16SP (rd == 0)
                         if rd != 0 {
                             let imm = (((raw >> 12) & 1) << 5)
                                 | (((raw >> 6) & 3) << 3)
@@ -602,26 +689,34 @@ impl Rv64Cpu {
                         self.pc = pc.wrapping_add(2);
                         return Ok(());
                     }
-                    0b10 => { // C.LW / C.SW
-                        let imm = (((raw >> 12) & 1) << 5)
-                            | (((raw >> 5) & 7) << 2);
+                    0b10 => {
+                        // C.LW / C.SW
+                        let imm = (((raw >> 12) & 1) << 5) | (((raw >> 5) & 7) << 2);
                         let ea = self.regs[rs1 as usize].wrapping_add((imm as u64) << 2);
-                        let pa = self.translate(ea, false, false, mem).map_err(|pf| ExecErr::LoadFault(pf.tval))?;
+                        let pa = self
+                            .translate(ea, false, false, mem)
+                            .map_err(|pf| ExecErr::LoadFault(pf.tval))?;
                         match funct3 {
-                            0b010 => { // C.LW
-                                let v = mem.read(pa, 4).map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?;
+                            0b010 => {
+                                // C.LW
+                                let v = mem
+                                    .read(pa, 4)
+                                    .map_err(|e: AccessFault| ExecErr::LoadFault(e.addr))?;
                                 self.regs[rd as usize] = v as u64;
                             }
-                            0b011 => { // C.SW
+                            0b011 => {
+                                // C.SW
                                 let v = self.regs[rs2 as usize];
-                                mem.write(pa, 4, v as u64).map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?;
+                                mem.write(pa, 4, v as u64)
+                                    .map_err(|e: AccessFault| ExecErr::StoreFault(e.addr))?;
                             }
                             _ => return Err(ExecErr::Illegal(0)),
                         }
                         self.pc = pc.wrapping_add(2);
                         return Ok(());
                     }
-                    0b11 => { // C.JAL (op=11, funct3=001) / C.JR (op=11, funct3=000, rs1!=0) / C.MV (op=11, funct3=000, rs1=0)
+                    0b11 => {
+                        // C.JAL (op=11, funct3=001) / C.JR (op=11, funct3=000, rs1!=0) / C.MV (op=11, funct3=000, rs1=0)
                         if funct3 == 0b001 {
                             // C.JAL
                             self.regs[1] = pc.wrapping_add(2);
@@ -662,30 +757,52 @@ impl Rv64Cpu {
                     _ => return Err(ExecErr::Illegal(0)),
                 }
             }
-            Instr::Csr { op, rd, rs1, csr, zimm } => {
+            Instr::Csr {
+                op,
+                rd,
+                rs1,
+                csr,
+                zimm,
+            } => {
                 let old = self.csr_read64(csr);
                 match op {
-                    0b001 => { // CSRRW
+                    0b001 => {
+                        // CSRRW
                         self.csr_write64(csr, self.regs[rs1 as usize]);
                     }
-                    0b010 => { // CSRRS
-                        if rs1 != 0 { self.csr_write64(csr, old | self.regs[rs1 as usize]); }
+                    0b010 => {
+                        // CSRRS
+                        if rs1 != 0 {
+                            self.csr_write64(csr, old | self.regs[rs1 as usize]);
+                        }
                     }
-                    0b011 => { // CSRRC
-                        if rs1 != 0 { self.csr_write64(csr, old & !self.regs[rs1 as usize]); }
+                    0b011 => {
+                        // CSRRC
+                        if rs1 != 0 {
+                            self.csr_write64(csr, old & !self.regs[rs1 as usize]);
+                        }
                     }
-                    0b101 => { // CSRRWI
+                    0b101 => {
+                        // CSRRWI
                         self.csr_write64(csr, zimm);
                     }
-                    0b110 => { // CSRRSI
-                        if zimm != 0 { self.csr_write64(csr, old | zimm); }
+                    0b110 => {
+                        // CSRRSI
+                        if zimm != 0 {
+                            self.csr_write64(csr, old | zimm);
+                        }
                     }
-                    0b111 => { // CSRRCI
-                        if zimm != 0 { self.csr_write64(csr, old & !zimm); }
+                    0b111 => {
+                        // CSRRCI
+                        if zimm != 0 {
+                            self.csr_write64(csr, old & !zimm);
+                        }
                     }
                     _ => return Err(ExecErr::Illegal(0)),
                 }
-                if rd != 0 { self.regs[rd as usize] = old; }
+                if rd != 0 {
+                    self.regs[rd as usize] = old;
+                }
             }
         }
         self.pc = pc.wrapping_add(4);

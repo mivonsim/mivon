@@ -1,7 +1,7 @@
 //! Compile file RTL CPU (bisa lebih dari satu — wrapper + picorv32.v) → IrDesign.
 //! Resolve id sinyal port bus dari module top.
 
-use super::{CpuPorts, RtlLinkedCpu};
+use super::CpuPorts;
 use mivon_elaboration::Elaborator;
 use mivon_ir::IrDesign;
 use mivon_parser::lexer::Lexer;

@@ -12,11 +12,11 @@
 //! - snapshot — snapshot/restore state engine RTL + state bus/host
 //! - cpu_core — CpuCore impl, read_signal/signal_names/signal_width/debug_tick
 
-use mivon_ir::{IrDesign, LogicVec, SignalId};
+use mivon_ir::{IrDesign, SignalId};
 use mivon_simulator::debugger::Debugger;
 use mivon_simulator::simulator::{SimulationEngine, SimulationLimit};
 
-use super::{CpuCore, CpuFault, CpuStep, Isa};
+use super::CpuFault;
 use crate::mem::MemoryPort;
 
 /// Versi blob snapshot Direct RTL CPU (`CpuCore::snapshot`) — bump bila
@@ -57,10 +57,10 @@ pub struct CpuPorts {
 }
 
 pub mod compile;
+pub mod cpu_core;
 pub mod engine;
 pub mod snapshot;
 pub mod uart;
-pub mod cpu_core;
 
 use compile::{compile_cpu_rtl, resolve_ports};
 

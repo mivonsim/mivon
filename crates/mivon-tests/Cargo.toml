@@ -5,7 +5,7 @@ edition = "2021"
 description = "Mivon — test suite terpadu (pindahan src/tests, src/edge_tests, src/debug_lexer)"
 
 [dependencies]
-mivon-api = { path = "../mivon-api" }
+mivon-api = { path = "../mivon-api", features = ["formal"] }
 mivon-ir = { path = "../mivon-ir" }
 mivon-core = { path = "../mivon-core" }
 mivon-compiler = { path = "../mivon-compiler" }

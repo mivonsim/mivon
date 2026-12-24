@@ -1,8 +1,6 @@
 //! CSR read/write, trap, mret, pending_interrupt untuk Rv32Cpu.
 
-use crate::cpu::CpuFault;
-
-use super::{CAUSE_BREAKPOINT, CAUSE_ECALL_M, CSR_MCAUSE, CSR_MEPC, CSR_MIP, CSR_MSTATUS, CSR_MTVAL, CSR_MTVEC, IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP, Rv32Cpu};
+use super::{Rv32Cpu, IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP};
 
 impl Rv32Cpu {
     pub(crate) fn trap(&mut self, cause: u64, tval: u64, inst_pc: u64) {
@@ -52,14 +50,38 @@ impl Rv32Cpu {
 
     pub(crate) fn csr_write(&mut self, addr: u64, val: u64) -> bool {
         match addr {
-            0x300 => { self.mstatus = val as u32; true }  // mstatus
-            0x304 => { self.mie = val as u32; true }      // mie
-            0x305 => { self.mtvec = val; true }           // mtvec
-            0x340 => { self.mscratch = val; true }        // mscratch
-            0x341 => { self.mepc = val; true }            // mepc
-            0x342 => { self.mcause = val; true }          // mcause
-            0x343 => { self.mtval = val; true }           // mtval
-            0x344 => { self.mip = val as u32; true }      // mip
+            0x300 => {
+                self.mstatus = val as u32;
+                true
+            } // mstatus
+            0x304 => {
+                self.mie = val as u32;
+                true
+            } // mie
+            0x305 => {
+                self.mtvec = val;
+                true
+            } // mtvec
+            0x340 => {
+                self.mscratch = val;
+                true
+            } // mscratch
+            0x341 => {
+                self.mepc = val;
+                true
+            } // mepc
+            0x342 => {
+                self.mcause = val;
+                true
+            } // mcause
+            0x343 => {
+                self.mtval = val;
+                true
+            } // mtval
+            0x344 => {
+                self.mip = val as u32;
+                true
+            } // mip
             _ => false,
         }
     }

@@ -1,8 +1,8 @@
 //! CpuCore impl (reset, step, pc, set_pc, raise_interrupt, read_reg, isa,
 //! halt_status, snapshot, restore) untuk RtlLinkedCpu.
 
-use super::{CAUSE_ECALL_M, MAX_CYCLES_PER_STEP, RtlLinkedCpu};
 use super::super::{CpuCore, CpuFault, CpuStep, Isa};
+use super::{RtlLinkedCpu, CAUSE_ECALL_M, MAX_CYCLES_PER_STEP};
 use crate::mem::MemoryPort;
 
 impl CpuCore for RtlLinkedCpu {

@@ -169,7 +169,7 @@ fn required_input_width(
         // lsb+k, untuk k in 0..out_rw).
         SirNodeKind::Slice { msb: _, lsb } => {
             let base_w = m.value_width(node.inputs[pos]);
-            (lsb + out_rw).min(base_w)
+            lsb.checked_add(out_rw).unwrap_or(base_w).min(base_w)
         }
         // Buffer: input butuh lebar output.
         SirNodeKind::Buffer => out_rw,

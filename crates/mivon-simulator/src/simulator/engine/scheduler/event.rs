@@ -1115,22 +1115,39 @@ impl SimulationEngine {
                         .collect();
                     results
                 };
-                for result in eval_group {
-                    let writes = result?;
-                    self.apply_parallel_writes(&writes);
-                    // Refresh hanya sinyal yang ditulis grup ini agar grup
-                    // berikutnya melihat nilai terbaru (rantai comb = urutan
-                    // serial). Redirect ke canonical (mirror write_signal):
-                    // storage yang berubah untuk member alias hanyalah
-                    // canonical — tanpa ini grup berikutnya membaca canonical
-                    // basi (regresi vs rebuild penuh).
-                    let ids: Vec<usize> = writes
-                        .iter()
-                        .map(|(id, _, _)| {
-                            self.state.alias_redirect.get(*id).copied().unwrap_or(*id)
-                        })
-                        .collect();
-                    group_snapshot.refresh(&ids, |i| self.state.snapshot_signal(i));
+                for (pid, result) in group.iter().zip(eval_group) {
+                    match result {
+                        Ok(writes) => {
+                            self.apply_parallel_writes(&writes);
+                            let ids: Vec<usize> = writes
+                                .iter()
+                                .map(|(id, _, _)| {
+                                    self.state.alias_redirect.get(*id).copied().unwrap_or(*id)
+                                })
+                                .collect();
+                            group_snapshot.refresh(&ids, |i| self.state.snapshot_signal(i));
+                        }
+                        Err(_) => {
+                            // Fallback serial: jalankan process ini secara
+                            // serial bila parallel eval gagal (mis. HierRef
+                            // yang tak resolvable di sig_info). Hindari fatal.
+                            if let Process::Combinational { body, .. } =
+                                &self.design.top.processes[*pid]
+                            {
+                                let body = body.clone();
+                                self.evaluate_stmt_block(&body)?;
+                                // Refresh snapshot agar kelompok berikutnya
+                                // melihat nilai terbaru (serial write
+                                // langsung ke state, bukan overlay).
+                                let written: Vec<usize> = self
+                                    .comb_access
+                                    .get(*pid)
+                                    .map(|a| a.writes.iter().copied().collect())
+                                    .unwrap_or_else(|| (0..signal_count).collect());
+                                group_snapshot.refresh(&written, |i| self.state.snapshot_signal(i));
+                            }
+                        }
+                    }
                 }
             }
         } else {

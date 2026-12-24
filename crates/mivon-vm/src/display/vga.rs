@@ -1,7 +1,9 @@
 //! `VgaDisplay` — rendering VGA text mode 80x25 ke framebuffer pixel.
 //! Dipisah dari `display.rs` agar satu file = satu tanggung jawab.
 
-use super::config::{DisplayConfig, VGA_BUFFER_SIZE, VGA_CELL_SIZE, VGA_COLS, VGA_ROWS, FONT_W, FONT_H};
+use super::config::{
+    DisplayConfig, FONT_H, FONT_W, VGA_BUFFER_SIZE, VGA_CELL_SIZE, VGA_COLS, VGA_ROWS,
+};
 
 /// VGA text mode display: buffer 80x25 + framebuffer rendering.
 pub struct VgaDisplay {
@@ -981,4 +983,3 @@ const FONT_BITMAP: [[u8; FONT_H]; 128] = [
 // ═══════════════════════════════════════════════════════════════════════════
 // Tests
 // ═══════════════════════════════════════════════════════════════════════════
-

@@ -1,8 +1,9 @@
 //! I/O port (UART COM1, PIC 8259, PIT 8254) untuk X86Cpu.
 
-use super::{COM1_BASE, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD, UART_REGS, X86Cpu};
-use crate::pic::Pic8259;
-use crate::pit::Pit8254;
+use super::{
+    X86Cpu, COM1_BASE, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA, PIT_CH0, PIT_CH1, PIT_CH2,
+    PIT_CMD, UART_REGS,
+};
 
 impl X86Cpu {
     /// Baca I/O port: UART COM1, PIC 8259, PIT 8254; port lain → 0.

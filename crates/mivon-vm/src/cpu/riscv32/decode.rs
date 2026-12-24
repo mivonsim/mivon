@@ -1,7 +1,5 @@
 //! sext, Decoded/Instr enums, decode() untuk Rv32Cpu.
 
-use super::Rv32Cpu;
-
 pub(crate) fn sext(v: u64, bits: u32) -> i64 {
     let shift = 64 - bits;
     ((v << shift) as i64) >> shift

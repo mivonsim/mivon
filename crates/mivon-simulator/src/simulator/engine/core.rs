@@ -3,9 +3,7 @@ use super::SimulationLimit;
 use super::EVENT_COMPACT_THRESHOLD;
 use crate::foreign::ForeignEvent;
 use crate::scheduler::clock_domain::ClockDomain;
-use crate::simulator::engine::profiler::{
-    HotPathPart, ProfileComponent, SystemProfiler,
-};
+use crate::simulator::engine::profiler::{HotPathPart, ProfileComponent, SystemProfiler};
 use crate::simulator::engine::scheduler::delta_scheduler::ParallelRegionScheduler;
 use crate::simulator::parallel::ParallelConfig;
 use crate::simulator::sdf::SdfData;
@@ -982,14 +980,12 @@ impl SimulationEngine {
                     EventKind::EvalProcess(pid) => pid as u64,
                     _ => 0,
                 };
-                trace.record(
-                    crate::simulator::engine::structured_trace::TraceEvent::cpu(
-                        self.state.time as u64,
-                        self.state.time,
-                        "process",
-                        pid,
-                    ),
-                );
+                trace.record(crate::simulator::engine::structured_trace::TraceEvent::cpu(
+                    self.state.time,
+                    self.state.time,
+                    "process",
+                    pid,
+                ));
             }
         }
 

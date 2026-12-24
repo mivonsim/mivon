@@ -17,9 +17,8 @@
 
 use std::collections::HashMap;
 
-use mivon_core::intern::Symbol;
-use mivon_netlist::{CellInstance, CellKind, Netlist, PinConn, PortDir};
-use mivon_tech::liberty::{LibertyCell, LibertyLibrary, LibertyPin};
+use mivon_netlist::Netlist;
+use mivon_tech::liberty::LibertyLibrary;
 
 /// Hasil analisis power (mW).
 #[derive(Debug, Clone, PartialEq)]
@@ -284,11 +283,7 @@ mod tests {
         let _ = nl.add_port(Symbol::intern("y"), PortDir::Output, 1);
         // INV_X1 instance.
         let inv_net = nl.add_net(mivon_core::intern::Symbol::intern("n1"), 1);
-        let mut ci = CellInstance::new(
-            mivon_core::intern::Symbol::intern("u1"),
-            CellKind::Inv,
-            1,
-        );
+        let mut ci = CellInstance::new(mivon_core::intern::Symbol::intern("u1"), CellKind::Inv, 1);
         ci.inputs = vec![mivon_netlist::PinConn {
             net: inv_net,
             pin: "a".into(),

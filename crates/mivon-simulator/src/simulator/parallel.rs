@@ -1080,18 +1080,6 @@ fn write_lvalue_simple(
         IrLValue::HierRef(name) => {
             // Nama interface-flatten (`bus.req` signal = `b.req`).
             let Some(id) = resolve_hier_signal(name.as_str(), sig_info) else {
-                if std::env::var("MIVON_DBG_HIER").is_ok() {
-                    let names: Vec<String> = sig_info
-                        .iter()
-                        .map(|s| s.name.as_str().to_string())
-                        .take(60)
-                        .collect();
-                    eprintln!(
-                        "[DBG-HIER] '{}' not found. signals={}",
-                        name.as_str(),
-                        names.join(", ")
-                    );
-                }
                 return Err(mivon_core::error::SimError::runtime(format!(
                     "hierarchical signal '{}' not found for write (parallel)",
                     name.as_str()

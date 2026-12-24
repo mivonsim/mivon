@@ -6930,6 +6930,7 @@ module tb;
 endmodule
 "#;
     let design = crate::compile_str(source).unwrap();
+    let _ = fs::create_dir_all("/tmp/opencode");
     let path = "/tmp/opencode/test_fsdb_engine.fsdb";
     let _ = fs::remove_file(path);
     {
@@ -6969,6 +6970,7 @@ module tb;
 endmodule
 "#;
     let design = crate::compile_str(source).unwrap();
+    let _ = fs::create_dir_all("/tmp/opencode");
     let path = "/tmp/opencode/test_shm_engine.shm";
     let _ = fs::remove_file(path);
     {

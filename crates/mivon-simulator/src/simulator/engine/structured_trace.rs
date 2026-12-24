@@ -70,7 +70,13 @@ fn json_escape(s: &str) -> String {
 }
 
 impl TraceEvent {
-    pub fn signal(cycle: u64, sim_time: u64, name: &str, before: Option<u64>, after: Option<u64>) -> Self {
+    pub fn signal(
+        cycle: u64,
+        sim_time: u64,
+        name: &str,
+        before: Option<u64>,
+        after: Option<u64>,
+    ) -> Self {
         Self {
             cycle,
             sim_time,
@@ -188,10 +194,7 @@ impl StructuredTrace {
     /// Export ke JSON string.
     pub fn to_json(&self) -> String {
         let mut s = String::from("{\n");
-        s.push_str(&format!(
-            "  \"version\": {},\n",
-            self.header.version
-        ));
+        s.push_str(&format!("  \"version\": {},\n", self.header.version));
         s.push_str(&format!(
             "  \"machine\": \"{}\",\n",
             json_escape(&self.header.machine)
@@ -207,14 +210,8 @@ impl StructuredTrace {
         if let Some(seed) = self.header.seed {
             s.push_str(&format!("  \"seed\": {},\n", seed));
         }
-        s.push_str(&format!(
-            "  \"start_time\": {},\n",
-            self.header.start_time
-        ));
-        s.push_str(&format!(
-            "  \"created_at\": {},\n",
-            self.header.created_at
-        ));
+        s.push_str(&format!("  \"start_time\": {},\n", self.header.start_time));
+        s.push_str(&format!("  \"created_at\": {},\n", self.header.created_at));
         s.push_str("  \"events\": [\n");
         for (i, ev) in self.events.iter().enumerate() {
             if i > 0 {
@@ -235,10 +232,7 @@ impl StructuredTrace {
                     TraceEventKind::Input => "input",
                 }
             ));
-            s.push_str(&format!(
-                "      \"name\": \"{}\",\n",
-                json_escape(&ev.name)
-            ));
+            s.push_str(&format!("      \"name\": \"{}\",\n", json_escape(&ev.name)));
             if let Some(vb) = ev.value_before {
                 s.push_str(&format!("      \"value_before\": {},\n", vb));
             } else {
@@ -260,10 +254,7 @@ impl StructuredTrace {
                 s.push_str("      \"size\": null,\n");
             }
             if let Some(bp) = &ev.backptr {
-                s.push_str(&format!(
-                    "      \"backptr\": \"{}\",\n",
-                    json_escape(bp)
-                ));
+                s.push_str(&format!("      \"backptr\": \"{}\",\n", json_escape(bp)));
             } else {
                 s.push_str("      \"backptr\": null,\n");
             }
@@ -272,14 +263,10 @@ impl StructuredTrace {
             let mut first = true;
             for (k, v) in &ev.metadata {
                 if !first {
-                    s.push_str(",");
+                    s.push(',');
                 }
                 first = false;
-                s.push_str(&format!(
-                    "\"{}\": \"{}\"",
-                    json_escape(k),
-                    json_escape(v)
-                ));
+                s.push_str(&format!("\"{}\": \"{}\"", json_escape(k), json_escape(v)));
             }
             s.push_str("}\n");
             s.push_str("    }");

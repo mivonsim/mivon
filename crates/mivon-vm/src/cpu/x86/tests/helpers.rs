@@ -73,7 +73,7 @@ pub(crate) fn lm_cpu(m: &mut MemoryMap) -> X86Cpu {
     m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD 0x3000
     m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0]  → PT 0x4000
     m.write(0x4000, 8, 3).unwrap(); // PT[0]  → 0x0 present
-    // GDT dengan code segment 64-bit (L-bit set) di selector 0x08.
+                                    // GDT dengan code segment 64-bit (L-bit set) di selector 0x08.
     cpu.gdt_cache = vec![0u8; 16];
     cpu.gdt_cache[13] = 0x9A; // access byte (present, ring 0, code, exec, read)
     cpu.gdt_cache[14] = 0xAF; // limit high + flags: L-bit=1, G=1

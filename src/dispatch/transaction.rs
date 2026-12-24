@@ -20,8 +20,7 @@ pub(crate) fn dispatch_transaction(a: &crate::cli::TransactionArgs) -> ! {
 
                 // Coba parse sebagai TransactionLog JSON object (export_json).
                 // Jika gagal, coba JSON lines (satu transaksi per baris).
-                let log: mivon_vm::transaction::TransactionLog = match serde_json::from_str(&text)
-                {
+                let log: mivon_vm::transaction::TransactionLog = match serde_json::from_str(&text) {
                     Ok(log) => log,
                     Err(_) => {
                         let mut transactions = Vec::new();

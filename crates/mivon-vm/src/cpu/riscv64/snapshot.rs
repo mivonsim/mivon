@@ -2,7 +2,7 @@
 
 use crate::snapshot::{Reader, Writer};
 
-use super::{RV64_SNAPSHOT_VER, Priv, Rv64Cpu};
+use super::{Priv, Rv64Cpu, RV64_SNAPSHOT_VER};
 
 impl Rv64Cpu {
     /// Seluruh state register/CSR/irq/priv/paging/timer di-encode fixed-size (LE).

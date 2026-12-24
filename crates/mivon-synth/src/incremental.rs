@@ -92,9 +92,9 @@ impl<'a> IncrementalSynth<'a> {
 
     /// Deteksi modul yang berubah berdasarkan content_hash.
     fn detect_changed_modules(&mut self) -> Result<HashSet<String>, SimError> {
-        let mut changed = HashSet::new();
+        let changed = HashSet::new();
 
-        for (name, module) in self.db.modules.iter() {
+        for (_name, _module) in self.db.modules.iter() {
             // content_hash disimpan di PrecompiledModule; bandingkan dengan
             // hash saat ini (akan diisi oleh caller melalui set_content_hash).
             // Di sini kita hanya tandai modul yang sudah ditandai changed
@@ -317,7 +317,7 @@ mod tests {
             },
         );
 
-        let mut engine = IncrementalSynth::new(&mut db, "generic", None, "top");
+        let engine = IncrementalSynth::new(&mut db, "generic", None, "top");
         let changed: HashSet<String> = HashSet::from(["sub".to_string()]);
         let affected = engine.compute_affected_region(&changed);
 
@@ -335,7 +335,7 @@ mod tests {
     #[test]
     fn no_change_no_affected() {
         let mut db = PrecompiledDb::open(std::path::Path::new("/tmp/mivon_inc_test2"));
-        let mut engine = IncrementalSynth::new(&mut db, "generic", None, "top");
+        let engine = IncrementalSynth::new(&mut db, "generic", None, "top");
         let changed: HashSet<String> = HashSet::new();
         let affected = engine.compute_affected_region(&changed);
         assert!(

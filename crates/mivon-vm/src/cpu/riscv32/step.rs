@@ -4,13 +4,12 @@
 use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
 use crate::mem::MemoryPort;
 
-use super::{
-    CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ILLEGAL_INSTRUCTION, CAUSE_INST_ACCESS_FAULT,
-    CAUSE_LOAD_ACCESS_FAULT, CAUSE_STORE_ACCESS_FAULT, Rv32Cpu,
-    IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE,
-};
 use super::decode::{decode, Decoded};
 use super::execute::ExecErr;
+use super::{
+    Rv32Cpu, CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ILLEGAL_INSTRUCTION, CAUSE_INST_ACCESS_FAULT,
+    CAUSE_LOAD_ACCESS_FAULT, CAUSE_STORE_ACCESS_FAULT, MSTATUS_MIE,
+};
 
 impl CpuCore for Rv32Cpu {
     fn reset(&mut self) {

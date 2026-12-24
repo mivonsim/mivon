@@ -30,11 +30,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::OnceLock;
 
-use crate::mem::MemoryPort;
 use crate::pic::{Pic8259, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA};
 use crate::pit::{Pit8254, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
 use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
-use mivon_core::intern::Symbol;
 
 pub mod arith;
 pub mod disk;

@@ -448,6 +448,7 @@ impl MirJitCompiler {
     ///
     /// # Safety
     /// `code_ptr` must point to a valid compiled function with the correct signature.
+    #[allow(clippy::unnecessary_mut_passed)]
     pub unsafe fn call_process(
         code_ptr: *const u8,
         signal_vals: &mut [u64],

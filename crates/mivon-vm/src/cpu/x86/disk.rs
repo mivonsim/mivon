@@ -3,7 +3,7 @@
 
 use std::io::{Read, Seek, SeekFrom};
 
-use super::{CpuFault, FLAG_PF, FLAG_SF, FLAG_ZF, X86Cpu};
+use super::{CpuFault, X86Cpu};
 use crate::mem::MemoryPort;
 
 /// Backend disk untuk INT 13h (ISO mentah / image).
@@ -84,13 +84,8 @@ impl X86Disk for FileDisk {
 
 impl X86Cpu {
     /// Baca sektor disk untuk INT 13h (dl = drive, CHS→LBA handled di caller).
-    pub(crate) fn read_disk(
-        &mut self,
-        lba: u64,
-        count: u16,
-        buf: &mut [u8],
-    ) -> Result<(), String> {
-        let mut disk = self.disk.as_deref_mut().ok_or("disk tak tersedia")?;
+    pub(crate) fn read_disk(&mut self, lba: u64, count: u16, buf: &mut [u8]) -> Result<(), String> {
+        let disk = self.disk.as_deref_mut().ok_or("disk tak tersedia")?;
         if self.cd_drive.is_some() {
             // Drive CD: INT 13h AH=42/AH=4B baca dalam blok 2048-byte.
             disk.read_bytes(lba * 2048, buf)
@@ -106,10 +101,10 @@ impl X86Cpu {
     pub(crate) fn read_cd_blocks(
         &mut self,
         lba: u64,
-        count: u16,
+        _count: u16,
         buf: &mut [u8],
     ) -> Result<(), String> {
-        let mut disk = self.disk.as_deref_mut().ok_or("disk tak tersedia")?;
+        let disk = self.disk.as_deref_mut().ok_or("disk tak tersedia")?;
         disk.read_bytes(lba * 2048, buf)
     }
 

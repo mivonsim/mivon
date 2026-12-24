@@ -1333,6 +1333,58 @@ impl SimulationEngine {
         map.get(&Symbol::intern(name)).copied()
     }
 
+    /// Resolve a hierarchical name that ends in one or more struct fields
+    /// (e.g. `a.b.c.tag_valid`) to `(base_signal_id, msb, lsb)` when the
+    /// base prefix is a known flattened signal with struct field info.
+    pub(crate) fn resolve_hier_struct_field(&self, name: &str) -> Option<(usize, usize, usize)> {
+        let parts: Vec<&str> = name.split('.').collect();
+        if parts.len() < 2 {
+            return None;
+        }
+        // Try the longest base prefix that resolves to a signal.
+        for base_len in (1..parts.len()).rev() {
+            let prefix = parts[..base_len].join(".");
+            let Some(sig_id) = self.find_signal(&prefix) else {
+                continue;
+            };
+            let sig = &self.design.top.signals[sig_id];
+            let mut cur_fields = sig.struct_fields.clone();
+            if cur_fields.is_empty() {
+                continue;
+            }
+            let mut offset = 0usize;
+            let mut width = 1usize;
+            let field_parts = &parts[base_len..];
+            let mut ok = true;
+            for (i, seg) in field_parts.iter().enumerate() {
+                let Some(f) = cur_fields.iter().find(|f| f.name.as_str() == *seg).cloned() else {
+                    ok = false;
+                    break;
+                };
+                offset += f.offset;
+                width = f.width.max(1);
+                if i + 1 < field_parts.len() {
+                    let nxt = if f.sub_fields.is_empty() {
+                        // Named typedef nested: sub_fields should already be
+                        // populated at elaboration depth; fallback empty.
+                        Vec::new()
+                    } else {
+                        f.sub_fields.clone()
+                    };
+                    if nxt.is_empty() {
+                        ok = false;
+                        break;
+                    }
+                    cur_fields = nxt;
+                }
+            }
+            if ok {
+                return Some((sig_id, offset + width - 1, offset));
+            }
+        }
+        None
+    }
+
     /// LANG-44: nama instance interface → handle binding virtual interface
     /// (SignalId sinyal pertama di dalam instance), sama dengan
     /// `IrExpr::VifBinding`. Dipakai `vif = iface_inst;` di jalur AST.

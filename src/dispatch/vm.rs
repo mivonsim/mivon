@@ -12,12 +12,10 @@ use mivon_core::error::SimError;
 use super::exit_tool;
 
 pub(crate) fn dispatch_vm(a: &crate::cli::VmArgs) -> ! {
-    let result: Result<(), SimError> = (|| {
-        match &a.cmd {
-            None => dispatch_emu_mode(a),
-            Some(cmd) => dispatch_machine_cmd(a, cmd),
-        }
-    })();
+    let result: Result<(), SimError> = match &a.cmd {
+        None => dispatch_emu_mode(a),
+        Some(cmd) => dispatch_machine_cmd(a, cmd),
+    };
 
     exit_tool(result);
 }
@@ -86,8 +84,8 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         if let Some(boot_path) = &a.boot_iso {
             let bytes = std::fs::read(boot_path)
                 .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
-            let (entry, _loaded) =
-                load_pe(&bytes, &mut memmap).map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
+            let (entry, _loaded) = load_pe(&bytes, &mut memmap)
+                .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
 
             let mut cpu = Rv64Cpu::new();
             let ram_base = resolved.ram_base.unwrap_or(0x8000_0000);
@@ -96,17 +94,17 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             let dtb_addr: u64 = 0x9000_1000;
             let dtb = build_minimal_dtb_riscv64(ram_base, ram_size);
             for (i, b) in dtb.iter().enumerate() {
-                memmap.write(dtb_addr + i as u64, 1, *b as u64).map_err(|e| {
-                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
-                })?;
+                memmap
+                    .write(dtb_addr + i as u64, 1, *b as u64)
+                    .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
             }
             let mut efi_stub = [0u8; 96];
             efi_stub[0..8].copy_from_slice(&0x5453595320494245u64.to_le_bytes()); // "EFI SYST"
             efi_stub[12..16].copy_from_slice(&96u32.to_le_bytes()); // header size
             for (i, b) in efi_stub.iter().enumerate() {
-                memmap.write(efi_st_addr + i as u64, 1, *b as u64).map_err(|e| {
-                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
-                })?;
+                memmap
+                    .write(efi_st_addr + i as u64, 1, *b as u64)
+                    .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
             }
             cpu.reg_write(10, efi_st_addr);
             cpu.reg_write(11, dtb_addr);
@@ -279,9 +277,9 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             let dtb_addr: u64 = 0x9000_1000;
             let dtb = build_minimal_dtb_riscv64(ram_base, ram_size);
             for (i, b) in dtb.iter().enumerate() {
-                memmap.write(dtb_addr + i as u64, 1, *b as u64).map_err(|e| {
-                    SimError::with_diag(DiagCode::InvalidSyntax, e.to_string())
-                })?;
+                memmap
+                    .write(dtb_addr + i as u64, 1, *b as u64)
+                    .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
             }
 
             // Install EFI System Table with Boot Services (untuk EFI stub kernel)
@@ -292,13 +290,13 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
             // ── OpenSBI cold boot stub (M-mode) ──
             // OpenSBI sets up S-mode delegation and jumps to kernel entry in S-mode.
             // a0 = hart id (0 for single hart), a1 = device tree pointer.
-            cpu.write_csr(0x102, 1 << 7);          // sedeleg: delegate timer (bit 7) to S-mode
-            cpu.write_csr(0x104, 1 << 7);          // sie: enable S-mode timer interrupt
-            cpu.write_csr(0x105, entry);           // stvec: trap vector = kernel entry
-            cpu.set_priv_mode(1);                  // run in S-mode
-            cpu.reg_write(10, efi_st_addr);        // a0 = EFI System Table
-            cpu.reg_write(11, dtb_addr);           // a1 = device tree pointer
-            cpu.set_kernel_entry_point(entry);     // Kernel entry untuk ExitBootServices
+            cpu.write_csr(0x102, 1 << 7); // sedeleg: delegate timer (bit 7) to S-mode
+            cpu.write_csr(0x104, 1 << 7); // sie: enable S-mode timer interrupt
+            cpu.write_csr(0x105, entry); // stvec: trap vector = kernel entry
+            cpu.set_priv_mode(1); // run in S-mode
+            cpu.reg_write(10, efi_st_addr); // a0 = EFI System Table
+            cpu.reg_write(11, dtb_addr); // a1 = device tree pointer
+            cpu.set_kernel_entry_point(entry); // Kernel entry untuk ExitBootServices
             cpu.set_pc(entry);
 
             let max_steps = a.max_steps.unwrap_or(50_000);
@@ -320,7 +318,7 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
     let top = a
         .top
         .as_deref()
-        .or(a.config.as_deref().and_then(|_| None))
+        .or(a.config.as_deref().and(None))
         .or(a.rtl_cpu_top.as_deref());
 
     let mhir = if a.targets.is_empty() {
@@ -427,7 +425,12 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         elf_class = Some(hdr.class);
         out_push(
             &mut out,
-            &format!("\nELF loaded: '{}' entry=0x{:x} ({} region(s))\n", path, entry, memmap.regions.len()),
+            &format!(
+                "\nELF loaded: '{}' entry=0x{:x} ({} region(s))\n",
+                path,
+                entry,
+                memmap.regions.len()
+            ),
         );
     }
 
@@ -595,7 +598,10 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                 "--dump-memory: ADDR dan LEN harus hex",
             ));
         };
-        out_push(&mut out, &format!("\nMemory @0x{:x} ({} bytes):\n", addr, len));
+        out_push(
+            &mut out,
+            &format!("\nMemory @0x{:x} ({} bytes):\n", addr, len),
+        );
         let mut cur = addr;
         let mut remain = len;
         while remain > 0 {
@@ -734,7 +740,9 @@ fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Resu
             }
         }
         VmCmd::List(l) => {
-            let list = mgr.list().map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+            let list = mgr
+                .list()
+                .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
             if l.json {
                 println!(
                     "{}",
@@ -945,40 +953,40 @@ fn build_minimal_dtb_riscv64(ram_base: u64, ram_size: u64) -> Vec<u8> {
     struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
     struct_section.extend_from_slice(b"memory\0");
     struct_section.extend_from_slice(&[0u8; 3]); // align to 4
-    // device_type = "memory"
+                                                 // device_type = "memory"
     struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
     struct_section.extend_from_slice(&4u32.to_be_bytes()); // len = 4
     struct_section.extend_from_slice(&add_str!("device_type").to_be_bytes()); // nameoff
     struct_section.extend_from_slice(b"reg\0");
     struct_section.extend_from_slice(&[0u8; 2]); // align
-    // reg = [base, size] (each 8 bytes, big-endian)
+                                                 // reg = [base, size] (each 8 bytes, big-endian)
     struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
     struct_section.extend_from_slice(&16u32.to_be_bytes()); // len = 16
     struct_section.extend_from_slice(&add_str!("reg").to_be_bytes()); // nameoff
     struct_section.extend_from_slice(&ram_base.to_be_bytes()); // base (8 bytes)
     struct_section.extend_from_slice(&ram_size.to_be_bytes()); // size (8 bytes)
-    // FDT_END_NODE
+                                                               // FDT_END_NODE
     struct_section.extend_from_slice(&0x84000000u32.to_be_bytes());
 
     // ── /chosen node ──
     struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
     struct_section.extend_from_slice(b"chosen\0");
     struct_section.extend_from_slice(&[0u8; 3]); // align to 4
-    // bootargs = "console=hvc0 earlycon=sbi"
+                                                 // bootargs = "console=hvc0 earlycon=sbi"
     struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
     let bootargs = b"console=hvc0 earlycon=sbi\0";
     struct_section.extend_from_slice(&(bootargs.len() as u32).to_be_bytes()); // len
     struct_section.extend_from_slice(&add_str!("bootargs").to_be_bytes()); // nameoff
     struct_section.extend_from_slice(bootargs);
     struct_section.extend_from_slice(&[0u8; 3]); // align to 4
-    // FDT_END_NODE
+                                                 // FDT_END_NODE
     struct_section.extend_from_slice(&0x84000000u32.to_be_bytes());
 
     // ── /cpus node ──
     struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
     struct_section.extend_from_slice(b"cpus\0");
     struct_section.extend_from_slice(&[0u8; 3]); // align to 4
-    // #address-cells = 1
+                                                 // #address-cells = 1
     struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
     struct_section.extend_from_slice(&4u32.to_be_bytes()); // len
     struct_section.extend_from_slice(&add_str!("#address-cells").to_be_bytes());
@@ -995,19 +1003,19 @@ fn build_minimal_dtb_riscv64(ram_base: u64, ram_size: u64) -> Vec<u8> {
     struct_section.extend_from_slice(&0x82000001u32.to_be_bytes()); // FDT_BEGIN_NODE
     struct_section.extend_from_slice(b"cpu@0\0");
     struct_section.extend_from_slice(&[0u8; 2]); // align to 4
-    // device_type = "cpu"
+                                                 // device_type = "cpu"
     struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
     struct_section.extend_from_slice(&4u32.to_be_bytes()); // len
     struct_section.extend_from_slice(&add_str!("device_type").to_be_bytes());
     struct_section.extend_from_slice(b"cpu\0");
     struct_section.extend_from_slice(&[0u8; 3]); // align
-    // compatible = "riscv"
+                                                 // compatible = "riscv"
     struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
     struct_section.extend_from_slice(&6u32.to_be_bytes()); // len
     struct_section.extend_from_slice(&add_str!("compatible").to_be_bytes());
     struct_section.extend_from_slice(b"riscv\0");
     struct_section.extend_from_slice(&[0u8; 2]); // align
-    // reg = <0>
+                                                 // reg = <0>
     struct_section.extend_from_slice(&0x83000003u32.to_be_bytes()); // FDT_PROP
     struct_section.extend_from_slice(&4u32.to_be_bytes()); // len
     struct_section.extend_from_slice(&add_str!("reg").to_be_bytes());

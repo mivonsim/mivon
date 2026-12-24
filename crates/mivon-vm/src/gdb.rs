@@ -62,8 +62,7 @@ impl GdbStub {
     /// Bind ke port dan mulai mendengarkan koneksi GDB.
     pub fn listen(&mut self, port: u16) -> Result<(), String> {
         let addr = format!("127.0.0.1:{}", port);
-        let listener = TcpListener::bind(&addr)
-            .map_err(|e| format!("GDB bind {}: {}", addr, e))?;
+        let listener = TcpListener::bind(&addr).map_err(|e| format!("GDB bind {}: {}", addr, e))?;
         listener
             .set_nonblocking(true)
             .map_err(|e| format!("GDB set_nonblocking: {}", e))?;
@@ -145,7 +144,8 @@ impl GdbStub {
                                         let cs = u8::from_str_radix(
                                             std::str::from_utf8(&cs_buf).unwrap_or("00"),
                                             16,
-                                        ).unwrap_or(0);
+                                        )
+                                        .unwrap_or(0);
                                         if checksum == cs {
                                             return Ok(Some(packet.clone()));
                                         } else {

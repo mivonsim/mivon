@@ -51,22 +51,18 @@ impl Grid {
                 format!("grid '{s}' tidak valid — pakai 'WxH', mis. 64x64"),
             ));
         }
-        let cols: usize = parts[0]
-            .parse()
-            .map_err(|_| {
-                SimError::with_diag(
-                    mivon_core::diagnostics::DiagCode::InvalidSyntax,
-                    format!("grid lebar '{}' bukan angka", parts[0]),
-                )
-            })?;
-        let rows: usize = parts[1]
-            .parse()
-            .map_err(|_| {
-                SimError::with_diag(
-                    mivon_core::diagnostics::DiagCode::InvalidSyntax,
-                    format!("grid tinggi '{}' bukan angka", parts[1]),
-                )
-            })?;
+        let cols: usize = parts[0].parse().map_err(|_| {
+            SimError::with_diag(
+                mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                format!("grid lebar '{}' bukan angka", parts[0]),
+            )
+        })?;
+        let rows: usize = parts[1].parse().map_err(|_| {
+            SimError::with_diag(
+                mivon_core::diagnostics::DiagCode::InvalidSyntax,
+                format!("grid tinggi '{}' bukan angka", parts[1]),
+            )
+        })?;
         if cols == 0 || rows == 0 {
             return Err(SimError::with_diag(
                 mivon_core::diagnostics::DiagCode::InvalidSyntax,
@@ -93,14 +89,13 @@ pub struct PlaceRouteResult {
 
 /// Jalankan `mimpl`.
 pub fn run(args: &MimplArgs) -> Result<(), SimError> {
-    let (_session, _design, ir) =
-        crate::open_elaborated(
-            args.targets,
-            args.incdirs,
-            args.defines,
-            args.top,
-            ElaborateMode::AnalysisRecovery,
-        )?;
+    let (_session, _design, ir) = crate::open_elaborated(
+        args.targets,
+        args.incdirs,
+        args.defines,
+        args.top,
+        ElaborateMode::AnalysisRecovery,
+    )?;
 
     let _ = _session;
     let top_name = ir.top.name.as_str().to_string();
@@ -134,10 +129,7 @@ pub fn run(args: &MimplArgs) -> Result<(), SimError> {
     let pr = place_and_route(&res.netlist, &grid, args.seed)?;
 
     // ── Output ──
-    let prefix = args
-        .output
-        .clone()
-        .unwrap_or_else(|| top_name.to_string());
+    let prefix = args.output.clone().unwrap_or_else(|| top_name.to_string());
 
     let routed = emit_routed_mvnet(&pr.netlist);
     let rpath = PathBuf::from(format!("{prefix}.routed.mvnet"));
@@ -177,7 +169,10 @@ pub fn run(args: &MimplArgs) -> Result<(), SimError> {
                 })?;
                 (c, p.clone())
             }
-            None => (mivon_timing::Constraint::default(), "default (10ns)".to_string()),
+            None => (
+                mivon_timing::Constraint::default(),
+                "default (10ns)".to_string(),
+            ),
         };
         let rep = mivon_timing::analyze(nl, &constraint, &mivon_timing::TimingOptions::default());
         let timing_rpt = mivon_timing::render_timing_report(&rep, &cname);
@@ -231,7 +226,9 @@ pub fn place_and_route(
     for net in nl.nets.iter_mut() {
         let Some(dl) = &net.driver else { continue };
         let drv_cell = dl.cell;
-        let Some(drv) = nl.cells[drv_cell].loc else { continue };
+        let Some(drv) = nl.cells[drv_cell].loc else {
+            continue;
+        };
         let mut max_dist = 0usize;
         for load in &net.loads {
             let ld_cell = load.cell;
@@ -260,7 +257,7 @@ pub fn place_and_route(
 fn emit_routed_mvnet(nl: &mivon_netlist::Netlist) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "// Routed by mivon mimpl — DO NOT EDIT");
-    let _ = writeln!(s, "device: {}", "fpga-x7");
+    let _ = writeln!(s, "device: fpga-x7");
     let _ = writeln!(s, "top: {}", nl.name.as_str());
     let _ = writeln!(s);
 
@@ -278,26 +275,12 @@ fn emit_routed_mvnet(nl: &mivon_netlist::Netlist) -> String {
     }
 
     for cell in &nl.cells {
-        let mut line = format!(
-            "inst {:<20} {}",
-            cell.name.as_str(),
-            cell.kind.cell_name()
-        );
+        let mut line = format!("inst {:<20} {}", cell.name.as_str(), cell.kind.cell_name());
         for pin in &cell.inputs {
-            let _ = write!(
-                line,
-                " .{}({})",
-                pin.pin,
-                nl.nets[pin.net].name.as_str()
-            );
+            let _ = write!(line, " .{}({})", pin.pin, nl.nets[pin.net].name.as_str());
         }
         for pin in &cell.outputs {
-            let _ = write!(
-                line,
-                " .{}({})",
-                pin.pin,
-                nl.nets[pin.net].name.as_str()
-            );
+            let _ = write!(line, " .{}({})", pin.pin, nl.nets[pin.net].name.as_str());
         }
         if let Some((r, c, _slot)) = cell.loc {
             let _ = write!(line, " @({},{})", r, c);
@@ -360,7 +343,9 @@ fn emit_place_report(pr: &PlaceRouteResult, top: &str) -> String {
     let _ = writeln!(
         s,
         "Grid:             {}x{} (kapasitas {})",
-        pr.grid.cols, pr.grid.rows, pr.grid.cols * pr.grid.rows
+        pr.grid.cols,
+        pr.grid.rows,
+        pr.grid.cols * pr.grid.rows
     );
     let _ = writeln!(s, "Sel ditempatkan:   {}", pr.placed);
     let _ = writeln!(s, "Net di-routing:    {}", pr.routed_nets);

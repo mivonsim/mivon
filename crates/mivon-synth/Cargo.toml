@@ -13,3 +13,4 @@ mivon-tech = { path = "../mivon-tech" }
 mivon-node-cache = { path = "../mivon-node-cache" }
 serde = { version = "1", features = ["derive"] }
 bincode = "1"
+rayon = "1"

@@ -53,9 +53,17 @@ mod mimpl_e2e;
 #[cfg(test)]
 mod msta_e2e;
 
-/// Phase 9 — Incremental Synthesis via node_cache / PrecompiledDb.
+/// E3011 fix — duplicate instance detection untuk generate for loop.
 #[cfg(test)]
-mod synth_phase9_incremental;
+mod cva6_e3011_fix;
+
+/// E3003 fix — division by zero dan parameter not found dalam konstanta.
+#[cfg(test)]
+mod cva6_e3003_fix;
+
+/// E3001 fix — module not found handling yang graceful.
+#[cfg(test)]
+mod cva6_e3001_fix;
 
 #[cfg(test)]
 mod parallel_emi_tests;

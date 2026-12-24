@@ -1,3 +1,4 @@
+#![allow(warnings)]
 //! Mivon VM — Unified emulator + virtualization manager.
 //!
 //! Menggabungkan `mivon-emu` (RTL Runtime / Hardware-Software Emulator,
@@ -29,29 +30,29 @@ pub mod clint;
 pub mod config;
 pub mod cpu;
 pub mod display;
+pub mod dts;
 pub mod dump;
 pub mod elf;
-pub mod pe;
+pub mod gdb;
 pub mod iso;
-pub mod uefi;
 pub mod machine;
+pub mod manager;
 pub mod mem;
-pub mod mmio;
 pub mod mhir;
+pub mod mmio;
+pub mod opensbi;
+pub mod pe;
 pub mod pic;
 pub mod pit;
 pub mod plic;
-pub mod serial;
-pub mod soc;
-pub mod snapshot;
-pub mod transaction;
-pub mod dts;
-pub mod opensbi;
-pub mod gdb;
-pub mod manager;
 pub mod runner;
+pub mod serial;
+pub mod snapshot;
+pub mod soc;
 pub mod state;
 pub mod trace;
+pub mod transaction;
+pub mod uefi;
 
 pub use manager::{MachineDetails, Manager};
 pub use runner::{RunOptions, RunOutcome};

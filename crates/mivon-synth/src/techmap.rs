@@ -36,8 +36,8 @@ use mivon_core::LogicVal;
 use mivon_netlist::cell::{CellInstance, CellKind, PinConn};
 use mivon_netlist::net::{NetId, Netlist, PortDir};
 use mivon_sir::{ResetSpec, SirModule, SirNodeKind, SirRegister, SirValue};
-use mivon_tech::TechArch;
 use mivon_tech::liberty::LibertyLibrary;
+use mivon_tech::TechArch;
 
 /// Sumber 1-bit: net + (opsional) indeks bit di net vector.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1580,7 +1580,7 @@ impl AsicCells {
                 AsicKind::Inv if inv.is_none() => inv = Some(i),
                 AsicKind::Nand2 if nand2.is_none() => nand2 = Some(i),
                 AsicKind::Nor2 if nor2.is_none() => nor2 = Some(i),
-                _ => {}, // AND2/OR2/XOR2/MUX2 di-compose dari NAND2/NOR2/INV
+                _ => {} // AND2/OR2/XOR2/MUX2 di-compose dari NAND2/NOR2/INV
             }
         }
         for (i, c) in lib.cells.iter().enumerate() {
@@ -1696,9 +1696,7 @@ impl<'a> AsicMapper<'a> {
         let mut reg_q = Vec::with_capacity(sir.registers.len());
         for r in &sir.registers {
             let qbits: Vec<NetId> = (0..r.width)
-                .map(|i| {
-                    nl.add_net(Symbol::intern(&format!("q_{}_{}", r.name.as_str(), i)), 1)
-                })
+                .map(|i| nl.add_net(Symbol::intern(&format!("q_{}_{}", r.name.as_str(), i)), 1))
                 .collect();
             reg_q.push(qbits);
         }
@@ -1776,7 +1774,10 @@ impl<'a> AsicMapper<'a> {
                 };
                 let _ = self.bit_nets.insert((vid, bit), net.net);
                 let _ = placeholder;
-                OneBit { net: net.net, bit: None }
+                OneBit {
+                    net: net.net,
+                    bit: None,
+                }
             }
             SirValue::Reg(reg_idx) => OneBit {
                 net: self.reg_q[*reg_idx][bit],
@@ -1824,19 +1825,13 @@ impl<'a> AsicMapper<'a> {
         // Nama cell library asli untuk setiap primitif, diambil sekali di awal
         // agar komposisi (And2/Or2/Xor2/Mux2) tetap memberi cell Inv internal
         // nama yang benar.
-        let inv_name = self
-            .lib
-            .cells[self.cells.inv.expect("library universal cell")]
+        let inv_name = self.lib.cells[self.cells.inv.expect("library universal cell")]
             .name
             .clone();
-        let nand2_name = self
-            .lib
-            .cells[self.cells.nand2.expect("library universal cell")]
+        let nand2_name = self.lib.cells[self.cells.nand2.expect("library universal cell")]
             .name
             .clone();
-        let nor2_name = self
-            .lib
-            .cells[self.cells.nor2.expect("library universal cell")]
+        let nor2_name = self.lib.cells[self.cells.nor2.expect("library universal cell")]
             .name
             .clone();
         let cell_name_of = |kind: AsicKind| -> Option<&str> {
@@ -1849,12 +1844,8 @@ impl<'a> AsicMapper<'a> {
         };
         match kind {
             AsicKind::Inv => self.cell_inst(AsicKind::Inv, inputs, cell_name_of(kind)),
-            AsicKind::Nand2 => {
-                self.cell_inst(AsicKind::Nand2, inputs, cell_name_of(kind))
-            }
-            AsicKind::Nor2 => {
-                self.cell_inst(AsicKind::Nor2, inputs, cell_name_of(kind))
-            }
+            AsicKind::Nand2 => self.cell_inst(AsicKind::Nand2, inputs, cell_name_of(kind)),
+            AsicKind::Nor2 => self.cell_inst(AsicKind::Nor2, inputs, cell_name_of(kind)),
             AsicKind::And2 => {
                 // And2(a,b) = Inv(Nand2(a,b))
                 let n = self.emit_primitive(AsicKind::Nand2, inputs.clone());
@@ -1869,21 +1860,17 @@ impl<'a> AsicMapper<'a> {
                 // Xor2(a,b) = And2(Or2(a,b), Nand2(a,b))
                 let a = inputs[0];
                 let b = inputs[1];
-                let ab = self.emit_primitive(AsicKind::Nand2, vec![a.clone(), b.clone()]);
-                let aorb = self.emit_primitive(AsicKind::Or2, vec![a.clone(), b.clone()]);
+                let ab = self.emit_primitive(AsicKind::Nand2, vec![a, b]);
+                let aorb = self.emit_primitive(AsicKind::Or2, vec![a, b]);
                 self.emit_primitive(AsicKind::And2, vec![aorb, ab])
             }
             AsicKind::Mux2 => {
                 // Mux2(s,a,b) = Or2(And2(s,a), And2(Inv(s), b))
-                let s = inputs[0].clone();
-                let a = inputs[1].clone();
-                let b = inputs[2].clone();
-                let ns = self.cell_inst(
-                    AsicKind::Inv,
-                    vec![s.clone()],
-                    cell_name_of(AsicKind::Inv),
-                );
-                let sa = self.emit_primitive(AsicKind::And2, vec![s.clone(), a.clone()]);
+                let s = inputs[0];
+                let a = inputs[1];
+                let b = inputs[2];
+                let ns = self.cell_inst(AsicKind::Inv, vec![s], cell_name_of(AsicKind::Inv));
+                let sa = self.emit_primitive(AsicKind::And2, vec![s, a]);
                 let nsb = self.emit_primitive(AsicKind::And2, vec![ns, b]);
                 self.emit_primitive(AsicKind::Or2, vec![sa, nsb])
             }
@@ -1903,10 +1890,12 @@ impl<'a> AsicMapper<'a> {
             AsicKind::Nor2 => self.cells.nor2,
             _ => unreachable!("komposisi akhir selalu Inv/Nand2/Nor2"),
         };
-        let cell_idx = cell_idx.expect("library harus punya sel INV/NAND2/NOR2 (universal)");
+        let _cell_idx = cell_idx.expect("library harus punya sel INV/NAND2/NOR2 (universal)");
         let name = Symbol::intern(&format!("u{}", self.gen_counter));
         self.gen_counter += 1;
-        let out = self.nl.add_net(Symbol::intern(&format!("n{}", self.gen_counter)), 1);
+        let out = self
+            .nl
+            .add_net(Symbol::intern(&format!("n{}", self.gen_counter)), 1);
         let kind_sir = match kind {
             AsicKind::Inv => CellKind::Inv,
             AsicKind::Nand2 => CellKind::Nand2,
@@ -1935,7 +1924,10 @@ impl<'a> AsicMapper<'a> {
             bit: None,
         }];
         self.nl.add_cell(ci);
-        OneBit { net: out, bit: None }
+        OneBit {
+            net: out,
+            bit: None,
+        }
     }
 
     /// Aritmetika per-bit: ripple full-adder dari gate (Add), Sub = A + ~B + 1.
@@ -2005,13 +1997,13 @@ impl<'a> AsicMapper<'a> {
                 let d = self.bit_net(r.d, bit);
                 let name = Symbol::intern(&format!("u{}", self.gen_counter));
                 self.gen_counter += 1;
-                let mut ci = if let Some(rs) = &r.reset {
+                let ci = if let Some(rs) = &r.reset {
                     // Reset terpasang → DffR (c, r, d → q).
                     let rst = self.bit_net(rs.signal, 0);
                     let mut ci = CellInstance::new(
                         name,
                         CellKind::DffR {
-                            reset_value: ((rs.value.to_u64() >> bit) & 1) as u64,
+                            reset_value: ((rs.value.to_u64() >> bit) & 1),
                             polarity: rs.polarity,
                             r#async: rs.r#async,
                         },
@@ -2125,11 +2117,7 @@ impl<'a> AsicMapper<'a> {
 }
 
 /// Tech mapping ASIC: SirModule → netlist sel library Liberty.
-pub fn tech_map_with_library(
-    sir: &SirModule,
-    lib: &LibertyLibrary,
-    cells: AsicCells,
-) -> Netlist {
+pub fn tech_map_with_library(sir: &SirModule, lib: &LibertyLibrary, cells: AsicCells) -> Netlist {
     let mut m = AsicMapper::new(sir, lib, cells);
     m.map_all();
     m.finish()

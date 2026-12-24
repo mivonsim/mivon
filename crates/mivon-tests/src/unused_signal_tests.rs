@@ -149,6 +149,7 @@ fn test_eliminate_keeps_port_map_signal_and_remaps() {
             ])),
             param_map: Arc::new(HashMap::new()),
             type_param_map: Arc::new(HashMap::new()),
+            type_param_struct_fields: Arc::new(HashMap::new()),
             line: 1,
             col: 1,
             attrs: Vec::new(),

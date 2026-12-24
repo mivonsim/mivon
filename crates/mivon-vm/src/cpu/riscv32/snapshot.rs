@@ -2,7 +2,7 @@
 
 use crate::snapshot::{Reader, Writer};
 
-use super::{RV32_SNAPSHOT_VER, Rv32Cpu};
+use super::{Rv32Cpu, RV32_SNAPSHOT_VER};
 
 impl Rv32Cpu {
     /// Seluruh state register/CSR/irq di-encode fixed-size (LE). Counter

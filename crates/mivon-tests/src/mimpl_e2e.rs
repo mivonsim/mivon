@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use mivon_api::tools::mimpl::{self, MimplArgs, place_and_route};
+use mivon_api::tools::mimpl::{self, place_and_route, MimplArgs};
 use mivon_sir;
 use mivon_synth;
 use mivon_tech;
@@ -91,10 +91,7 @@ fn mimpl_tool_writes_routed_and_place_report() {
     let inst_lines: Vec<&str> = mvnet.lines().filter(|l| l.starts_with("inst ")).collect();
     assert!(!inst_lines.is_empty(), "ada setidaknya satu inst");
     for line in &inst_lines {
-        assert!(
-            line.contains('@'),
-            "inst harus punya lokasi @(r,c): {line}"
-        );
+        assert!(line.contains('@'), "inst harus punya lokasi @(r,c): {line}");
     }
     let place_rpt = std::fs::read_to_string(dir.join("counter_mimpl.place.rpt")).unwrap();
     assert!(place_rpt.contains("Place & Route Report"), "place report");
@@ -156,8 +153,7 @@ fn mimpl_deterministic() {
     }
     for (na, nb) in a.nets.iter().zip(b.nets.iter()) {
         assert_eq!(
-            na.wire_delay_ps,
-            nb.wire_delay_ps,
+            na.wire_delay_ps, nb.wire_delay_ps,
             "wire delay net harus deterministik"
         );
     }

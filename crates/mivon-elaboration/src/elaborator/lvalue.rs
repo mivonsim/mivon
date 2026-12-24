@@ -278,11 +278,12 @@ impl Elaborator {
                         let sig = &signals[sid];
                         // Check for multi-dim packed array: packed_dims.len() > 1
                         if sig.packed_dims.len() > 1 {
-                            let outer_elem_width = sig.width / sig.packed_dims[0];
+                            let pd0 = sig.packed_dims[0].max(1);
+                            let outer_elem_width = (sig.width / pd0).max(1);
                             if let Ok(idx) = const_eval_params(bs_index, &self.param_vals) {
                                 let idx = idx as usize;
-                                let lsb = idx * outer_elem_width;
-                                let msb = lsb + outer_elem_width - 1;
+                                let lsb = idx.saturating_mul(outer_elem_width);
+                                let msb = lsb.saturating_add(outer_elem_width).saturating_sub(1);
                                 Ok(IrLValue::RangeSelect(sid, msb, lsb))
                             } else {
                                 let index_expr =
@@ -1098,14 +1099,6 @@ impl Elaborator {
             Expr::MemberAccess { obj, field } => {
                 // Try struct/union field write
                 let hier_name = Self::build_hier_name(obj, field.as_str());
-                if std::env::var("MIVON_DBG_HIER").is_ok() && !hier_name.is_empty() {
-                    let in_sigmap = signal_map.contains_key(&Symbol::intern(&hier_name));
-                    let in_signals = signals.iter().any(|s| s.name.as_str() == hier_name);
-                    eprintln!(
-                        "[DBG-HIER] lvalue hier_name='{}' sigmap={} signals={} obj={:?}",
-                        hier_name, in_sigmap, in_signals, obj
-                    );
-                }
                 if let Some(&sig_id) = signal_map.get(&Symbol::intern(&hier_name)) {
                     return Ok(IrLValue::Signal(sig_id, 0));
                 }
@@ -1406,7 +1399,7 @@ impl Elaborator {
                     match found {
                         Some(f) => {
                             offset += f.offset;
-                            width = f.width;
+                            width = f.width.max(1);
                             last_field = Some(f.clone());
                             if i + 1 < chain.len() {
                                 let mut nxt = f

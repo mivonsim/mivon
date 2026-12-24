@@ -4118,17 +4118,22 @@ version = "0.3.0"
 dependencies = [
  "mivon-core",
  "mivon-ir",
+ "serde",
 ]
 
 [[package]]
 name = "mivon-synth"
 version = "0.3.0"
 dependencies = [
+ "bincode",
  "mivon-core",
  "mivon-ir",
  "mivon-netlist",
+ "mivon-node-cache",
  "mivon-sir",
  "mivon-tech",
+ "rayon",
+ "serde",
 ]
 
 [[package]]
@@ -4155,6 +4160,7 @@ dependencies = [
  "mivon-ir",
  "mivon-mv",
  "mivon-netlist",
+ "mivon-node-cache",
  "mivon-parser",
  "mivon-simulator",
  "mivon-sir",
@@ -4188,6 +4194,7 @@ dependencies = [
  "mivon-ir",
  "mivon-mv",
  "mivon-netlist",
+ "mivon-node-cache",
  "mivon-parser",
  "mivon-simulator",
  "mivon-sir",

@@ -21,23 +21,23 @@ mod extra;
 mod gui;
 mod manage;
 mod rtl;
+mod tcl;
+mod tools;
 mod trace;
 mod transaction;
 mod vm;
-mod tcl;
-mod tools;
 
+pub(crate) use benchmark::*;
+pub(crate) use debug::*;
 pub(crate) use extra::*;
 pub(crate) use gui::*;
 pub(crate) use manage::*;
-pub(crate) use debug::*;
-pub(crate) use benchmark::*;
 pub(crate) use rtl::*;
-pub(crate) use vm::*;
 pub(crate) use tcl::*;
 pub(crate) use tools::*;
 pub(crate) use trace::*;
 pub(crate) use transaction::*;
+pub(crate) use vm::*;
 
 use mivon_core::error::SimError;
 

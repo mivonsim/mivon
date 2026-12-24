@@ -15,15 +15,12 @@
 pub mod csr;
 pub mod decode;
 pub mod execute;
-pub mod step;
 pub mod snapshot;
+pub mod step;
 pub mod tests;
 
-use decode::{decode, Decoded, Instr, sext};
-
-use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
+use crate::cpu::{CpuCore, CpuFault};
 use crate::mem::MemoryPort;
-use crate::snapshot::{Reader, Writer};
 
 const RV64_SNAPSHOT_VER: u8 = 1;
 
@@ -108,7 +105,7 @@ pub struct Rv64Cpu {
     sscratch: u64,
     sie: u64,
     sip: u64,
-    sedeleg: u64,      // S-mode exception delegation
+    sedeleg: u64, // S-mode exception delegation
     satp: u64,
     // Privilege mode (M default saat reset).
     priv_mode: Priv,

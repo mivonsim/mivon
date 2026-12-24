@@ -833,9 +833,11 @@ mod tests {
     fn class_signal_is_error() {
         // SYN-5: sinyal dengan class_name → error
         let mut ir = empty_design();
-        let mut sig = SignalInfo::default();
-        sig.name = Symbol::intern("obj");
-        sig.class_name = Some(Symbol::intern("uvm_object"));
+        let sig = SignalInfo {
+            name: Symbol::intern("obj"),
+            class_name: Some(Symbol::intern("uvm_object")),
+            ..Default::default()
+        };
         ir.top.signals.push(sig);
         let r = check(&ir);
         assert!(
@@ -848,10 +850,12 @@ mod tests {
     fn real_signal_is_error() {
         // SYN-6: sinyal real → error
         let mut ir = empty_design();
-        let mut sig = SignalInfo::default();
-        sig.name = Symbol::intern("r");
-        sig.width = 64;
-        sig.is_real = true;
+        let sig = SignalInfo {
+            name: Symbol::intern("r"),
+            width: 64,
+            is_real: true,
+            ..Default::default()
+        };
         ir.top.signals.push(sig);
         let r = check(&ir);
         assert!(
@@ -864,10 +868,12 @@ mod tests {
     fn multidriver_signal_is_warning() {
         // SYN-7: sinyal multi-driver → warning
         let mut ir = empty_design();
-        let mut sig = SignalInfo::default();
-        sig.name = Symbol::intern("bus");
-        sig.width = 8;
-        sig.multi_driver = true;
+        let sig = SignalInfo {
+            name: Symbol::intern("bus"),
+            width: 8,
+            multi_driver: true,
+            ..Default::default()
+        };
         ir.top.signals.push(sig);
         let r = check(&ir);
         assert!(

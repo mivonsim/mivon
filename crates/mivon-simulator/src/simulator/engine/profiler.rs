@@ -225,6 +225,12 @@ pub struct SystemProfiler {
     total_cycles: u64,
 }
 
+impl Default for SystemProfiler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SystemProfiler {
     pub fn new() -> Self {
         Self {

@@ -1243,6 +1243,8 @@ pub struct IrInstance {
     pub port_map: std::sync::Arc<std::collections::HashMap<Symbol, SignalId>>,
     pub param_map: std::sync::Arc<std::collections::HashMap<Symbol, i64>>,
     pub type_param_map: std::sync::Arc<std::collections::HashMap<Symbol, usize>>,
+    pub type_param_struct_fields:
+        std::sync::Arc<std::collections::HashMap<Symbol, Vec<StructFieldInfo>>>,
     /// Posisi instance di source (untuk diagnostic).
     pub line: usize,
     pub col: usize,

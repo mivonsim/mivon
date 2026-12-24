@@ -1,7 +1,5 @@
 //! sext, Decoded/Instr enums, decode() untuk Rv64Cpu (XLEN=64).
 
-use super::Rv64Cpu;
-
 pub(crate) fn sext(v: u64, bits: u32) -> i64 {
     let shift = 64 - bits;
     ((v << shift) as i64) >> shift
@@ -19,19 +17,68 @@ pub(crate) enum Decoded {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Instr {
-    Lui { rd: u8, imm: u64 },
-    Auipc { rd: u8, imm: u64 },
-    Jal { rd: u8, imm: i64 },
-    Jalr { rd: u8, rs1: u8, imm: i64 },
-    Branch { op: u8, rs1: u8, rs2: u8, imm: i64 },
-    Load { op: u8, rd: u8, rs1: u8, imm: i64 },
-    Store { op: u8, rs1: u8, rs2: u8, imm: i64 },
-    OpImm { op: u8, rd: u8, rs1: u8, imm: i64 },
-    Op { op: u16, rd: u8, rs1: u8, rs2: u8 },
+    Lui {
+        rd: u8,
+        imm: u64,
+    },
+    Auipc {
+        rd: u8,
+        imm: u64,
+    },
+    Jal {
+        rd: u8,
+        imm: i64,
+    },
+    Jalr {
+        rd: u8,
+        rs1: u8,
+        imm: i64,
+    },
+    Branch {
+        op: u8,
+        rs1: u8,
+        rs2: u8,
+        imm: i64,
+    },
+    Load {
+        op: u8,
+        rd: u8,
+        rs1: u8,
+        imm: i64,
+    },
+    Store {
+        op: u8,
+        rs1: u8,
+        rs2: u8,
+        imm: i64,
+    },
+    OpImm {
+        op: u8,
+        rd: u8,
+        rs1: u8,
+        imm: i64,
+    },
+    Op {
+        op: u16,
+        rd: u8,
+        rs1: u8,
+        rs2: u8,
+    },
     Fence,
     FenceI, // FENCE.I (funct3=001, opcode 0x0F)
-    Amo { op: u8, rd: u8, rs1: u8, rs2: u8 },
-    Csr { op: u8, rd: u8, rs1: u8, csr: u64, zimm: u64 },
+    Amo {
+        op: u8,
+        rd: u8,
+        rs1: u8,
+        rs2: u8,
+    },
+    Csr {
+        op: u8,
+        rd: u8,
+        rs1: u8,
+        csr: u64,
+        zimm: u64,
+    },
     C(u16), // compressed instruction (C extension), decoded inline at execute
 }
 

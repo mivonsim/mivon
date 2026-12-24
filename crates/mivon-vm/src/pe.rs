@@ -40,8 +40,14 @@ fn rd_u32_le(d: &[u8], off: usize) -> u32 {
 }
 fn rd_u64_le(d: &[u8], off: usize) -> u64 {
     u64::from_le_bytes([
-        d[off], d[off + 1], d[off + 2], d[off + 3],
-        d[off + 4], d[off + 5], d[off + 6], d[off + 7],
+        d[off],
+        d[off + 1],
+        d[off + 2],
+        d[off + 3],
+        d[off + 4],
+        d[off + 5],
+        d[off + 6],
+        d[off + 7],
     ])
 }
 
@@ -72,7 +78,10 @@ pub fn parse_pe(data: &[u8]) -> Result<PeHeader, String> {
     }
     let opt_magic = rd_u16_le(data, opt_off);
     if opt_magic != PE_OPT_MAGIC_PE32PLUS {
-        return Err(format!("PE: optional header magic 0x{:04x} bukan PE32+", opt_magic));
+        return Err(format!(
+            "PE: optional header magic 0x{:04x} bukan PE32+",
+            opt_magic
+        ));
     }
 
     // PE32+ Optional Header:
@@ -157,7 +166,9 @@ pub fn load_pe(data: &[u8], mem: &mut dyn MemoryPort) -> Result<(u64, Vec<(u64, 
         loaded.push((sec.virtual_address as u64, buf.len() as u64));
     }
 
-    let entry = header.image_base.wrapping_add(header.address_of_entry_point);
+    let entry = header
+        .image_base
+        .wrapping_add(header.address_of_entry_point);
     Ok((entry, loaded))
 }
 
@@ -169,19 +180,20 @@ mod tests {
     fn make_pe64(entry_rva: u64, section_vaddr: u64, payload: &[u8]) -> Vec<u8> {
         // DOS stub (64 byte) + "PE\0\0" @ 0x40
         let mut d = vec![0u8; 0x40 + 4 + 20 + 96 + 40]; // dos + pe + coff + opt + 1 section
-        // DOS stub
-        d[0] = 0x4d; d[1] = 0x5a; // "MZ"
-        // PE signature @ 0x40
+                                                        // DOS stub
+        d[0] = 0x4d;
+        d[1] = 0x5a; // "MZ"
+                     // PE signature @ 0x40
         d[0x40..0x44].copy_from_slice(&PE_MAGIC);
         // COFF header @ 0x44
         d[0x44..0x46].copy_from_slice(&PE_MACHINE_RISCV64.to_le_bytes()); // Machine
         d[0x46..0x48].copy_from_slice(&1u16.to_le_bytes()); // NumberOfSections
         d[0x54..0x56].copy_from_slice(&96u16.to_le_bytes()); // SizeOfOptionalHeader
-        // Optional header PE32+ @ 0x58
+                                                             // Optional header PE32+ @ 0x58
         d[0x58..0x5a].copy_from_slice(&PE_OPT_MAGIC_PE32PLUS.to_le_bytes()); // Magic
         d[0x68..0x6c].copy_from_slice(&(entry_rva as u32).to_le_bytes()); // AddressOfEntryPoint (u32)
         d[0x70..0x78].copy_from_slice(&0x8000_0000u64.to_le_bytes()); // ImageBase
-        // Section table @ 0x58 + 96 = 0xb8
+                                                                      // Section table @ 0x58 + 96 = 0xb8
         let so = 0xb8;
         d[so..so + 8].copy_from_slice(b".text\0\0\0");
         d[so + 8..so + 12].copy_from_slice(&(payload.len() as u32).to_le_bytes()); // VirtualSize
@@ -190,7 +202,7 @@ mod tests {
         let ptr = d.len() as u32;
         d[so + 20..so + 24].copy_from_slice(&ptr.to_le_bytes()); // PointerToRawData (setelah header)
         d[so + 36..so + 40].copy_from_slice(&0x60000020u32.to_le_bytes()); // Characteristics (CODE|EXECUTE|READ)
-        // Section data
+                                                                           // Section data
         d.extend_from_slice(payload);
         d
     }

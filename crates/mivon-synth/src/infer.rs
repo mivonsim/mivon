@@ -556,7 +556,7 @@ mod tests {
 
     #[test]
     fn infer_combinational_process() {
-        let mut ir = IrDesign {
+        let ir = IrDesign {
             top: mivon_ir::IrModule {
                 name: Symbol::intern("comb_only"),
                 signals: vec![
@@ -617,7 +617,7 @@ mod tests {
 
     #[test]
     fn infer_multiple_ff() {
-        let mut ir = IrDesign {
+        let ir = IrDesign {
             top: IrModule {
                 name: Symbol::intern("multi_ff"),
                 signals: vec![
@@ -699,7 +699,7 @@ mod tests {
 
     #[test]
     fn infer_multiple_clocks() {
-        let mut ir = IrDesign {
+        let ir = IrDesign {
             top: IrModule {
                 name: Symbol::intern("multi_clk"),
                 signals: vec![

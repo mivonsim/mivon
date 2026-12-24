@@ -3,7 +3,7 @@
 //! UEFI Boot Services agar kernel PE32+ EFI stub (vmlinux dari ISO
 //! Ubuntu riscv64) bisa boot ke userspace.
 
-use crate::mem::{AccessFault, MemoryMap, MemoryPort};
+use crate::mem::{AccessFault, MemoryPort};
 
 /// EFI System Table signature
 pub const EFI_SYSTEM_TABLE_SIGNATURE: u64 = 0x5453595320494245; // "EFI SYST"
@@ -74,16 +74,16 @@ pub struct EfiTableHeader {
 #[derive(Debug, Clone)]
 pub struct EfiBootServices {
     pub hdr: EfiTableHeader,
-    pub allocate_pages: u64,      // offset 0x08
-    pub free_pages: u64,          // offset 0x10
-    pub get_memory_map: u64,      // offset 0x18
-    pub allocate_pool: u64,       // offset 0x20
-    pub free_pool: u64,           // offset 0x28
-    pub create_event: u64,        // offset 0x30
-    pub set_timer: u64,           // offset 0x38
-    pub wait_for_event: u64,      // offset 0x40
-    pub signal_event: u64,        // offset 0x48
-    pub exit_boot_services: u64,  // offset 0x50
+    pub allocate_pages: u64,     // offset 0x08
+    pub free_pages: u64,         // offset 0x10
+    pub get_memory_map: u64,     // offset 0x18
+    pub allocate_pool: u64,      // offset 0x20
+    pub free_pool: u64,          // offset 0x28
+    pub create_event: u64,       // offset 0x30
+    pub set_timer: u64,          // offset 0x38
+    pub wait_for_event: u64,     // offset 0x40
+    pub signal_event: u64,       // offset 0x48
+    pub exit_boot_services: u64, // offset 0x50
 }
 
 /// EFI System Table (minimal subset)
@@ -146,8 +146,8 @@ impl EfiSystemTable {
     /// Install EFI System Table, Boot Services, dan Runtime Services ke memori.
     /// Membuat trampoline code untuk setiap UEFI service function pointer.
     pub fn install(mem: &mut dyn MemoryPort, base_addr: u64) -> Result<EfiTables, String> {
-        let bs_addr = base_addr + 256;   // Boot Services setelah System Table
-        let rt_addr = bs_addr + 128;     // Runtime Services setelah Boot Services
+        let bs_addr = base_addr + 256; // Boot Services setelah System Table
+        let rt_addr = bs_addr + 128; // Runtime Services setelah Boot Services
         let trampoline_base = bs_addr + 128 + 128; // Trampoline setelah Runtime Services
 
         // ====== Build EFI_TABLE_HEADER ======
@@ -162,7 +162,7 @@ impl EfiSystemTable {
         // ====== Build EFI System Table ======
         let mut st = vec![0u8; 240];
         st[0..24].copy_from_slice(&hdr[0..24]); // header
-        // BootServices pointer at offset 88
+                                                // BootServices pointer at offset 88
         st[88..96].copy_from_slice(&bs_addr.to_le_bytes());
         // RuntimeServices pointer at offset 96
         st[96..104].copy_from_slice(&rt_addr.to_le_bytes());
@@ -220,16 +220,16 @@ impl EfiSystemTable {
         }
 
         // Set function pointers di Boot Services table
-        bs[0x08..0x10].copy_from_slice(&tramp_alloc_pages.to_le_bytes());      // allocate_pages
-        bs[0x10..0x18].copy_from_slice(&tramp_free_pages.to_le_bytes());       // free_pages
-        bs[0x18..0x20].copy_from_slice(&tramp_get_memory_map.to_le_bytes());   // get_memory_map
-        bs[0x20..0x28].copy_from_slice(&tramp_allocate_pool.to_le_bytes());    // allocate_pool
-        bs[0x28..0x30].copy_from_slice(&tramp_free_pool.to_le_bytes());        // free_pool
-        bs[0x30..0x38].copy_from_slice(&tramp_create_event.to_le_bytes());     // create_event
-        bs[0x38..0x40].copy_from_slice(&tramp_set_timer.to_le_bytes());        // set_timer
-        bs[0x40..0x48].copy_from_slice(&tramp_wait_for_event.to_le_bytes());   // wait_for_event
-        bs[0x48..0x50].copy_from_slice(&tramp_signal_event.to_le_bytes());     // signal_event
-        bs[0x50..0x58].copy_from_slice(&tramp_exit_boot_services.to_le_bytes());// exit_boot_services
+        bs[0x08..0x10].copy_from_slice(&tramp_alloc_pages.to_le_bytes()); // allocate_pages
+        bs[0x10..0x18].copy_from_slice(&tramp_free_pages.to_le_bytes()); // free_pages
+        bs[0x18..0x20].copy_from_slice(&tramp_get_memory_map.to_le_bytes()); // get_memory_map
+        bs[0x20..0x28].copy_from_slice(&tramp_allocate_pool.to_le_bytes()); // allocate_pool
+        bs[0x28..0x30].copy_from_slice(&tramp_free_pool.to_le_bytes()); // free_pool
+        bs[0x30..0x38].copy_from_slice(&tramp_create_event.to_le_bytes()); // create_event
+        bs[0x38..0x40].copy_from_slice(&tramp_set_timer.to_le_bytes()); // set_timer
+        bs[0x40..0x48].copy_from_slice(&tramp_wait_for_event.to_le_bytes()); // wait_for_event
+        bs[0x48..0x50].copy_from_slice(&tramp_signal_event.to_le_bytes()); // signal_event
+        bs[0x50..0x58].copy_from_slice(&tramp_exit_boot_services.to_le_bytes()); // exit_boot_services
         Self::write_mem(mem, bs_addr, &bs)?;
 
         // ====== Build EFI Runtime Services ======
@@ -238,7 +238,7 @@ impl EfiSystemTable {
         rt[24..32].copy_from_slice(&EFI_RUNTIME_SERVICES_SIGNATURE.to_le_bytes());
         rt[32..36].copy_from_slice(&(0x00020000u32).to_le_bytes()); // revision
         rt[36..40].copy_from_slice(&(128u32).to_le_bytes()); // header size
-        // Semua fungsi runtime = 0 untuk sekarang
+                                                             // Semua fungsi runtime = 0 untuk sekarang
         Self::write_mem(mem, rt_addr, &rt)?;
 
         Ok(EfiTables {
@@ -275,15 +275,17 @@ pub fn handle_uefi_ecall(
     match a7 {
         UEFI_ALLOCATE_PAGES => {
             // a0 = AllocateType, a1 = Size, a2 = MemoryType, a3 = Memory address pointer
-            let alloc_type = cpu.reg_read(10);
+            let _alloc_type = cpu.reg_read(10);
             let size = cpu.reg_read(11);
-            let mem_type = cpu.reg_read(12);
+            let _mem_type = cpu.reg_read(12);
             let addr_ptr = cpu.reg_read(13);
 
             // Alokasi halaman dari RAM (simplistik: alokasi linear dari 0x1000_0000)
             static mut NEXT_ALLOC_ADDR: u64 = 0x1000_0000;
             let alloc_addr = unsafe { NEXT_ALLOC_ADDR };
-            unsafe { NEXT_ALLOC_ADDR += size.max(0x1000); } // Minimal 4KB
+            unsafe {
+                NEXT_ALLOC_ADDR += size.max(0x1000);
+            } // Minimal 4KB
 
             // Tuliskan alamat ke pointer yang diberikan guest
             let alloc_addr_le = alloc_addr.to_le_bytes();
@@ -296,21 +298,22 @@ pub fn handle_uefi_ecall(
             // a0 = ImageHandle (parent), a1 = DevicePath (PTR), a2 = BufferSize (IN OUT),
             // a3 = Buffer (PTR), a4 = ImageHandle OUT
             let buffer_addr = cpu.reg_read(11);
-            let buffer_size = cpu.reg_read(12);
+            let _buffer_size = cpu.reg_read(12);
             let image_handle_ptr = cpu.reg_read(13);
 
             // Baca PE header untuk dapatkan entry point
             let pe_header_addr = buffer_addr;
             let pe_magic = mem.read(pe_header_addr, 4).unwrap_or(0);
 
-            if pe_magic != 0x00004550 { // "PE\0\0"
+            if pe_magic != 0x00004550 {
+                // "PE\0\0"
                 cpu.reg_write(10, EFI_INVALID_PARAMETER);
                 return Ok(true);
             }
 
             // Baca entry point dari Optional Header (offset 0x18 untuk PE32+)
             let entry_offset = pe_header_addr + 0x18;
-            let entry_point = mem.read(entry_offset, 4).unwrap_or(0);
+            let _entry_point = mem.read(entry_offset, 4).unwrap_or(0);
 
             // Muat section-section PE ke memori
             let num_sections = mem.read(pe_header_addr + 6, 2).unwrap_or(0) as u32;
@@ -320,7 +323,7 @@ pub fn handle_uefi_ecall(
             for i in 0..num_sections {
                 let sec_offset = section_table_addr + i as u64 * 40;
                 let sec_vaddr = mem.read(sec_offset + 12, 4).unwrap_or(0);
-                let sec_vsize = mem.read(sec_offset + 8, 4).unwrap_or(0);
+                let _sec_vsize = mem.read(sec_offset + 8, 4).unwrap_or(0);
                 let sec_raddr = mem.read(sec_offset + 20, 4).unwrap_or(0);
                 let sec_rsize = mem.read(sec_offset + 16, 4).unwrap_or(0);
 
@@ -328,7 +331,11 @@ pub fn handle_uefi_ecall(
                     // Baca data section dari buffer (per 8 byte)
                     for offset in (0..sec_rsize).step_by(8) {
                         let src_addr = buffer_addr + sec_raddr as u64 + offset;
-                        let read_size = if sec_rsize - offset >= 8 { 8 } else { sec_rsize - offset };
+                        let read_size = if sec_rsize - offset >= 8 {
+                            8
+                        } else {
+                            sec_rsize - offset
+                        };
                         let data = mem.read(src_addr, read_size as u8).unwrap_or(0);
                         // Tulis ke memori guest di VirtualAddress (per byte)
                         for (i, byte) in data.to_le_bytes().iter().enumerate() {

@@ -15,7 +15,6 @@ use mivon_elaboration::elaborator::ElaborateMode;
 use mivon_formal::sec::{design_from_module, SecDesign, SecOutcome};
 use mivon_netlist::{CellKind, Netlist, PortDir};
 use mivon_node_cache::filesystem::Layout;
-use mivon_node_cache::precompiled::PrecompiledDb;
 use mivon_synth::prelude::*;
 use mivon_synth::DeviceKind;
 use mivon_tech;
@@ -258,7 +257,7 @@ pub fn check_netlist_equivalence(rtl: &SecDesign, netlist: &Netlist) -> SecOutco
     }
 
     let diff_refs: Vec<&Bool> = diffs.iter().collect();
-    solver.assert(&z3::ast::Bool::or(&diff_refs));
+    solver.assert(z3::ast::Bool::or(&diff_refs));
     match solver.check() {
         SatResult::Unsat => SecOutcome::Equivalent,
         SatResult::Unknown => SecOutcome::Unsupported("solver timeout / inconclusive".to_string()),
@@ -282,13 +281,19 @@ pub fn check_netlist_equivalence(rtl: &SecDesign, netlist: &Netlist) -> SecOutco
 
 /// Jalankan `synth`.
 pub fn run(args: &SynthArgs) -> Result<(), SimError> {
-    let (session, _design, ir) = crate::open_elaborated(
+    let (mut session, _design, ir) = crate::open_elaborated(
         args.targets,
         args.incdirs,
         args.defines,
         args.top,
-        ElaborateMode::AnalysisRecovery,
+        ElaborateMode::StrictSimulation,
     )?;
+    let elab_time_us = session.timing.elab_us;
+    // Lepas AST/cache elaborasi dari memori sebelum synthesis — mencegah RSS
+    // membengkak hingga swap pada desain besar (CVA6).
+    session.release_parse_cache();
+    drop(session);
+    drop(_design);
     let top_name = ir.top.name.as_str().to_string();
 
     // ── Device ──
@@ -662,7 +667,7 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
     section("Synthesis Result");
     print!("{}", emit_summary(nl));
     kv("check score", format!("{:.1}/100", check.overall_score()));
-    kv("elab time", format!("{} µs", session.timing.elab_us));
+    kv("elab time", format!("{} µs", elab_time_us));
 
     // ── Output ──
     let prefix = args.output.clone().unwrap_or_else(|| top_name.to_string());
@@ -707,12 +712,7 @@ pub fn run(args: &SynthArgs) -> Result<(), SimError> {
         let layout = Layout::new(std::env::temp_dir());
         let root = layout.root().join("precompiled").join(&pid);
         let mut db = mivon_node_cache::precompiled::PrecompiledDb::open(&root);
-        let mut inc = mivon_synth::IncrementalSynth::new(
-            &mut db,
-            &args.preset,
-            args.lib.as_deref().and_then(|_| None),
-            &top_name,
-        );
+        let mut inc = mivon_synth::IncrementalSynth::new(&mut db, &args.preset, None, &top_name);
         // TODO: integrasi content_hash detection dari file system change
         // Saat ini semua modul di-cache sebagai "changed" saat pertama kali.
         let results = inc.run()?;

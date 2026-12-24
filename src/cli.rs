@@ -6,6 +6,7 @@ use clap::Subcommand;
 
 /// Subcommands `mivon`.
 #[derive(Subcommand, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum MivonCmd {
     /// Bersihkan node_cache (node_cache/)
     Clean,

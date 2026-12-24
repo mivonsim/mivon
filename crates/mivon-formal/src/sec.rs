@@ -148,11 +148,6 @@ pub fn check_equivalence(a: &SecDesign, b: &SecDesign) -> SecOutcome {
                 Ok(v) => v,
                 Err(e) => return SecOutcome::Unsupported(format!("output {name}: {e}")),
             };
-        let vb =
-            match eval(expr_b, &env, &widths).and_then(|(v, w)| fit_width(v, w, *width, expr_b)) {
-                Ok(v) => v,
-                Err(e) => return SecOutcome::Unsupported(format!("output {name}: {e}")),
-            };
         diffs.push(va.eq(&vb).not());
     }
     let diff_refs: Vec<&z3::ast::Bool> = diffs.iter().collect();
@@ -562,7 +557,6 @@ impl Extract {
         items: &[mivon_ir::IrCaseItem],
         default: &[mivon_ir::IrStmt],
     ) -> Result<(), String> {
-        use mivon_ir::IrStmt;
         let mut assigned: Option<usize> = None;
         let mut branches: Vec<(mivon_ir::IrExpr, mivon_ir::IrExpr)> = Vec::new();
         for item in items {
@@ -585,7 +579,6 @@ impl Extract {
         true_branch: &[mivon_ir::IrStmt],
         false_branch: &[mivon_ir::IrStmt],
     ) -> Result<(), String> {
-        use mivon_ir::IrStmt;
         let mut assigned: Option<usize> = None;
         let true_val = self.case_branch_value(true_branch, &mut assigned)?;
         let false_val = self.case_branch_value(false_branch, &mut assigned)?;
@@ -622,9 +615,11 @@ impl Extract {
                 None => eq,
             });
         }
-        Ok(cond.unwrap_or(mivon_ir::IrExpr::Const(
-            mivon_core::LogicVec::from_u64(0, 1),
-        )))
+        Ok(
+            cond.unwrap_or(mivon_ir::IrExpr::Const(mivon_core::LogicVec::from_u64(
+                0, 1,
+            ))),
+        )
     }
 
     /// Nilai RHS dari satu BlockingAssign ke sinyal; catat sinyal yang di-assign.
@@ -672,9 +667,9 @@ impl Extract {
         assigned: &mut Option<usize>,
     ) -> Result<mivon_ir::IrExpr, String> {
         if body.is_empty() {
-            return Ok(mivon_ir::IrExpr::Const(
-                mivon_core::LogicVec::from_u64(0, 1),
-            ));
+            return Ok(mivon_ir::IrExpr::Const(mivon_core::LogicVec::from_u64(
+                0, 1,
+            )));
         }
         self.case_branch_value(body, assigned)
     }
@@ -686,11 +681,7 @@ impl Extract {
     ) -> mivon_ir::IrExpr {
         let mut acc = default;
         for (cond, val) in branches.into_iter().rev() {
-            acc = mivon_ir::IrExpr::Cond(
-                Box::new(cond),
-                Box::new(val),
-                Box::new(acc),
-            );
+            acc = mivon_ir::IrExpr::Cond(Box::new(cond), Box::new(val), Box::new(acc));
         }
         acc
     }
@@ -759,9 +750,9 @@ impl Extract {
                 Box::new(recur(t)?),
                 Box::new(recur(f)?),
             ),
-            SecExpr::Concat(parts) => SecExpr::Concat(
-                parts.iter().map(|p| recur(p)).collect::<Result<Vec<_>, _>>()?,
-            ),
+            SecExpr::Concat(parts) => {
+                SecExpr::Concat(parts.iter().map(recur).collect::<Result<Vec<_>, _>>()?)
+            }
         })
     }
 }
@@ -929,10 +920,7 @@ fn natural_width(expr: &SecExpr, names: &[String], widths: &[u32]) -> u32 {
         SecExpr::Mux(_, t, f) => {
             natural_width(t, names, widths).max(natural_width(f, names, widths))
         }
-        SecExpr::Concat(parts) => parts
-            .iter()
-            .map(|p| natural_width(p, names, widths))
-            .sum(),
+        SecExpr::Concat(parts) => parts.iter().map(|p| natural_width(p, names, widths)).sum(),
     }
 }
 
@@ -1120,7 +1108,8 @@ pub fn eval(
             let one = z3::ast::BV::from_u64(1, 1);
             let zero = z3::ast::BV::from_u64(0, 1);
             Ok((lv.eq(&rv).ite(&one, &zero), 1))
-        }        SecExpr::Mux(sel, t, f) => {
+        }
+        SecExpr::Mux(sel, t, f) => {
             let (sv, sw) = eval(sel, env, widths)?;
             let (tv, tw) = eval(t, env, widths)?;
             let (fv, fw) = eval(f, env, widths)?;
@@ -1213,7 +1202,12 @@ fn is_signed(expr: &SecExpr) -> bool {
 /// memakai lebar literal IR), BUKAN context width SV — jadi `Add(x8, y8)`
 /// yang dideklarasikan 16 bit tidak mendapat carry ke bit 8 seperti di SV.
 /// Lihat batasan di doc modul.
-pub fn fit_width(v: z3::ast::BV, w: u32, declared: u32, expr: &SecExpr) -> Result<z3::ast::BV, String> {
+pub fn fit_width(
+    v: z3::ast::BV,
+    w: u32,
+    declared: u32,
+    expr: &SecExpr,
+) -> Result<z3::ast::BV, String> {
     if declared == 0 || declared > 64 {
         return Err(format!("lebar output {declared} tidak didukung (1..=64)"));
     }
@@ -1256,9 +1250,7 @@ fn widen_safe(expr: &SecExpr, sign_ext: bool) -> bool {
         }
         SecExpr::Mux(_, t, f) => widen_safe(t, sign_ext) && widen_safe(f, sign_ext),
         SecExpr::Resize(a, _) => widen_safe(a, sign_ext),
-        SecExpr::Concat(parts) => {
-            parts.iter().all(|p| widen_safe(p, sign_ext))
-        }
+        SecExpr::Concat(parts) => parts.iter().all(|p| widen_safe(p, sign_ext)),
         SecExpr::Input(_) | SecExpr::Const(..) | SecExpr::Eq(..) => true,
     }
 }
@@ -2061,6 +2053,7 @@ mod tests {
             port_map: Default::default(),
             param_map: Default::default(),
             type_param_map: Default::default(),
+            type_param_struct_fields: Default::default(),
             line: 1,
             col: 1,
             attrs: Vec::new(),

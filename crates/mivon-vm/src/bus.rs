@@ -24,8 +24,8 @@
 //! Aturan 1 file = 1 tanggung jawab: bus hanya meng-handle routing transaksi,
 //! tidak mengetahui detail internal device.
 
+use crate::mem::{AccessFault, MemoryMap, MemoryPort, RamRegion, RegionKind};
 use mivon_core::intern::Symbol;
-use crate::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind, AccessFault};
 
 /// Jenis transaksi bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

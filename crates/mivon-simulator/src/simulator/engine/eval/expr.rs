@@ -2776,6 +2776,20 @@ impl SimulationEngine {
                     let mut val = self.state.read_signal(sig_id).clone();
                     sanitize_for_2state(&self.design.top.signals, sig_id, &mut val);
                     Ok(val)
+                } else if let Some((sig_id, msb, lsb)) =
+                    self.resolve_hier_struct_field(name.as_str())
+                {
+                    let mut val = self.state.read_signal(sig_id).clone();
+                    sanitize_for_2state(&self.design.top.signals, sig_id, &mut val);
+                    let w = msb - lsb + 1;
+                    let mut out = LogicVec::new(w);
+                    for i in 0..w {
+                        let bit = val.bits.get(lsb + i).copied().unwrap_or(LogicVal::X);
+                        if i < out.bits.len() {
+                            out.bits[i] = bit;
+                        }
+                    }
+                    Ok(out)
                 } else {
                     // Lokasi: posisi terekam terakhir; bila kosong (ekspresi
                     // IR HierRef tanpa posisi) → cari baris yang memuat nama

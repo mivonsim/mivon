@@ -1,8 +1,8 @@
 //! Grup aritmatika, ALU imm, shift, f6/f7, ff, shld/shrd untuk X86Cpu.
 
-use super::{CpuFault, FLAG_CF, FLAG_OF, X86Cpu};
-use super::reg::{FLAG_PF, FLAG_SF, FLAG_ZF};
 use super::ea::ModRm;
+use super::reg::{FLAG_PF, FLAG_SF, FLAG_ZF};
+use super::{CpuFault, X86Cpu, FLAG_CF, FLAG_OF};
 use crate::mem::MemoryPort;
 
 impl X86Cpu {
@@ -18,7 +18,11 @@ impl X86Cpu {
         // mengikuti opsz. REX.W (long mode) naikkan ke 64-bit untuk instruksi
         // wide; instruksi 8-bit dengan REX.W diabaikan (tetap 8-bit).
         let wide = (op & 1) == 1;
-        let opsz = if wide && (self.rex & 0x8) != 0 { 64 } else { opsz };
+        let opsz = if wide && (self.rex & 0x8) != 0 {
+            64
+        } else {
+            opsz
+        };
         let mr = self.fetch8(mem)?;
         let m = ModRm {
             m: mr >> 6,
@@ -44,7 +48,11 @@ impl X86Cpu {
         } else {
             (ea_val, reg_val)
         };
-        let dst = if dst_reg { self.rex_reg(m.r as usize) } else { self.rex_rm(m.rm as usize) };
+        let dst = if dst_reg {
+            self.rex_reg(m.r as usize)
+        } else {
+            self.rex_rm(m.rm as usize)
+        };
         let r = self.arith_apply(opc, a, b, opsz, wide);
         if opc != 7 {
             if dst_reg {

@@ -15,16 +15,14 @@
 pub mod csr;
 pub mod decode;
 pub mod execute;
-pub mod step;
 pub mod snapshot;
+pub mod step;
 pub mod tests;
 
-use decode::{decode, Decoded, Instr, sext};
-use execute::ExecErr;
+use decode::Instr;
 
-use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
+use crate::cpu::{CpuCore, CpuFault};
 use crate::mem::MemoryPort;
-use crate::snapshot::{Reader, Writer};
 
 const RV32_SNAPSHOT_VER: u8 = 1;
 

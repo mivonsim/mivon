@@ -1,14 +1,7 @@
 //! Uji unit interpreter RISC-V RV64IM + Zicsr.
 
-use crate::cpu::Rv64Cpu;
-use crate::cpu::CpuCore;
 use crate::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
 use mivon_core::Symbol;
-use super::{
-    CAUSE_ECALL_S, CAUSE_INST_PAGE_FAULT, CSR_SATP, CSR_SEPC, CSR_SCAUSE, CSR_STVEC,
-    MSTATUS_MIE, MSTATUS_MPIE, MSTATUS_MPP, Priv, SSTATUS_SIE, SSTATUS_SPIE, SSTATUS_SPP,
-};
-use super::execute::{PTE_R, PTE_U, PTE_V, PTE_W, PTE_X};
 
 fn mem(base: u64) -> MemoryMap {
     mem_sized(base, 0x1000)
@@ -16,10 +9,8 @@ fn mem(base: u64) -> MemoryMap {
 
 fn mem_sized(base: u64, size: u64) -> MemoryMap {
     let mut m = MemoryMap::new();
-    m.add(
-        RamRegion::new(Symbol::intern("ram"), base, size, RegionKind::Ram, true).unwrap(),
-    )
-    .unwrap();
+    m.add(RamRegion::new(Symbol::intern("ram"), base, size, RegionKind::Ram, true).unwrap())
+        .unwrap();
     m
 }
 
@@ -37,7 +28,11 @@ fn test_lui() {
     // lui x1, 0x8000: (0x8000<<12) | (rd=1<<7) | 0x37 = 0x800000B7
     w32(&mut m, 0x8000, 0x800000B7);
     cpu.step(&mut m).unwrap();
-    assert_eq!(cpu.read_reg(1), 0x8000_0000, "LUI harus load upper immediate ke x1");
+    assert_eq!(
+        cpu.read_reg(1),
+        0x8000_0000,
+        "LUI harus load upper immediate ke x1"
+    );
     assert_eq!(cpu.pc(), 0x8004, "PC harus maju 4");
 }
 
@@ -64,20 +59,24 @@ fn test_sd_ld() {
     let mut cpu = Rv64Cpu::new();
     cpu.set_pc(0x8000);
     cpu.regs[1] = 0xDEAD_BEEF_CAFEBABEu64; // data
-    cpu.regs[5] = 0x8000;                  // alamat tujuan dalam region RAM
-    // sd x1, 0(x5); ld x2, 0(x5) → x2 = x1 (alamat 0x9000, tidak overlap instruksi di 0x8000/0x8004)
+    cpu.regs[5] = 0x8000; // alamat tujuan dalam region RAM
+                          // sd x1, 0(x5); ld x2, 0(x5) → x2 = x1 (alamat 0x9000, tidak overlap instruksi di 0x8000/0x8004)
     let mut m = mem(0x8000);
     let mut cpu = Rv64Cpu::new();
     cpu.set_pc(0x8000);
     cpu.regs[1] = 0xDEAD_BEEF_CAFEBABEu64; // data
-    cpu.regs[5] = 0x8800;                  // alamat data di dalam region (0x8000..0x9000), tidak overlap instruksi
-    // sd x1, 0(x5): rs2=1, rs1=5, funct3=3, imm=0 → 0x0012B023
+    cpu.regs[5] = 0x8800; // alamat data di dalam region (0x8000..0x9000), tidak overlap instruksi
+                          // sd x1, 0(x5): rs2=1, rs1=5, funct3=3, imm=0 → 0x0012B023
     w32(&mut m, 0x8000, 0x0012B023);
     cpu.step(&mut m).unwrap();
     // ld x2, 0(x5): rs1=5, funct3=3, rd=2, imm=0 → 0x0002B103
     w32(&mut m, 0x8004, 0x0002B103);
     cpu.step(&mut m).unwrap();
-    assert_eq!(cpu.read_reg(2), 0xDEAD_BEEF_CAFEBABEu64, "LD harus baca nilai yang disimpan SD");
+    assert_eq!(
+        cpu.read_reg(2),
+        0xDEAD_BEEF_CAFEBABEu64,
+        "LD harus baca nilai yang disimpan SD"
+    );
 }
 
 #[test]
@@ -204,14 +203,14 @@ fn test_snapshot_roundtrip() {
 #[test]
 fn test_sv39_translate_identity() {
     // Page table Sv39 3-level, semua index = 0 → VA 0x0000_0000 → PA 0x40000.
-    let root = 0x10000u64;  // PML3
-    let l1 = 0x20000u64;    // PDPTE
-    let l0 = 0x30000u64;    // PD
-    let page = 0x40000u64;  // data page
+    let root = 0x10000u64; // PML3
+    let l1 = 0x20000u64; // PDPTE
+    let l0 = 0x30000u64; // PD
+    let page = 0x40000u64; // data page
     let pte_leaf = PTE_V | PTE_R | PTE_W | PTE_X | PTE_U | ((page >> 12) << 10);
 
     let mut m = mem_sized(0x8000, 0x100000); // 1MB, menampung page table di 0x10000+
-    // PML3[0] = PPN(l1) | V
+                                             // PML3[0] = PPN(l1) | V
     m.write(root + 0, 8, (l1 >> 12) << 10 | PTE_V).unwrap();
     // PDPTE[0] = PPN(l0) | V
     m.write(l1 + 0, 8, (l0 >> 12) << 10 | PTE_V).unwrap();
@@ -252,7 +251,10 @@ fn test_sv39_page_fault_not_present() {
     let res = cpu.translate(0, false, true, &m);
     assert!(res.is_err(), "harus page fault saat PTE.V = 0");
     let pf = res.unwrap_err();
-    assert_eq!(pf.cause, CAUSE_INST_PAGE_FAULT, "cause = instruction page fault");
+    assert_eq!(
+        pf.cause, CAUSE_INST_PAGE_FAULT,
+        "cause = instruction page fault"
+    );
 }
 
 #[test]
@@ -296,7 +298,7 @@ fn test_sbi_console_putchar() {
     let mut cpu = Rv64Cpu::new();
     cpu.set_pc(0x8000);
     cpu.priv_mode = Priv::S;
-    cpu.regs[17] = 1;   // a7 = SBI_CONSOLE_PUTCHAR
+    cpu.regs[17] = 1; // a7 = SBI_CONSOLE_PUTCHAR
     cpu.regs[10] = 0x41; // a0 = 'A'
     let res = cpu.sbi_ecall(cpu.regs[10], 0, 0, cpu.regs[17]);
     assert!(res.is_ok(), "SBI putchar harus OK");
@@ -343,7 +345,11 @@ fn test_mul_overflow_64bit() {
     cpu.regs[3] = 2;
     w32(&mut m, 0x8000, 0x023100B3); // MUL x1, x2, x3
     cpu.step(&mut m).unwrap();
-    assert_eq!(cpu.read_reg(1), u64::MAX.wrapping_mul(2), "MUL overflow 64-bit");
+    assert_eq!(
+        cpu.read_reg(1),
+        u64::MAX.wrapping_mul(2),
+        "MUL overflow 64-bit"
+    );
 }
 
 #[test]
@@ -414,9 +420,9 @@ fn test_amoadd() {
     let mut cpu = Rv64Cpu::new();
     cpu.set_pc(0x8000);
     cpu.regs[2] = 0x9000; // address
-    cpu.regs[3] = 5;      // value to add
-    // AMOADD x1, 0(x2): funct7=0x02, rs2=x3(3), rs1=x2(2), funct3=0, rd=x1(1), opcode=0x2F
-    // inst = 0x02<<25 | 3<<20 | 2<<15 | 0<<12 | 1<<7 | 0x2F = 0x043100AF
+    cpu.regs[3] = 5; // value to add
+                     // AMOADD x1, 0(x2): funct7=0x02, rs2=x3(3), rs1=x2(2), funct3=0, rd=x1(1), opcode=0x2F
+                     // inst = 0x02<<25 | 3<<20 | 2<<15 | 0<<12 | 1<<7 | 0x2F = 0x043100AF
     w32(&mut m, 0x8000, 0x043100AF);
     cpu.step(&mut m).unwrap();
     // mem[0x9000] should be 0+5=5, x1 should be old (0)
@@ -433,8 +439,8 @@ fn test_amoswap() {
     cpu.set_pc(0x8000);
     cpu.regs[2] = 0x9000; // address
     cpu.regs[3] = 0xDEAD_BEEF_CAFEBABEu64; // value to swap
-    // AMOSWAP x1, 0(x2): funct7=0x02, rs2=x3, rs1=x2, funct3=1, rd=x1, opcode=0x2F
-    // inst = 0x02<<25 | 3<<20 | 2<<15 | 1<<12 | 1<<7 | 0x2F = 0x043110AF
+                                           // AMOSWAP x1, 0(x2): funct7=0x02, rs2=x3, rs1=x2, funct3=1, rd=x1, opcode=0x2F
+                                           // inst = 0x02<<25 | 3<<20 | 2<<15 | 1<<12 | 1<<7 | 0x2F = 0x043110AF
     w32(&mut m, 0x8000, 0x043110AF);
     cpu.step(&mut m).unwrap();
     let stored = m.read(0x9000, 8).unwrap();
@@ -449,9 +455,9 @@ fn test_lr_sc() {
     let mut cpu = Rv64Cpu::new();
     cpu.set_pc(0x8000);
     cpu.regs[2] = 0x9000; // address
-    cpu.regs[3] = 42;     // value for SC
-    // LR x1, 0(x2): funct7=0x02, rs2=0, rs1=x2, funct3=2, rd=x1, opcode=0x2F
-    // inst = 0x02<<25 | 0<<20 | 2<<15 | 2<<12 | 1<<7 | 0x2F = 0x040120AF
+    cpu.regs[3] = 42; // value for SC
+                      // LR x1, 0(x2): funct7=0x02, rs2=0, rs1=x2, funct3=2, rd=x1, opcode=0x2F
+                      // inst = 0x02<<25 | 0<<20 | 2<<15 | 2<<12 | 1<<7 | 0x2F = 0x040120AF
     w32(&mut m, 0x8000, 0x040120AF);
     cpu.step(&mut m).unwrap();
     assert_eq!(cpu.read_reg(1), 0, "LR x1 = old mem (0)");
@@ -473,8 +479,8 @@ fn test_sbi_ecall_putchar_via_ecall() {
     cpu.set_pc(0x8000);
     cpu.priv_mode = Priv::S;
     cpu.regs[10] = 0x41; // a0 = 'A'
-    cpu.regs[17] = 1;    // a7 = SBI_CONSOLE_PUTCHAR
-    // ecall instruction
+    cpu.regs[17] = 1; // a7 = SBI_CONSOLE_PUTCHAR
+                      // ecall instruction
     w32(&mut m, 0x8000, 0x00000073);
     cpu.step(&mut m).unwrap();
     assert_eq!(cpu.pc(), 0x8004, "PC majun 4 setelah SBI ecall");

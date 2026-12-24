@@ -27,23 +27,22 @@ pub struct MstaArgs<'a> {
     /// Output prefix (default: nama top). Menghasilkan `<prefix>.timing.rpt`
     /// + `<prefix>.area.rpt`.
     pub output: Option<String>,
-/// File constraint `.mcs` (default: period 10ns, delay 0).
-pub constraint: Option<String>,
-/// Jalankan CDC analysis & tulis `<prefix>.cdc.rpt`.
-pub cdc_report: bool,
-pub quiet: bool,
+    /// File constraint `.mcs` (default: period 10ns, delay 0).
+    pub constraint: Option<String>,
+    /// Jalankan CDC analysis & tulis `<prefix>.cdc.rpt`.
+    pub cdc_report: bool,
+    pub quiet: bool,
 }
 
 /// Jalankan `msta`.
 pub fn run(args: &MstaArgs) -> Result<(), SimError> {
-    let (_session, _design, ir) =
-        crate::open_elaborated(
-            args.targets,
-            args.incdirs,
-            args.defines,
-            args.top,
-            ElaborateMode::AnalysisRecovery,
-        )?;
+    let (_session, _design, ir) = crate::open_elaborated(
+        args.targets,
+        args.incdirs,
+        args.defines,
+        args.top,
+        ElaborateMode::AnalysisRecovery,
+    )?;
 
     let _ = _session;
     let top_name = ir.top.name.as_str().to_string();
@@ -76,7 +75,10 @@ pub fn run(args: &MstaArgs) -> Result<(), SimError> {
             })?;
             (c, p.clone())
         }
-        None => (mivon_timing::Constraint::default(), "default (10ns)".to_string()),
+        None => (
+            mivon_timing::Constraint::default(),
+            "default (10ns)".to_string(),
+        ),
     };
     let rep = mivon_timing::analyze(nl, &constraint, &mivon_timing::TimingOptions::default());
     let area = mivon_timing::estimate_area(nl);
@@ -85,10 +87,7 @@ pub fn run(args: &MstaArgs) -> Result<(), SimError> {
     let area_rpt = mivon_timing::render_area_report(&area);
 
     // ── Output ──
-    let prefix = args
-        .output
-        .clone()
-        .unwrap_or_else(|| top_name.to_string());
+    let prefix = args.output.clone().unwrap_or_else(|| top_name.to_string());
 
     let tpath = PathBuf::from(format!("{prefix}.timing.rpt"));
     std::fs::write(&tpath, &timing_rpt).map_err(|e| {
@@ -126,7 +125,10 @@ pub fn run(args: &MstaArgs) -> Result<(), SimError> {
         })?;
         if !args.quiet {
             println!("  CDC report → {}", cpath.display());
-            println!("  CDC domains={} crossings={} violations={}", cdc.domain_count, cdc.crossing_count, cdc.violation_count);
+            println!(
+                "  CDC domains={} crossings={} violations={}",
+                cdc.domain_count, cdc.crossing_count, cdc.violation_count
+            );
         }
     }
 

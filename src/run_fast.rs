@@ -930,8 +930,9 @@ pub(crate) fn run_fast(
         ));
     let mut engine = SimulationEngine::new_with_limit(ir_design, sim_limit);
     engine.report_progress = !cli.quiet;
-    // Lepas heap free (IR cache elaborasi / sisa AST) sebelum simulasi —
+    // Lepas AST yang masih dipegang Elaborator + heap free sebelum simulasi —
     // sim design besar butuh ruang (mesin kecil anti-OOM).
+    drop(elab_opt);
     trim_heap();
 
     // ── SDF Annotation (applies timing delays from Standard Delay Format file) ──
@@ -1315,8 +1316,9 @@ pub(crate) fn run_fast(
     if let Some(trace_path) = &structured_trace_path {
         if let Some(trace) = &debugger.engine.structured_trace {
             let json = trace.to_json();
-            std::fs::write(trace_path, &json)
-                .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("tulis trace: {}", e)))?;
+            std::fs::write(trace_path, &json).map_err(|e| {
+                SimError::with_diag(DiagCode::IoError, format!("tulis trace: {}", e))
+            })?;
             eprintln!("structured trace diekspor: {}", trace_path);
         }
     }

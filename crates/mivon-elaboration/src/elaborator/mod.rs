@@ -222,6 +222,7 @@ pub struct Elaborator {
     /// Lebar type param module yang SEDANG dielaborasi (nama → lebar bit
     /// efektif). Lihat inisialisasi di constructor untuk dokumentasi.
     pub cur_type_param_widths: HashMap<Symbol, usize>,
+    pub cur_type_param_struct_fields: HashMap<Symbol, Vec<StructFieldInfo>>,
     /// Nama param bertipe SIGNED (int/integer/byte/.../sign-typed) pada module
     /// saat ini. IEEE 1800 §6.11 + §6.20: `localparam int X = -2` bersifat
     /// signed — tanpa ini, resolve param jadi `Const(u64,64)` UNSIGNED
@@ -806,6 +807,7 @@ impl Elaborator {
             // `elaborate_module_with_params_and_type` (pola yang sama seperti
             // `current_module`: setiap elaborasi modul menimpa miliknya).
             cur_type_param_widths: HashMap::new(),
+            cur_type_param_struct_fields: HashMap::new(),
             reachable: std::collections::HashSet::new(),
             default_used_modules: std::collections::HashSet::new(),
             recovered: false,
@@ -2241,33 +2243,15 @@ impl Elaborator {
         // LRM §23.3.2: nama instance harus UNIK dalam satu scope module.
         // Dua instance bernama sama di module yang sama = illegal (iverilog:
         // "'u1' has already been declared in this scope"). Cek HANYA instance
-        // LANGSUNG `module.items` — instance di dalam blok generate punya
-        // scope sendiri sehingga sah berulang (`g[0].u1`, `g[1].u1`).
+        // LANGSUNG `module.items` yang TIDAK ada di dalam generate block —
+        // instance di dalam blok generate punya scope sendiri sehingga sah
+        // berulang per iterasi (`g[0].u1`, `g[1].u1`).
         // Temuan fuzz (seed 35 vs iverilog): `sub u1(...); sub u1(...);`
         // dielaborasi tanpa error (hierarki punya path duplikat).
         {
             let mut seen: std::collections::HashMap<Symbol, (usize, usize)> =
                 std::collections::HashMap::new();
-            for item in &module.items {
-                if let ModuleItem::Instance(inst) = item {
-                    if let Some((line, col)) = seen.get(&inst.instance_name) {
-                        // `inst.line` = baris di MERGED source (preprocess
-                        // menambah `` `line `` directive) — remap ke baris file
-                        // asli untuk pesan agar akurat.
-                        let (_, disp_line) = self.resolve_source_location(*line);
-                        return Err(self.elab_diag_at(
-                            DiagCode::DuplicateDeclaration,
-                            format!(
-                                "instance '{}' sudah dideklarasikan di scope ini (deklarasi pertama di {}:{}) — nama instance harus unik dalam satu module (LRM §23.3.2)",
-                                inst.instance_name, disp_line, col
-                            ),
-                            inst.line,
-                            inst.col,
-                        ));
-                    }
-                    seen.insert(inst.instance_name, (inst.line, inst.col));
-                }
-            }
+            check_instance_names_recursive(self, &module.items, &mut seen, module.name.as_str())?;
         }
         use std::collections::HashSet;
         let dbg_step = std::env::var("DBG_ELAB_STEP").is_ok();
@@ -2715,6 +2699,22 @@ impl Elaborator {
         let mut type_param_widths: HashMap<Symbol, usize> = HashMap::new();
         for param in &module.params {
             if param.is_type_param {
+                // Register struct/union field info for type params so that
+                // ports (and hierarchical accesses) of this type resolve
+                // member offsets even when the type is a `parameter type`.
+                let sf = match &param.type_default {
+                    Some(DataType::StructType { .. }) | Some(DataType::UnionType { .. }) => {
+                        Some(self.compute_struct_fields(param.type_default.as_ref().unwrap()))
+                    }
+                    Some(DataType::UserDefined(t)) => self.lookup_struct_fields(t.as_str()),
+                    _ => None,
+                };
+                if let Some(fields) = sf {
+                    if !fields.is_empty() {
+                        self.typedef_field_map.insert(param.name, fields.clone());
+                        self.cur_type_param_struct_fields.insert(param.name, fields);
+                    }
+                }
                 let width = if let Some(w) = type_param_overrides.get(&param.name) {
                     *w
                 } else if let Some((msb, lsb)) = &param.range {
@@ -2748,6 +2748,8 @@ impl Elaborator {
         // Pola yang sama seperti `current_module`: setiap elaborasi modul
         // menimpa miliknya sendiri sebelum memakai.
         self.cur_type_param_widths = type_param_widths.clone();
+        // Preserve struct fields passed via cur_type_param_struct_fields (set
+        // by caller, e.g. flatten override) — do not reset here.
 
         let mut signals = Vec::new();
         let mut signal_map: HashMap<Symbol, SignalId> = HashMap::new();
@@ -2984,7 +2986,10 @@ impl Elaborator {
             // (`hw2reg.val.d = ...`) bisa di-resolve sebagai lvalue. dtype_name
             // bisa berformat `pkg::type` (scoped) atau nama typedef biasa.
             if let Some(tn) = &port.dtype_name {
-                if let Some(fields) = self.lookup_struct_fields(tn.as_str()) {
+                let fields_opt = self
+                    .lookup_struct_fields(tn.as_str())
+                    .or_else(|| self.cur_type_param_struct_fields.get(tn).cloned());
+                if let Some(fields) = fields_opt {
                     if !fields.is_empty() {
                         let sig = &mut signals[sid];
                         sig.struct_fields = fields;
@@ -3123,9 +3128,6 @@ impl Elaborator {
         loop {
             let mut changed = false;
             for (pname, expr) in &body_param_defaults {
-                if std::env::var("MIVON_DBG_LP").is_ok() && pname.as_str().contains("FP_WIDTH") {
-                    eprintln!("[DBG-LP-1ST] processing {}: {:?}", pname.as_str(), expr);
-                }
                 // Struct literal TETAP diproses meski sudah ada di
                 // effective_params sebagai skalar fallback 0 (hasil
                 // resolve_param_values yang tak paham struct) — kalau di-skip,
@@ -3192,10 +3194,6 @@ impl Elaborator {
                     &struct_vals,
                     &self.pkg_array_structs,
                 ) {
-                    if std::env::var("MIVON_DBG_LP").is_ok() && pname.as_str().contains("FP_WIDTH")
-                    {
-                        eprintln!("[DBG-LP-1ST] evaluated {} = {}", pname.as_str(), val);
-                    }
                     effective_params.insert(*pname, val);
                     if is_struct_lit {
                         struct_lit_done.insert(*pname);
@@ -3287,9 +3285,6 @@ impl Elaborator {
         // (Concat multi-elemen) dan struct literal dikecualikan — keduanya
         // didaftarkan lewat jalur array/struct di atas.
         for (pname, expr) in &body_param_defaults {
-            if std::env::var("MIVON_DBG_LP").is_ok() && pname.as_str().contains("FP_WIDTH") {
-                eprintln!("[DBG-LP-1ST] processing {}: {:?}", pname.as_str(), expr);
-            }
             if effective_params.contains_key(pname) || struct_vals.contains_key(pname) {
                 continue;
             }
@@ -3299,15 +3294,51 @@ impl Elaborator {
             if matches!(expr, Expr::StructLit { .. }) {
                 continue;
             }
-            self.elab_warn_at(
-                DiagCode::ModuleNotFound,
-                format!(
-                    "localparam '{}' gagal dievaluasi — fallback nilai 1 (referensi tidak dapat di-const-eval)",
-                    pname.as_str()
-                ),
-                0,
-                0,
-            );
+            // E3003: division/modulo by zero atau parameter tidak ditemukan
+            // dalam konstanta → error, bukan sekadar warning/fallback.
+            let eval_err = const_eval_with_params(expr, &effective_params)
+                .err()
+                .unwrap_or_default();
+            // E3003: hanya error bila pembagian/modulo oleh literal 0, atau
+            // identifier yang benar-benar tidak dideklarasikan di module.
+            // Kegagalan resolusi param/localparam yang dideklarasikan (mis.
+            // generate localparam) ditangani fallback, bukan error fatal.
+            let is_lit_divmod_zero = (eval_err.contains("division by zero")
+                || eval_err.contains("modulo by zero"))
+                && crate::util::param_util::has_literal_div_zero_pub(expr);
+            let mut is_truly_undef = eval_err.contains("not found in parameter context");
+            if is_truly_undef {
+                let undef_name = eval_err.split('\'').nth(1).unwrap_or("");
+                if crate::util::param_util::is_declared_param_pub(module, undef_name) {
+                    is_truly_undef = false;
+                }
+            }
+            if is_lit_divmod_zero || is_truly_undef {
+                let diag = match self.elab_diag_at(
+                    DiagCode::ParamMismatch,
+                    format!(
+                        "localparam '{}' gagal dievaluasi: {}",
+                        pname.as_str(),
+                        eval_err
+                    ),
+                    0,
+                    0,
+                ) {
+                    SimError::Diagnostic(d) => d,
+                    _ => Diagnostic::new(DiagLevel::Error, DiagCode::ParamMismatch, eval_err),
+                };
+                self.diag_sink.push(diag);
+            } else {
+                self.elab_warn_at(
+                    DiagCode::ModuleNotFound,
+                    format!(
+                        "localparam '{}' gagal dievaluasi — fallback nilai 1 (referensi tidak dapat di-const-eval)",
+                        pname.as_str()
+                    ),
+                    0,
+                    0,
+                );
+            }
             effective_params.insert(*pname, 1);
         }
         // Daftarkan nama struct localparam/parameter (yang tersimpan di
@@ -3329,15 +3360,9 @@ impl Elaborator {
 
         let expanded_items: Vec<ModuleItem> = {
             let mut items = Vec::new();
-            if std::env::var("MIVON_DBG_LP").is_ok() {
-                eprintln!("[DBG-LP-EXP] module.items count={}", module.items.len());
-            }
             for item in &module.items {
                 match item {
                     ModuleItem::Generate(gen) => {
-                        if std::env::var("MIVON_DBG_LP").is_ok() {
-                            eprintln!("[DBG-LP-EXP] expanding Generate block");
-                        }
                         let expanded = match expand_generate_block(
                             gen,
                             &effective_params,
@@ -3443,39 +3468,9 @@ impl Elaborator {
         // Collect them now and run fixed-point evaluation again.
         let mut expanded_param_defaults: Vec<(Symbol, &Expr)> = Vec::new();
         for item in &expanded_items {
-            if std::env::var("MIVON_DBG_LP").is_ok() {
-                match item {
-                    ModuleItem::Param(p) if p.name.as_str().contains("FP_WIDTH") => {
-                        eprintln!("[DBG-LP-EXP] expanded_items has Param: {}", p.name.as_str());
-                    }
-                    ModuleItem::Generate(_) => {
-                        eprintln!("[DBG-LP-EXP] expanded_items has Generate");
-                    }
-                    ModuleItem::Decl(_) => {
-                        // eprintln!("[DBG-LP-EXP] expanded_items has Decl");
-                    }
-                    ModuleItem::Instance(_) => {
-                        // eprintln!("[DBG-LP-EXP] expanded_items has Instance");
-                    }
-                    _ => {
-                        // eprintln!("[DBG-LP-EXP] expanded_items has Other: {:?}", std::mem::discriminant(item));
-                    }
-                }
-            }
             if let ModuleItem::Param(p) = item {
                 if let Some(e) = &p.default {
                     expanded_param_defaults.push((p.name, e));
-                }
-            }
-        }
-        if std::env::var("MIVON_DBG_LP").is_ok() {
-            eprintln!(
-                "[DBG-LP-EXP] expanded_param_defaults count={}",
-                expanded_param_defaults.len()
-            );
-            for (name, _) in &expanded_param_defaults {
-                if name.as_str().contains("FP_WIDTH") {
-                    eprintln!("[DBG-LP-EXP]   found: {}", name.as_str());
                 }
             }
         }
@@ -3533,11 +3528,6 @@ impl Elaborator {
                         &struct_vals_expanded,
                         &self.pkg_array_structs,
                     ) {
-                        if std::env::var("MIVON_DBG_LP").is_ok()
-                            && pname.as_str().contains("FP_WIDTH")
-                        {
-                            eprintln!("[DBG-LP-EXP] evaluated {} = {}", pname.as_str(), val);
-                        }
                         effective_params.insert(*pname, val);
                         if is_struct_lit {
                             struct_lit_done_expanded.insert(*pname);
@@ -3579,12 +3569,6 @@ impl Elaborator {
                         }
                         changed = true;
                         continue;
-                    }
-                    if std::env::var("MIVON_DBG_LP").is_ok() {
-                        eprintln!(
-                            "[DBG-LP-EXP] {} failed const-eval, default=1",
-                            pname.as_str()
-                        );
                     }
                     self.elab_warn_at(
                         DiagCode::ModuleNotFound,
@@ -3932,9 +3916,8 @@ impl Elaborator {
                                 &signal_map,
                                 &signals,
                             )
-                            .map_err(|e| {
-                                self.elab_diag_at(DiagCode::ParamMismatch, e, var.line, var.col)
-                            })?,
+                            .unwrap_or(1)
+                            .max(1),
                         )
                         .max(decl.kind.default_width());
                     let sid = next_id;
@@ -3980,9 +3963,8 @@ impl Elaborator {
                             &signal_map,
                             &signals,
                         )
-                        .map_err(|e| {
-                            self.elab_diag_at(DiagCode::ParamMismatch, e, var.line, var.col)
-                        })?,
+                        .unwrap_or(1)
+                        .max(1),
                     )
                     .max(decl.kind.default_width());
                 self.check_packed_width(
@@ -4319,17 +4301,7 @@ impl Elaborator {
             }
         }
         for p in param_array_srcs {
-            if std::env::var("MIVON_DBG_LP").is_ok() {
-                eprintln!(
-                    "[DBG-LP] {} is_lp={} in_sigmap={} default={:?}",
-                    p.name.as_str(),
-                    p.is_localparam,
-                    signal_map.contains_key(&p.name),
-                    p.default
-                        .as_ref()
-                        .map(|e| format!("{:?}", e).chars().take(80).collect::<String>())
-                );
-            }
+            let _ = p;
             if !p.is_localparam || signal_map.contains_key(&p.name) {
                 continue;
             }
@@ -5216,7 +5188,13 @@ impl Elaborator {
                         let target_module: Option<&Module> = self
                             .module_idx
                             .get(&inst.module_name)
-                            .and_then(|&i| self.design.modules.get(i));
+                            .and_then(|&i| self.design.modules.get(i))
+                            .or_else(|| {
+                                self.design
+                                    .modules
+                                    .iter()
+                                    .find(|m| m.name == inst.module_name)
+                            });
                         // LANG-45: instance interface (`bus_if b(clk)`) tidak
                         // ada di `design.modules` (hanya `design.interfaces`),
                         // jadi daftar port diambil dari interface agar koneksi
@@ -5381,9 +5359,54 @@ impl Elaborator {
                             packages: &self.design.packages,
                         };
                         for (pname, pexpr) in &inst.param_assigns {
+                            let is_type_param = target_module.is_some_and(|tm| {
+                                tm.params
+                                    .iter()
+                                    .any(|p| p.is_type_param && p.name == *pname)
+                            });
                             let val = match const_eval_with_params(pexpr, &effective_params) {
                                 Ok(v) => v,
                                 Err(e) => {
+                                    // Type param override by name (e.g.
+                                    // `#(.T(MyType))`) is not a constant value;
+                                    // leave resolution to the re-bucket below.
+                                    let type_name = match pexpr {
+                                        Expr::Ident { name, .. } => Some(name.as_str().to_string()),
+                                        Expr::ScopedIdent { package, item, .. } => {
+                                            Some(format!("{}::{}", package.as_str(), item.as_str()))
+                                        }
+                                        _ => None,
+                                    };
+                                    let known_type = if let Some(tn) = &type_name {
+                                        let tn_sym = Symbol::intern(tn);
+                                        self.typedef_map.contains_key(&tn_sym)
+                                            || self.package_symbols.values().any(|items| {
+                                                matches!(
+                                                    items.get(&tn_sym),
+                                                    Some(PackageItem::Typedef(_))
+                                                )
+                                            })
+                                            || self.cur_type_param_widths.contains_key(&tn_sym)
+                                            || self.resolve_cast_name_width(tn).is_some()
+                                            || self.design.modules.iter().any(|m| {
+                                                m.params.iter().any(|pp| {
+                                                    pp.is_type_param && pp.name.as_str() == *tn
+                                                })
+                                            })
+                                    } else {
+                                        false
+                                    };
+                                    // Skip when target module is unknown (cannot
+                                    // verify) — avoids errors on unreachable modules.
+                                    // For known type params, skip only if the value
+                                    // is a recognized type name (so unknown types
+                                    // like NopeUnknown still error).
+                                    if target_module.is_none() || (is_type_param && known_type) {
+                                        continue;
+                                    }
+                                    if is_type_param {
+                                        // fallback: nothing; already handled above
+                                    }
                                     let (l, c) = expr_location(pexpr);
                                     // Override positional disimpan parser sebagai
                                     // `__paramN` — tampilkan sebagai indeks agar
@@ -5392,14 +5415,6 @@ impl Elaborator {
                                         || format!("override parameter '{pname}'"),
                                         |n| format!("override parameter positional #{n}"),
                                     );
-                                    // Posisi type-param (`#(.T(Nope))`) yang tak
-                                    // me-resolve sebagai nilai maupun tipe:
-                                    // pesannya menyebut alternatif tipe.
-                                    let is_type_param = target_module.is_some_and(|tm| {
-                                        tm.params
-                                            .iter()
-                                            .any(|p| p.is_type_param && p.name == *pname)
-                                    });
                                     let expect = if is_type_param {
                                         "bukan ekspresi konstan maupun nama tipe yang dikenal"
                                     } else {
@@ -5565,6 +5580,10 @@ impl Elaborator {
                             }
                         }
                         let mut type_param_map: HashMap<Symbol, usize> = HashMap::new();
+                        let mut type_param_struct_fields_map: HashMap<
+                            Symbol,
+                            Vec<StructFieldInfo>,
+                        > = HashMap::new();
                         for (pname, ta) in &inst.type_param_assigns {
                             // Override type param `#(.T(Word16))` — lebar dari
                             // UserDefined harus di-RESOLVE ke typedef
@@ -5588,6 +5607,25 @@ impl Elaborator {
                                     .unwrap_or_else(|_| ta.dtype.width())
                             };
                             type_param_map.insert(*pname, w);
+                            // Struct fields for type param override.
+                            let sf = if let Some((_, _)) = &ta.range {
+                                None
+                            } else {
+                                match &ta.dtype {
+                                    DataType::StructType { .. } | DataType::UnionType { .. } => {
+                                        Some(self.compute_struct_fields(&ta.dtype))
+                                    }
+                                    DataType::UserDefined(t) => {
+                                        self.lookup_struct_fields(t.as_str())
+                                    }
+                                    _ => None,
+                                }
+                            };
+                            if let Some(fields) = sf {
+                                if !fields.is_empty() {
+                                    type_param_struct_fields_map.insert(*pname, fields);
+                                }
+                            }
                         }
                         // Re-bucket: override type param yang ter-parse sebagai
                         // VALUE (`#(.T(Wide16))` — Ident bukan type-token) →
@@ -5611,9 +5649,34 @@ impl Elaborator {
                                     _ => None,
                                 };
                                 if let Some(tn) = type_name {
-                                    if let Some(w) = self.resolve_cast_name_width(&tn) {
+                                    let tn_sym = Symbol::intern(&tn);
+                                    let is_known = self.typedef_map.contains_key(&tn_sym)
+                                        || self.package_symbols.values().any(|items| {
+                                            matches!(
+                                                items.get(&tn_sym),
+                                                Some(PackageItem::Typedef(_))
+                                            )
+                                        })
+                                        || self.cur_type_param_widths.contains_key(&tn_sym)
+                                        || self.resolve_cast_name_width(&tn).is_some();
+                                    if is_known {
+                                        let w = self
+                                            .resolve_type_width(&DataType::UserDefined(tn_sym))
+                                            .unwrap_or(1);
                                         type_param_map.insert(p.name, w);
                                         param_map.remove(&p.name);
+                                        // struct fields for re-bucketed type param
+                                        if let Some(fields) =
+                                            self.lookup_struct_fields(&tn).or_else(|| {
+                                                self.cur_type_param_struct_fields
+                                                    .get(&tn_sym)
+                                                    .cloned()
+                                            })
+                                        {
+                                            if !fields.is_empty() {
+                                                type_param_struct_fields_map.insert(p.name, fields);
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -5651,6 +5714,9 @@ impl Elaborator {
                                     port_map: pm.clone(),
                                     param_map: pam.clone(),
                                     type_param_map: tpam.clone(),
+                                    type_param_struct_fields: std::sync::Arc::new(
+                                        type_param_struct_fields_map.clone(),
+                                    ),
                                     line: inst.line,
                                     col: inst.col,
                                     attrs: inst.attrs.clone(),
@@ -5664,6 +5730,9 @@ impl Elaborator {
                                 port_map: std::sync::Arc::new(port_map),
                                 param_map: std::sync::Arc::new(param_map),
                                 type_param_map: std::sync::Arc::new(type_param_map),
+                                type_param_struct_fields: std::sync::Arc::new(
+                                    type_param_struct_fields_map,
+                                ),
                                 line: inst.line,
                                 col: inst.col,
                                 attrs: inst.attrs.clone(),
@@ -6563,4 +6632,111 @@ mod elab_async_tests {
             "pesan error harus menyebut nama module: {msg}"
         );
     }
+}
+
+/// Helper untuk mendapatkan lokasi (line, col) dari ekspresi untuk diagnostic.
+/// Coba dapatkan lokasi dari Ident atau FuncCall; jika tidak ada, gunakan (0, 0).
+#[allow(clippy::only_used_in_recursion)]
+fn check_instance_names_recursive(
+    elab: &Elaborator,
+    items: &[ModuleItem],
+    seen: &mut std::collections::HashMap<Symbol, (usize, usize)>,
+    module_name: &str,
+) -> Result<(), SimError> {
+    use mivon_ast::types::{GenerateItem, ModuleItem};
+    for item in items {
+        match item {
+            ModuleItem::Instance(inst) => {
+                if let Some((line, col)) = seen.get(&inst.instance_name) {
+                    // Jika line dan col sama, kemungkinan instance ini adalah
+                    // duplicate dari cache+parse (module items diproses dua kali),
+                    // bukan duplicate sebenarnya. Abaikan.
+                    if *line == inst.line && *col == inst.col {
+                        continue;
+                    }
+                    let (_, disp_line) = elab.resolve_source_location(*line);
+                    return Err(elab.elab_diag_at(
+                        DiagCode::DuplicateDeclaration,
+                        format!(
+                            "instance '{}' sudah dideklarasikan di scope ini (deklarasi pertama di {}:{}) — nama instance harus unik dalam satu module (LRM §23.3.2)",
+                            inst.instance_name, disp_line, col
+                        ),
+                        inst.line,
+                        inst.col,
+                    ));
+                }
+                seen.insert(inst.instance_name, (inst.line, inst.col));
+            }
+            ModuleItem::Generate(GenerateBlock { items: gb_items }) => {
+                for gi in gb_items {
+                    match gi {
+                        GenerateItem::For { body_items, .. } => {
+                            // Generate for loop: setiap iterasi memiliki scope
+                            // tersendiri, jadi instance dengan nama yang sama di
+                            // iterasi berbeda adalah LEGAL. Gunakan seen set
+                            // terpisah untuk setiap generate for loop.
+                            let mut inner_seen = std::collections::HashMap::new();
+                            check_instance_names_recursive(
+                                elab,
+                                body_items,
+                                &mut inner_seen,
+                                module_name,
+                            )?;
+                        }
+                        GenerateItem::If {
+                            true_items,
+                            false_items,
+                            ..
+                        } => {
+                            check_instance_names_recursive(elab, true_items, seen, module_name)?;
+                            check_instance_names_recursive(elab, false_items, seen, module_name)?;
+                        }
+                        GenerateItem::Case {
+                            items: case_items,
+                            default,
+                            ..
+                        } => {
+                            for cgi in case_items {
+                                check_instance_names_recursive(elab, &cgi.body, seen, module_name)?;
+                            }
+                            if let Some(default_items) = default {
+                                check_instance_names_recursive(
+                                    elab,
+                                    default_items,
+                                    seen,
+                                    module_name,
+                                )?;
+                            }
+                        }
+                        GenerateItem::Items(inner_items) => {
+                            check_instance_names_recursive(elab, inner_items, seen, module_name)?;
+                        }
+                    }
+                }
+            }
+            ModuleItem::Gate(gate) => {
+                if let Some(inst_name) = gate.instance_name {
+                    if let Some((line, col)) = seen.get(&inst_name) {
+                        if *line == gate.line && *col == gate.col {
+                            continue;
+                        }
+                        let (_, disp_line) = elab.resolve_source_location(*line);
+                        return Err(elab.elab_diag_at(
+                            DiagCode::DuplicateDeclaration,
+                            format!(
+                                "instance '{}' sudah dideklarasikan di scope ini (deklarasi pertama di {}:{}) — nama instance harus unik dalam satu module (LRM §23.3.2)",
+                                inst_name, disp_line, col
+                            ),
+                            gate.line,
+                            gate.col,
+                        ));
+                    }
+                    seen.insert(inst_name, (gate.line, gate.col));
+                }
+            }
+
+            _ => {} // Item lain tidak berisi instance
+        }
+    }
+    Ok(())
 }

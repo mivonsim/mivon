@@ -2606,6 +2606,11 @@ impl CompileSession {
         self.prev_designs.clear();
         self.prev_combined_sources.clear();
         self.combined_parts.lock().unwrap().clear();
+        // Lepas cache elaborasi (IR/module) yang sudah tidak diperlukan setelah
+        // open_elaborated — hemat RAM pada synth/sim besar.
+        self.cached_ir_design = None;
+        self.cached_elab_modules.clear();
+        self.merged_design = None;
         if let Some(db) = self.node_cache.as_mut() {
             db.release_memory_cache();
         }

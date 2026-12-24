@@ -18,15 +18,15 @@ mod source_io;
 use clap::Parser as ClapParser;
 use cli::Cli;
 use dispatch::{
-    dispatch_batch, dispatch_bench, dispatch_benchmark, dispatch_bugtrack, dispatch_check, dispatch_cov,
-    dispatch_cov_closure, dispatch_debug, dispatch_design_repo, dispatch_eco, dispatch_elab,
-    dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui, dispatch_inspect,
-    dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_mcdb,
-    dispatch_mdb, dispatch_memcheck, dispatch_mfarm, dispatch_msc, dispatch_mvhdl, dispatch_prof,
-    dispatch_project, dispatch_regression, dispatch_requirements, dispatch_rtl, dispatch_sdc,
-    dispatch_sim, dispatch_synth, dispatch_tbgen, dispatch_tcl, dispatch_trace, dispatch_transaction,
-    dispatch_update, dispatch_vault, dispatch_verif_dashboard, dispatch_waiver, dispatch_vm,
-    dispatch_wave, dispatch_mimpl, dispatch_msta, dispatch_web_dashboard,
+    dispatch_batch, dispatch_bench, dispatch_benchmark, dispatch_bugtrack, dispatch_check,
+    dispatch_cov, dispatch_cov_closure, dispatch_debug, dispatch_design_repo, dispatch_eco,
+    dispatch_elab, dispatch_equiv_check, dispatch_fmt, dispatch_gen, dispatch_gui,
+    dispatch_inspect, dispatch_ipxact, dispatch_license, dispatch_lint, dispatch_mcdb,
+    dispatch_mdb, dispatch_memcheck, dispatch_mfarm, dispatch_mimpl, dispatch_msc, dispatch_msta,
+    dispatch_mvhdl, dispatch_prof, dispatch_project, dispatch_regression, dispatch_requirements,
+    dispatch_rtl, dispatch_sdc, dispatch_sim, dispatch_synth, dispatch_tbgen, dispatch_tcl,
+    dispatch_trace, dispatch_transaction, dispatch_update, dispatch_vault,
+    dispatch_verif_dashboard, dispatch_vm, dispatch_waiver, dispatch_wave, dispatch_web_dashboard,
 };
 use run_legacy::run;
 use std::process;
@@ -862,7 +862,7 @@ mod tests {
                 assert_eq!(args.checksum.as_deref(), Some("abc123"));
                 assert_eq!(args.db, ".mivon/design_db.json");
                 assert_eq!(args.path, None);
-                assert_eq!(args.json, false);
+                assert!(!args.json);
             }
             _ => panic!("bukan Mdb"),
         }
@@ -884,7 +884,7 @@ mod tests {
             Some(crate::cli::MivonCmd::Mdb(args)) => {
                 assert_eq!(args.command.as_deref(), Some("list"));
                 assert_eq!(args.db, ".mivon/design_db.json");
-                assert_eq!(args.json, false);
+                assert!(!args.json);
             }
             _ => panic!("bukan Mdb"),
         }

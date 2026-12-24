@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{VGA_TEXT_SIZE, X86Cpu, X86_SNAPSHOT_VER};
+use super::{X86Cpu, VGA_TEXT_SIZE, X86_SNAPSHOT_VER};
 use crate::snapshot::{Reader, Writer};
 
 impl X86Cpu {

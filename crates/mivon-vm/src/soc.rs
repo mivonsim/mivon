@@ -20,13 +20,12 @@
 //!   └─────────────────┘
 //! ```
 
-
+use crate::block::BlockDevice;
 use crate::bus::SystemBus;
 use crate::clint::Clint;
+use crate::mem::{MemoryPort, RegionKind};
 use crate::plic::Plic;
 use crate::serial::Serial16550;
-use crate::block::BlockDevice;
-use crate::mem::{MemoryPort, RegionKind};
 
 use mivon_simulator::simulator::SimulationEngine;
 
@@ -88,13 +87,11 @@ impl Soc {
     /// Muat ELF ke RAM SoC.
     pub fn load_elf(&mut self, elf_path: &str) -> Result<u64, String> {
         use crate::elf::{load_elf, parse_elf};
-        let bytes = std::fs::read(elf_path)
-            .map_err(|e| format!("cannot read '{}': {}", elf_path, e))?;
-        let (_hdr, _) = parse_elf(&bytes)
-            .map_err(|e| format!("ELF '{}': {}", elf_path, e))?;
+        let bytes =
+            std::fs::read(elf_path).map_err(|e| format!("cannot read '{}': {}", elf_path, e))?;
+        let (_hdr, _) = parse_elf(&bytes).map_err(|e| format!("ELF '{}': {}", elf_path, e))?;
         let mem = self.bus.mem_mut();
-        let entry = load_elf(&bytes, mem)
-            .map_err(|e| format!("ELF load '{}': {}", elf_path, e))?;
+        let entry = load_elf(&bytes, mem).map_err(|e| format!("ELF load '{}': {}", elf_path, e))?;
         Ok(entry)
     }
 
@@ -103,8 +100,8 @@ impl Soc {
         use crate::iso::{parse_eltorito, read_boot_image};
         let mut file = std::fs::File::open(iso_path)
             .map_err(|e| format!("cannot open '{}': {}", iso_path, e))?;
-        let eltorito = parse_eltorito(&mut file)
-            .map_err(|e| format!("ISO '{}': {}", iso_path, e))?;
+        let eltorito =
+            parse_eltorito(&mut file).map_err(|e| format!("ISO '{}': {}", iso_path, e))?;
         if eltorito.entry.media_type != 0 {
             return Err(format!(
                 "ISO media type {} bukan no-emulation (0)",

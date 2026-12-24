@@ -1343,6 +1343,22 @@ pub fn resolve_param_values_with_ctx(
                         insert_val!(param.name, v);
                         body_first.insert(param.name, v);
                     } else if !param_default_is_collection(e) {
+                        // E3003: division/modulo by zero atau parameter tidak
+                        // ditemukan dalam konstanta → error, bukan fallback.
+                        if let Err(err) = const_eval_with_params(e, &vals) {
+                            let is_undef = err.contains("not found in parameter context")
+                                && is_truly_undefined_param(err.as_str(), module, pkg);
+                            let is_lit_divmod_zero = (err.contains("division by zero")
+                                || err.contains("modulo by zero"))
+                                && has_literal_division_by_zero(e);
+                            if is_lit_divmod_zero || is_undef {
+                                return Err(format!(
+                                    "localparam '{}': {}",
+                                    param.name.as_str(),
+                                    err
+                                ));
+                            }
+                        }
                         // Fallback global: param gagal dievaluasi (default
                         // `'x`, `$bits(member)` tak ter-resolve, referensi
                         // package DPI tak ada — mis. `VccPokStrNum` di dalam
@@ -1412,6 +1428,18 @@ pub fn resolve_param_values_with_ctx(
                 let v = normalize_param_value(param, v, &vals);
                 insert_val!(param.name, v);
             } else if !param_default_is_collection(e) {
+                // E3003: division/modulo by zero atau parameter tidak
+                // ditemukan dalam konstanta → error, bukan fallback.
+                if let Err(err) = const_eval_with_params(e, &vals) {
+                    let is_undef = err.contains("not found in parameter context")
+                        && is_truly_undefined_param(err.as_str(), module, pkg);
+                    let is_lit_divmod_zero = (err.contains("division by zero")
+                        || err.contains("modulo by zero"))
+                        && has_literal_division_by_zero(e);
+                    if is_lit_divmod_zero || is_undef {
+                        return Err(format!("localparam '{}': {}", param.name.as_str(), err));
+                    }
+                }
                 // Fallback global sama seperti body params di atas.
                 let v = normalize_param_value(param, 1, &vals);
                 insert_val!(param.name, v);
@@ -1618,7 +1646,9 @@ fn register_struct_member_keys(module: &Module, vals: &mut HashMap<Symbol, i64>,
             }
             _ => None,
         };
-        let Some(fields) = fields else { continue };
+        let Some(fields) = fields else {
+            continue;
+        };
         // Daftarkan struct hasil agar param berikutnya bisa me-resolve-nya.
         struct_ctx.insert(pname, fields.clone());
         let mut key_created = false;
@@ -1738,4 +1768,193 @@ mod tests {
         };
         assert!(collect_body_params(&module).is_empty());
     }
+}
+
+/// Helper: apakah error "not found in parameter context" merujuk ke parameter
+/// yang benar-benar tidak didefinisikan (bukan sekadar belum ter-resolve pada
+/// pass awal). Digunakan untuk membedakan E3003 (undefined param) dari fallback
+/// generate localparam yang merujuk header param yang belum tersedia.
+fn is_truly_undefined_param(err: &str, module: &Module, pkg: Option<&PkgFullCtx>) -> bool {
+    let name = err.split('\'').nth(1).unwrap_or("");
+    if name.is_empty() {
+        return false;
+    }
+    // Jika ada di params module → bukan undefined (hanya belum ter-resolve).
+    if module.params.iter().any(|p| p.name.as_str() == name) {
+        return false;
+    }
+    // Jika name adalah localparam/param yang dideklarasikan di module (termasuk
+    // di dalam generate) → bukan identifier benar-benar tidak terdefinisi;
+    // kegagalan resolusinya ditangani fallback, bukan E3003.
+    if module_declares_param(module, name) {
+        return false;
+    }
+    // Jika name adalah genvar dalam module → bukan undefined (resolved saat
+    // ekspansi generate), fallback tetap dipakai.
+    if is_genvar_name(module, name) {
+        return false;
+    }
+    // Jika ada di package scalars → bukan undefined.
+    if let Some(p) = pkg {
+        if p.scalars.contains_key(&Symbol::intern(name)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Apakah `name` adalah nama genvar dalam module (rekursif).
+fn is_genvar_name(module: &Module, name: &str) -> bool {
+    use mivon_ast::types::{GenerateItem, ModuleItem};
+    let mut genvars = std::collections::HashSet::new();
+    fn collect(items: &[ModuleItem], set: &mut std::collections::HashSet<String>) {
+        for it in items {
+            if let ModuleItem::Generate(gb) = it {
+                for gi in &gb.items {
+                    match gi {
+                        GenerateItem::For {
+                            var, body_items, ..
+                        } => {
+                            set.insert(var.as_str().to_string());
+                            collect(body_items, set);
+                        }
+                        GenerateItem::If {
+                            true_items,
+                            false_items,
+                            ..
+                        } => {
+                            collect(true_items, set);
+                            collect(false_items, set);
+                        }
+                        GenerateItem::Case {
+                            items: case_items,
+                            default,
+                            ..
+                        } => {
+                            for cgi in case_items {
+                                collect(&cgi.body, set);
+                            }
+                            if let Some(d) = default {
+                                collect(d, set);
+                            }
+                        }
+                        GenerateItem::Items(inner) => collect(inner, set),
+                    }
+                }
+            }
+        }
+    }
+    collect(&module.items, &mut genvars);
+    genvars.contains(name)
+}
+
+/// Apakah ekspresi mengandung pembagian/modulo dengan literal 0 (mis. `1 / 0`).
+/// Dipakai untuk membedakan E3003 (literal div by zero) dari kasus di mana
+/// divisor adalah parameter/field yang kebetulan bernilai 0 (mis. modul
+/// generik dengan config kosong) — yang tidak boleh mematikan elaborasi.
+fn has_literal_division_by_zero(e: &Expr) -> bool {
+    match e {
+        Expr::BinaryOp {
+            op: BinaryOp::Div | BinaryOp::Mod,
+            rhs,
+            ..
+        } => {
+            if let Expr::Value(Value::Decimal(0)) = **rhs {
+                return true;
+            }
+            if let Expr::Paren(inner) = &**rhs {
+                if let Expr::Value(Value::Decimal(0)) = **inner {
+                    return true;
+                }
+            }
+            has_literal_division_by_zero(rhs) || has_literal_division_by_zero(e.lhs_if_binary())
+        }
+        Expr::BinaryOp { lhs, rhs, .. } => {
+            has_literal_division_by_zero(lhs) || has_literal_division_by_zero(rhs)
+        }
+        Expr::UnaryOp { expr, .. } => has_literal_division_by_zero(expr),
+        Expr::Paren(inner) => has_literal_division_by_zero(inner),
+        Expr::TernaryOp {
+            cond,
+            true_expr,
+            false_expr,
+        } => {
+            has_literal_division_by_zero(cond)
+                || has_literal_division_by_zero(true_expr)
+                || has_literal_division_by_zero(false_expr)
+        }
+        Expr::FuncCall { args, .. } => args.iter().any(has_literal_division_by_zero),
+        Expr::MethodCall { args, .. } => args.iter().any(has_literal_division_by_zero),
+        _ => false,
+    }
+}
+
+// helper to get lhs from BinaryOp (avoid borrow issues)
+trait LhsBinary {
+    fn lhs_if_binary(&self) -> &Expr;
+}
+impl LhsBinary for Expr {
+    fn lhs_if_binary(&self) -> &Expr {
+        match self {
+            Expr::BinaryOp { lhs, .. } => lhs,
+            _ => self,
+        }
+    }
+}
+
+/// Apakah `name` adalah nama param/localparam yang dideklarasikan di module
+/// (termasuk di dalam generate blocks), rekursif.
+fn module_declares_param(module: &Module, name: &str) -> bool {
+    use mivon_ast::types::{GenerateItem, ModuleItem};
+    fn collect(items: &[ModuleItem], set: &mut std::collections::HashSet<String>) {
+        for it in items {
+            match it {
+                ModuleItem::Param(p) => {
+                    set.insert(p.name.as_str().to_string());
+                }
+                ModuleItem::Generate(gb) => {
+                    for gi in &gb.items {
+                        match gi {
+                            GenerateItem::For { body_items, .. } => collect(body_items, set),
+                            GenerateItem::If {
+                                true_items,
+                                false_items,
+                                ..
+                            } => {
+                                collect(true_items, set);
+                                collect(false_items, set);
+                            }
+                            GenerateItem::Case {
+                                items: case_items,
+                                default,
+                                ..
+                            } => {
+                                for cgi in case_items {
+                                    collect(&cgi.body, set);
+                                }
+                                if let Some(d) = default {
+                                    collect(d, set);
+                                }
+                            }
+                            GenerateItem::Items(inner) => collect(inner, set),
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut set = std::collections::HashSet::new();
+    collect(&module.items, &mut set);
+    set.contains(name)
+}
+
+/// Public wrapper: apakah `name` adalah param/localparam yang dideklarasikan di module.
+pub fn is_declared_param_pub(module: &Module, name: &str) -> bool {
+    module_declares_param(module, name)
+}
+
+/// Public wrapper: apakah ekspresi mengandung pembagian/modulo dengan literal 0.
+pub fn has_literal_div_zero_pub(e: &Expr) -> bool {
+    has_literal_division_by_zero(e)
 }

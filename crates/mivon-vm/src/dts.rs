@@ -87,10 +87,11 @@ impl FdtBuilder {
 
     /// Begin node dengan nama.
     pub fn begin_node(&mut self, name: &str) {
-        self.structure.extend_from_slice(&FDT_BEGIN_NODE.to_be_bytes());
+        self.structure
+            .extend_from_slice(&FDT_BEGIN_NODE.to_be_bytes());
         self.structure.extend_from_slice(name.as_bytes());
         self.structure.push(0); // Null terminator.
-        // Align ke 4 bytes.
+                                // Align ke 4 bytes.
         let len = name.len() + 1;
         let padded = align4(len);
         for _ in len..padded {
@@ -101,7 +102,8 @@ impl FdtBuilder {
 
     /// End node.
     pub fn end_node(&mut self) {
-        self.structure.extend_from_slice(&FDT_END_NODE.to_be_bytes());
+        self.structure
+            .extend_from_slice(&FDT_END_NODE.to_be_bytes());
         self.node_depth -= 1;
     }
 
@@ -153,7 +155,8 @@ impl FdtBuilder {
         let len = vals.len() * 4;
         self.structure.extend_from_slice(&FDT_PROP.to_be_bytes());
         let str_off = self.strings.add(name);
-        self.structure.extend_from_slice(&(len as u32).to_be_bytes());
+        self.structure
+            .extend_from_slice(&(len as u32).to_be_bytes());
         self.structure.extend_from_slice(&str_off.to_be_bytes());
         for val in vals {
             self.structure.extend_from_slice(&val.to_be_bytes());
@@ -169,7 +172,8 @@ impl FdtBuilder {
     pub fn prop_raw(&mut self, name: &str, data: &[u8]) {
         self.structure.extend_from_slice(&FDT_PROP.to_be_bytes());
         let str_off = self.strings.add(name);
-        self.structure.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        self.structure
+            .extend_from_slice(&(data.len() as u32).to_be_bytes());
         self.structure.extend_from_slice(&str_off.to_be_bytes());
         self.structure.extend_from_slice(data);
         // Align.
@@ -266,7 +270,10 @@ mod tests {
         let dtb = fdt.finish();
         assert!(dtb.len() > 0);
         // Check magic.
-        assert_eq!(u32::from_be_bytes([dtb[0], dtb[1], dtb[2], dtb[3]]), FDT_MAGIC);
+        assert_eq!(
+            u32::from_be_bytes([dtb[0], dtb[1], dtb[2], dtb[3]]),
+            FDT_MAGIC
+        );
         // Check END token at end.
         assert_eq!(dtb.len() % 4, 0);
     }

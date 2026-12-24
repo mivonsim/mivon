@@ -4,16 +4,14 @@
 use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
 use crate::mem::MemoryPort;
 
-use super::{
-    CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ECALL_S, CAUSE_ECALL_U, CAUSE_ILLEGAL_INSTRUCTION,
-    CAUSE_INST_ACCESS_FAULT, CAUSE_LOAD_ACCESS_FAULT, CAUSE_STORE_ACCESS_FAULT, Rv64Cpu,
-    IRQ_MEI, IRQ_MSI, IRQ_MTI, MSTATUS_MIE, Priv, SSTATUS_SIE,
-};
 use super::decode::{decode, Decoded};
 use super::execute::{
-    ExecErr, PageFaultInfo, SBI_CLEAR_IPI, SBI_CONSOLE_GETCHAR, SBI_CONSOLE_PUTCHAR,
-    SBI_REMOTE_FENCE_I, SBI_REMOTE_SFENCE_VMA, SBI_REMOTE_SFENCE_VMA_ASID, SBI_SEND_IPI,
-    SBI_SET_TIMER, SBI_SHUTDOWN,
+    ExecErr, SBI_CLEAR_IPI, SBI_CONSOLE_GETCHAR, SBI_CONSOLE_PUTCHAR, SBI_REMOTE_FENCE_I,
+    SBI_REMOTE_SFENCE_VMA, SBI_REMOTE_SFENCE_VMA_ASID, SBI_SEND_IPI, SBI_SET_TIMER, SBI_SHUTDOWN,
+};
+use super::{
+    Priv, Rv64Cpu, CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ECALL_S, CAUSE_ECALL_U,
+    CAUSE_ILLEGAL_INSTRUCTION, IRQ_MTI, MSTATUS_MIE, SSTATUS_SIE,
 };
 use crate::uefi::{handle_uefi_ecall, UEFI_ALLOCATE_PAGES};
 
@@ -146,9 +144,14 @@ impl CpuCore for Rv64Cpu {
                             }
                         } else {
                             match a7 {
-                                SBI_SET_TIMER | SBI_CONSOLE_PUTCHAR | SBI_CONSOLE_GETCHAR
-                                | SBI_CLEAR_IPI | SBI_SEND_IPI | SBI_REMOTE_FENCE_I
-                                | SBI_REMOTE_SFENCE_VMA | SBI_REMOTE_SFENCE_VMA_ASID
+                                SBI_SET_TIMER
+                                | SBI_CONSOLE_PUTCHAR
+                                | SBI_CONSOLE_GETCHAR
+                                | SBI_CLEAR_IPI
+                                | SBI_SEND_IPI
+                                | SBI_REMOTE_FENCE_I
+                                | SBI_REMOTE_SFENCE_VMA
+                                | SBI_REMOTE_SFENCE_VMA_ASID
                                 | SBI_SHUTDOWN => {
                                     match self.sbi_ecall(
                                         self.regs[10],

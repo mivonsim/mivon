@@ -2,7 +2,7 @@
 
 use crate::mem::MemoryPort;
 
-use super::{decode::sext, Decoded, Instr, Rv32Cpu};
+use super::{decode::sext, Instr, Rv32Cpu};
 
 /// Kesalahan eksekusi instruksi.
 pub(crate) enum ExecErr {
@@ -186,9 +186,15 @@ impl Rv32Cpu {
                 csr,
                 zimm,
             } => {
-                eprintln!("DEBUG: CSR op={} rd={} rs1={} csr=0x{:x} zimm={} pc=0x{:x}", op, rd, rs1, csr, zimm, base_pc);
+                eprintln!(
+                    "DEBUG: CSR op={} rd={} rs1={} csr=0x{:x} zimm={} pc=0x{:x}",
+                    op, rd, rs1, csr, zimm, base_pc
+                );
                 let old = self.csr_read(csr).ok_or(ExecErr::Illegal(0))?;
-                eprintln!("DEBUG:   old=0x{:x} regs[rs1]=0x{:x}", old, self.regs[rs1 as usize]);
+                eprintln!(
+                    "DEBUG:   old=0x{:x} regs[rs1]=0x{:x}",
+                    old, self.regs[rs1 as usize]
+                );
                 let (new, _wval) = match op {
                     // BUG FIX: CSRRW (op=1) menulis nilai REGISTER rs1 —
                     // sebelumnya menulis `zimm` (= field rs1 sebagai angka),

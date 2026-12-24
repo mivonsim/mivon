@@ -1872,9 +1872,7 @@ pub fn eval_package_constants(
                         if eval_debug {
                             eprintln!("[DBG-PKG] {} = array len {}", qname.as_str(), a.len());
                         }
-                        if qname.as_str().contains("FP_ENCODINGS") {
-                            eprintln!("[DBG-PKG] FP_ENCODINGS array elements: {:?}", a);
-                        }
+
                         arrays.insert(qname, flatten(&a));
                         // Struct member keys utk array-of-struct: `pkg::name[i].field`
                         // → nilai field skalar. Ini yang membuat `PartInfo[k].offset`

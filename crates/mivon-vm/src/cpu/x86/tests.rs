@@ -1742,7 +1742,11 @@ fn test_cpuid_leaf_80000001_lm_bit() {
     cpu.ip = 0x100;
     cpu.exec_one(&mut m).unwrap();
     let edx = cpu.r32(3);
-    assert!(edx & (1 << 29) != 0, "LM bit (EDX bit 29) harus diset, edx=0x{:08x}", edx);
+    assert!(
+        edx & (1 << 29) != 0,
+        "LM bit (EDX bit 29) harus diset, edx=0x{:08x}",
+        edx
+    );
 }
 
 #[test]
@@ -1759,7 +1763,11 @@ fn test_long_mode_rip_relative_read() {
     // Nilai di target 0x106.
     m.write(0x106, 4, 0xDEAD_BEEFu64).unwrap();
     cpu.exec_one(&mut m).unwrap();
-    assert_eq!(cpu.r32(0), 0xDEAD_BEEF, "RIP-relative read harus ambil nilai di [RIP+disp32]");
+    assert_eq!(
+        cpu.r32(0),
+        0xDEAD_BEEF,
+        "RIP-relative read harus ambil nilai di [RIP+disp32]"
+    );
     assert_eq!(cpu.ip, 0x106, "IP harus maju melewati instruksi 6 byte");
 }
 
@@ -1779,7 +1787,10 @@ fn test_long_mode_rex_w_memory_write() {
     cpu.exec_one(&mut m).unwrap();
     // Nilai RAX harus tertulis ke [RIP+disp32] = 0x107.
     let v = m.read(0x107, 8).unwrap();
-    assert_eq!(v, 0xCAFE_BABE_DEAD_BEEFu64, "REX.W memory write harus tulis 64-bit ke [RIP+disp32]");
+    assert_eq!(
+        v, 0xCAFE_BABE_DEAD_BEEFu64,
+        "REX.W memory write harus tulis 64-bit ke [RIP+disp32]"
+    );
     assert_eq!(cpu.ip, 0x107, "IP harus maju melewati instruksi 7 byte");
 }
 
@@ -2115,6 +2126,10 @@ fn test_long_mode_rex_w_memory_read() {
     m.write(0x103, 4, 0).unwrap();
     m.write(0x107, 8, 0xDEAD_BEEF_CAFEBABEu64).unwrap();
     cpu.exec_one(&mut m).unwrap();
-    assert_eq!(cpu.r64(0), 0xDEAD_BEEF_CAFEBABEu64, "REX.W memory read harus ambil 64-bit dari [RIP+disp32]");
+    assert_eq!(
+        cpu.r64(0),
+        0xDEAD_BEEF_CAFEBABEu64,
+        "REX.W memory read harus ambil 64-bit dari [RIP+disp32]"
+    );
     assert_eq!(cpu.ip, 0x107, "IP harus maju melewati instruksi 7 byte");
 }

@@ -1,6 +1,10 @@
 #[cfg(test)]
 mod tests {
-    use super::super::{CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ILLEGAL_INSTRUCTION, CAUSE_INST_ACCESS_FAULT, CAUSE_LOAD_ACCESS_FAULT, CSR_MCAUSE, CSR_MEPC, CSR_MSTATUS, CSR_MTVAL, CSR_MTVEC, MSTATUS_MIE, Rv32Cpu};
+    use super::super::{
+        Rv32Cpu, CAUSE_BREAKPOINT, CAUSE_ECALL_M, CAUSE_ILLEGAL_INSTRUCTION,
+        CAUSE_INST_ACCESS_FAULT, CAUSE_LOAD_ACCESS_FAULT, CSR_MCAUSE, CSR_MEPC, CSR_MSTATUS,
+        CSR_MTVAL, CSR_MTVEC, MSTATUS_MIE,
+    };
     use crate::cpu::CpuCore;
     use crate::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
     use mivon_core::intern::Symbol;

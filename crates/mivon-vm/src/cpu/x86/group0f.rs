@@ -1,7 +1,7 @@
 //! Prefix 0f, jcc, syscall/sysret, cpuid, MSR, paging sistem untuk X86Cpu.
 
-use super::{CpuFault, FLAG_CF, FLAG_DF, FLAG_IF, FLAG_OF, FLAG_PF, FLAG_SF, FLAG_ZF, X86Cpu};
 use super::ea::{Ea, ModRm};
+use super::{CpuFault, X86Cpu, FLAG_CF, FLAG_DF, FLAG_IF, FLAG_OF, FLAG_PF, FLAG_SF, FLAG_ZF};
 use crate::mem::MemoryPort;
 
 impl X86Cpu {
@@ -166,7 +166,11 @@ impl X86Cpu {
             }
             0xb0 | 0xb1 => {
                 let wide = op == 0xb1;
-                let opsz = if wide && (self.rex & 0x8) != 0 { 64 } else { opsz };
+                let opsz = if wide && (self.rex & 0x8) != 0 {
+                    64
+                } else {
+                    opsz
+                };
                 let mr = self.fetch8(mem)?;
                 let m = ModRm {
                     m: mr >> 6,
@@ -215,7 +219,11 @@ impl X86Cpu {
             }
             0xc0 | 0xc1 => {
                 let wide = op == 0xc1;
-                let opsz = if wide && (self.rex & 0x8) != 0 { 64 } else { opsz };
+                let opsz = if wide && (self.rex & 0x8) != 0 {
+                    64
+                } else {
+                    opsz
+                };
                 let mr = self.fetch8(mem)?;
                 let m = ModRm {
                     m: mr >> 6,
@@ -235,12 +243,24 @@ impl X86Cpu {
                     self.r16(r) as u64
                 };
                 let sum = dest.wrapping_add(src);
-                let bits = if !wide { 8 } else if opsz == 64 { 64 } else if opsz == 32 { 32 } else { 16 };
+                let bits = if !wide {
+                    8
+                } else if opsz == 64 {
+                    64
+                } else if opsz == 32 {
+                    32
+                } else {
+                    16
+                };
                 self.set_logic_flags(sum, bits as u8);
-                self.set_flag(FLAG_CF, (dest as u128).wrapping_add(src as u128) > (1u128 << bits));
+                self.set_flag(
+                    FLAG_CF,
+                    (dest as u128).wrapping_add(src as u128) > (1u128 << bits),
+                );
                 self.set_flag(
                     FLAG_OF,
-                    (dest ^ src) & (1u64 << (bits - 1)) == 0 && (dest ^ sum) & (1u64 << (bits - 1)) != 0,
+                    (dest ^ src) & (1u64 << (bits - 1)) == 0
+                        && (dest ^ sum) & (1u64 << (bits - 1)) != 0,
                 );
                 self.write_op(mem, &ea, src, opsz, true)?;
                 if !wide {
@@ -382,10 +402,9 @@ impl X86Cpu {
                             let _ = ea; // invlpg: no-op
                         }
                         _ => {
-                            return Err(self.fault(format!(
-                                "0f 01 /{} mod{} tak didukung",
-                                m.r, m.m
-                            )))
+                            return Err(
+                                self.fault(format!("0f 01 /{} mod{} tak didukung", m.r, m.m))
+                            )
                         }
                     }
                 }
@@ -450,7 +469,13 @@ impl X86Cpu {
                         self.r32_set(2, 0);
                         self.r32_set(
                             3,
-                            (1 << 0) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 8) | (1 << 25) | (1 << 26),
+                            (1 << 0)
+                                | (1 << 4)
+                                | (1 << 5)
+                                | (1 << 6)
+                                | (1 << 8)
+                                | (1 << 25)
+                                | (1 << 26),
                         );
                     }
                     0x8000_0001 => {

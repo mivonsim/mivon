@@ -25,7 +25,7 @@ impl Elaborator {
         &self,
         expr: &Expr,
         signal_map: &HashMap<Symbol, SignalId>,
-    ) -> Result<Option<IrExpr>, String> {
+    ) -> Result<Option<IrExpr>, SimError> {
         // Bug #38: ekspresi ber-sinyal BUKAN konstanta. Lewati const-fold lebih
         // awal (walk ringan `contains_signal_ref`) supaya `const_eval` tidak
         // menelusuri seluruh subtree berulang di tiap level `elaborate_expr`
@@ -47,9 +47,11 @@ impl Elaborator {
                 if e.contains("division by zero in constant expression")
                     || e.contains("modulo by zero in constant expression") =>
             {
-                None
+                // Fold = optimasi: div/mod dgn 0 → hasil X di runtime
+                // (value.rs menangani r==0 → X). Biarkan unfolded (None).
+                return Ok(None);
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(SimError::Elaborate(e)),
         };
         if let Some(IrExpr::Const(lv)) = &folded {
             self.opt_stats
@@ -2076,6 +2078,39 @@ impl Elaborator {
                 })
             }
             Expr::MemberAccess { obj, field } => {
+                // Fold struct-param member access to constant when flattened key
+                // exists in param_vals (mis. `CVA6Cfg.ASID_WIDTH` → 16).
+                // Tanpa ini rvalue `param.field` jadi IrExpr::MemberAccess
+                // runtime pada Const(0) → nilai salah (X/0).
+                let base_key = (|| -> Option<String> {
+                    match obj.as_ref() {
+                        Expr::Ident { name, .. } => Some(name.as_str().to_string()),
+                        Expr::ScopedIdent { package, item, .. } => {
+                            Some(format!("{}::{}", package.as_str(), item.as_str()))
+                        }
+                        Expr::BitSelect { expr: inner, index } => {
+                            if let Expr::Ident { name, .. } = inner.as_ref() {
+                                let idx = const_eval_with_params(index, &self.param_vals).ok()?;
+                                Some(format!("{}[{}]", name.as_str(), idx))
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
+                    }
+                })();
+                if let Some(bk) = base_key {
+                    let key = format!("{}.{}", bk, field.as_str());
+                    let key_sym = Symbol::intern(&key);
+                    if let Some(&val) = self.param_vals.get(&key_sym) {
+                        let width = self.param_widths.get(&key_sym).copied().unwrap_or(64);
+                        let signed = self.param_is_signed.contains(&key_sym);
+                        return Ok(super::sign::const_or_signed(
+                            LogicVec::from_u64(val as u64, width),
+                            signed,
+                        ));
+                    }
+                }
                 // Try to resolve as hierarchical signal reference first
                 let hier_name = Self::build_hier_name(obj, field.as_str());
                 if !hier_name.is_empty() {

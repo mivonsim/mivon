@@ -158,3 +158,43 @@ endmodule
     assert_eq!(v.1.width, 8, "override N=8 -> port [7:0]");
     assert_eq!(v.1.to_u64(), 255, "override N=8 -> o='1 harus 255");
 }
+
+/// Member access pada struct-param yang dipakai sebagai rvalue (mis.
+/// `CVA6Cfg.ASID_WIDTH` di `$display`/ekspresi) harus di-fold ke konstanta
+/// dari param_vals flattened (`CVA6Cfg.ASID_WIDTH`), bukan jadi
+/// IrExpr::MemberAccess runtime pada Const(0) yang menghasilkan 0/X.
+#[test]
+fn test_struct_param_member_access_rvalue_fold() {
+    let src = r#"
+package pp;
+  typedef struct packed { int unsigned XLEN; int unsigned ASID_WIDTH; } cfg_t;
+  function automatic cfg_t build(cfg_t u);
+    cfg_t c;
+    c.XLEN = u.XLEN;
+    c.ASID_WIDTH = (u.XLEN == 64) ? 16 : 1;
+    return c;
+  endfunction
+  localparam cfg_t EMPTY = '{XLEN:64, ASID_WIDTH:0};
+endpackage
+
+module child #(parameter pp::cfg_t CVA6Cfg = pp::build(pp::EMPTY));
+    int x;
+    initial begin
+        x = CVA6Cfg.ASID_WIDTH;
+        if (x != 16) $fatal(1, "bad ASID %0d", x);
+        #10 $finish;
+    end
+endmodule
+
+module top;
+    child c();
+    initial #20 $finish;
+endmodule
+"#;
+    let result = simulate_signals(src, 20);
+    assert!(
+        result.is_ok(),
+        "member access rvalue struct-param harus fold tanpa fatal: {:?}",
+        result.err()
+    );
+}

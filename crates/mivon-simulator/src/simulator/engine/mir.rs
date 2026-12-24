@@ -774,6 +774,7 @@ impl SimulationEngine {
     /// Handles both blocking and non-blocking assignments:
     /// - Blocking assignments (IrStmt::BlockingAssign) → applied directly via write_signal
     /// - Non-blocking assignments (IrStmt::NonBlockingAssign) → queued to nba_pending
+    #[allow(clippy::unnecessary_mut_passed)]
     pub fn try_evaluate_mir_jit(&mut self, pid: usize, body: &[IrStmt]) -> Result<bool, SimError> {
         if !self.use_mir_jit {
             return Ok(false);

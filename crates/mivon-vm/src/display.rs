@@ -21,6 +21,8 @@ pub mod vga;
 #[cfg(test)]
 pub mod tests;
 
-pub use config::{DisplayConfig, VGA_BUFFER_ADDR, VGA_BUFFER_SIZE, VGA_CELL_SIZE, VGA_COLS, VGA_ROWS};
-pub use config::{FB_W, FB_H, FONT_H, FONT_W, PIXEL_SCALE};
+pub use config::{
+    DisplayConfig, VGA_BUFFER_ADDR, VGA_BUFFER_SIZE, VGA_CELL_SIZE, VGA_COLS, VGA_ROWS,
+};
+pub use config::{FB_H, FB_W, FONT_H, FONT_W, PIXEL_SCALE};
 pub use vga::VgaDisplay;
