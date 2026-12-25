@@ -24,24 +24,44 @@ impl Parser {
 
     pub(crate) fn parse_typedef(&mut self) -> Result<Typedef, MvError> {
         match self.peek().clone() {
-            Tok::Packed | Tok::Struct => {
+            Tok::Packed | Tok::Struct | Tok::Union => {
                 let packed = self.eat(&Tok::Packed);
-                self.expect(&Tok::Struct)?;
-                let (l, c) = self.pos_line();
-                let name = self.expect_ident()?;
-                self.expect(&Tok::LBrace)?;
-                let mut fields = Vec::new();
-                while !self.eat(&Tok::RBrace) {
-                    fields.push(self.parse_field()?);
-                    self.eat(&Tok::Comma);
+                let is_union = self.peek() == &Tok::Union;
+                if is_union {
+                    self.expect(&Tok::Union)?;
+                    let (l, c) = self.pos_line();
+                    let name = self.expect_ident()?;
+                    self.expect(&Tok::LBrace)?;
+                    let mut fields = Vec::new();
+                    while !self.eat(&Tok::RBrace) {
+                        fields.push(self.parse_field()?);
+                        self.eat(&Tok::Comma);
+                    }
+                    Ok(Typedef::Union {
+                        name,
+                        packed: true,
+                        fields,
+                        line: l,
+                        col: c,
+                    })
+                } else {
+                    self.expect(&Tok::Struct)?;
+                    let (l, c) = self.pos_line();
+                    let name = self.expect_ident()?;
+                    self.expect(&Tok::LBrace)?;
+                    let mut fields = Vec::new();
+                    while !self.eat(&Tok::RBrace) {
+                        fields.push(self.parse_field()?);
+                        self.eat(&Tok::Comma);
+                    }
+                    Ok(Typedef::Struct {
+                        name,
+                        packed,
+                        fields,
+                        line: l,
+                        col: c,
+                    })
                 }
-                Ok(Typedef::Struct {
-                    name,
-                    packed,
-                    fields,
-                    line: l,
-                    col: c,
-                })
             }
             Tok::Enum => {
                 self.expect(&Tok::Enum)?;
@@ -76,24 +96,6 @@ impl Parser {
                     name,
                     width,
                     members,
-                    line: l,
-                    col: c,
-                })
-            }
-            Tok::Union => {
-                self.expect(&Tok::Union)?;
-                let (l, c) = self.pos_line();
-                let name = self.expect_ident()?;
-                self.expect(&Tok::LBrace)?;
-                let mut fields = Vec::new();
-                while !self.eat(&Tok::RBrace) {
-                    fields.push(self.parse_field()?);
-                    self.eat(&Tok::Comma);
-                }
-                Ok(Typedef::Union {
-                    name,
-                    packed: true,
-                    fields,
                     line: l,
                     col: c,
                 })

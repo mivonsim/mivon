@@ -219,6 +219,7 @@ Emisi: `always begin ... end` / `always_latch begin ... end`.
 | `stop fork` / `disable fork` (F45) | `disable fork;` |
 | `stop <label>` / `disable <label>` (F45) | `disable label;` |
 | `fork { ... } { ... } join / join_any / join_none` | `fork begin ... end begin ... end join[_any\|_none]` |
+| Tiap branch fork boleh pakai `<=` (non-blocking) karena branch di-validasi sebagai konteks seq — cocok untuk modeling hardware concurrent. Blok `=` (blocking) juga diizinkan bila fork berada di dalam `initial`/`final`. |
 | `override x = v` / `force x = v` (F46) | `force x = v;` |
 | `restore x` / `release x` (F46) | `release x;` |
 | `assume (c) A else B` (F66) | `assume (c) A; else B;` |

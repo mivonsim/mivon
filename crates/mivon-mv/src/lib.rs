@@ -2580,4 +2580,260 @@ module m3 {
             r.sv
         );
     }
+
+    // ── E2E test untuk fitur yang diverifikasi lewat demo .mv ──
+    // Setiap test memverifikasi bahwa fitur yang ditemukan melalui demo
+    // .mv dapat di-transpile tanpa error dan menghasilkan output SV yang benar.
+
+    #[test]
+    fn e2e_packed_union() {
+        // Packed union (F50) — didukung setelah perbaikan parser.
+        let src = r#"
+package upkg {
+    packed union U32 {
+        word : logic[31:0]
+        bytes : logic[7:0][4]
+    }
+}
+module m {
+    use upkg::*
+    in  clk, rst_n : bit
+    out u : U32
+    reg u : U32
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            u.word <= '0
+        } else {
+            u.word <= 32'hDEADBEEF
+        }
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("packed union transpile");
+        // Package definition di .svh, penggunaan tipe di .sv
+        assert!(r.svh.contains("union"), "svh: {}", r.svh);
+        assert!(r.sv.contains("U32"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_fork_join() {
+        // Fork/join (F45) — concurrent execution di initial block.
+        let src = r#"
+module m {
+    reg a : logic[7:0] = 0
+    reg b : logic[7:0] = 0
+    reg done : bit = 0
+    initial {
+        fork {
+            #10
+            a = 8'h10
+        } {
+            #20
+            b = 8'h20
+        } join_none
+        done = 1
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("fork join transpile");
+        assert!(r.sv.contains("fork"), "sv: {}", r.sv);
+        assert!(r.sv.contains("join_none"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_interface_port_type() {
+        // Interface sebagai tipe port (F26/F27/F28).
+        let src = r#"
+interface iface {
+    sig clk : bit
+    sig awvalid : bit
+    sig awready : bit
+    modport master {
+        out awvalid
+        in  awready
+    }
+}
+module m {
+    in  clk : bit
+    out awready : bit
+    in  if_master : iface
+    seq(clk) {
+        if (if_master.awvalid) {
+            awready <= 1
+        }
+    }
+    comb {
+        if_master.awready = awready
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("interface port transpile");
+        assert!(r.sv.contains("iface"), "sv: {}", r.sv);
+        assert!(r.svh.contains("modport"), "svh: {}", r.svh);
+    }
+
+    #[test]
+    fn e2e_generate_for() {
+        // Generate for loop (F79) — menggunakan sinyal terpisah untuk
+        // output generate agar tidak bentrok dgn driver utama (E3001).
+        let src = r#"
+module m #(N = 4) {
+    in  clk, rst_n : bit
+    in  d : bit
+    out q : logic[N-1:0]
+    out q_gen : logic[N-1:0]
+    reg q : logic[N-1:0]
+    reg q_gen_r : logic[N-1:0]
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            q <= '0
+        } else {
+            q[0] <= d
+        }
+    }
+    for i in 1..N {
+        seq(clk, rst_n) {
+            if (!rst_n) {
+                q_gen_r[i] <= 0
+            } else {
+                q_gen_r[i] <= q[i-1]
+            }
+        }
+    }
+    comb {
+        q_gen = q_gen_r
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("generate for transpile");
+        assert!(r.sv.contains("generate"), "sv: {}", r.sv);
+        assert!(r.sv.contains("genvar"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_covergroup() {
+        // Cover group (F81).
+        let src = r#"
+module m {
+    in  clk : bit
+    in  x   : logic[7:0]
+    covergroup cg @(posedge clk) {
+        coverpoint x {
+            bins lo = {0, 1}
+            bins hi = {[2:10]}
+        }
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("covergroup transpile");
+        assert!(r.sv.contains("covergroup"), "sv: {}", r.sv);
+        assert!(r.sv.contains("coverpoint"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_queue_methods() {
+        // Queue methods (F40) — push_back, pop_front, size, exists.
+        let src = r#"
+package qpkg {
+    type Q = logic[7:0][$]
+}
+module m {
+    use qpkg::*
+    in  clk, rst_n : bit
+    out q_out : Q
+    reg q : Q = '0
+    reg q_out_r : Q
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            q <= '0
+        } else {
+            q.push_back(8'h10)
+            q.push_front(8'h05)
+            q.pop_back()
+            q_out_r <= q
+        }
+    }
+    comb {
+        q_out = q_out_r
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("queue methods transpile");
+        assert!(r.sv.contains("push_back"), "sv: {}", r.sv);
+        assert!(r.sv.contains("push_front"), "sv: {}", r.sv);
+        assert!(r.sv.contains("pop_back"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_array_methods_with_clause() {
+        // Array manipulation methods with `with` clause (F41).
+        let src = r#"
+package apkg {
+    type Arr = logic[7:0][8]
+}
+module m {
+    use apkg::*
+    in  clk, rst_n : bit
+    out sum_r : logic[7:0]
+    reg arr : Arr = '{10, 20, 30, 40, 50, 60, 70, 80}
+    reg sum_r_r : logic[7:0]
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            sum_r_r <= 0
+        } else {
+            sum_r_r <= arr.sum() with (item * 2)
+        }
+    }
+    comb {
+        sum_r = sum_r_r
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("array methods with transpile");
+        assert!(r.sv.contains("sum()"), "sv: {}", r.sv);
+        assert!(r.sv.contains("with"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_sva_property() {
+        // SVA sequence/property declaration (F85).
+        let src = r#"
+module m {
+    in  clk : bit
+    in  req : bit
+    in  ack : bit
+    sequence s = req ##1 ack;
+    property p = req |-> ##[1:5] ack;
+    assert property (p) $info("ok") else $error("fail")
+}
+"#;
+        let r = transpile(src, "m").expect("sva property transpile");
+        assert!(r.sv.contains("sequence s"), "sv: {}", r.sv);
+        assert!(r.sv.contains("property p"), "sv: {}", r.sv);
+        assert!(r.sv.contains("assert property"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_sysfunc_specify() {
+        // System functions + specify timing checks (F82).
+        let src = r#"
+module m {
+    in  clk : bit
+    in  data_in : logic[7:0]
+    out data_out : logic[7:0]
+    reg data_out : logic[7:0]
+    specify {
+        specparam t_setup = 2
+        setup(data_in, posedge clk, t_setup)
+    }
+    seq(clk) {
+        data_out <= data_in
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("specify transpile");
+        assert!(r.sv.contains("specify"), "sv: {}", r.sv);
+        assert!(r.sv.contains("specparam"), "sv: {}", r.sv);
+    }
 }

@@ -98,6 +98,26 @@ typedef struct packed {
 } Packet;
 ```
 
+## 4.4a Union (packed)
+
+```mv
+packed union U32 {
+    word  : logic[31:0]
+    bytes : logic[7:0][4]
+}
+```
+
+Union selalu packed (tidak ada unpacked union). Emisi:
+
+```systemverilog
+typedef union packed {
+    logic [31:0] word;
+    logic [7:0]  bytes [4];
+} U32;
+```
+
+Akses field union sama dengan struct: `u.word`, `u.bytes[0]`.
+
 ## 4.5 Enum
 
 ```mv

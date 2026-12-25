@@ -356,6 +356,8 @@ pub(crate) fn check_stmt<'a>(
         // F38: event trigger `->ev` — target harus signal/event yang dikenal.
         Stmt::EventTrigger(ev) => check_expr(ev, ctx, scope, 0),
         // F39: fork/join — tiap branch divalidasi di scope yang sama.
+        // Branch mewarisi konteks induk: di dalam `initial` pakai `=`,
+        // di dalam `seq` pakai `<=`.
         Stmt::Fork { branches, .. } => {
             for b in branches {
                 check_stmt(b, ctx, scope, kind)?;
