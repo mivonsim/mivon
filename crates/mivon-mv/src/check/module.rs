@@ -289,6 +289,8 @@ fn check_module_item<'a>(
         MItem::AssertPropertyStruct { .. }
         | MItem::AssumePropertyStruct { .. }
         | MItem::CoverPropertyStruct { .. } => Ok(()),
+        // Clocking block — tidak ada semantik untuk divalidasi di sini
+        MItem::ClockingBlock { .. } => Ok(()),
         MItem::Sig {
             names, ty, init, ..
         }

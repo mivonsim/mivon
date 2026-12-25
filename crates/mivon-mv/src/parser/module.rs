@@ -397,6 +397,107 @@ impl Parser {
                 };
                 Ok(MItem::Use { pkg, item })
             }
+            // `clocking name @(event) ... endclocking` — clocking block
+            Tok::Clocking => {
+                self.advance();
+                let name = self.expect_ident()?;
+                let (l, c) = self.pos_line();
+                self.expect(&Tok::At)?;
+                self.expect(&Tok::LParen)?;
+                // Event: posedge/negedge signal
+                let event = match self.peek().clone() {
+                    Tok::PosEdge | Tok::NegEdge => {
+                        let edge = if matches!(self.peek(), Tok::PosEdge) {
+                            "posedge"
+                        } else {
+                            "negedge"
+                        };
+                        self.advance();
+                        let sig = self.expect_ident()?;
+                        self.expect(&Tok::RParen)?;
+                        format!("{} {}", edge, sig)
+                    }
+                    _ => {
+                        let (ll, cc) = self.pos_line();
+                        return Err(MvError::new(
+                            ll,
+                            cc,
+                            "clocking event harus berupa @(posedge clk) atau @(negedge clk)"
+                                .to_string(),
+                        ));
+                    }
+                };
+                self.expect(&Tok::LBrace)?;
+                let mut items = Vec::new();
+                while !self.eat(&Tok::RBrace) {
+                    let (il, ic) = self.pos_line();
+                    let kind = match self.peek().clone() {
+                        Tok::In => ClockingItemKind::Input,
+                        Tok::Out => ClockingItemKind::Output,
+                        Tok::Inout => ClockingItemKind::Inout,
+                        Tok::Ident(s) => match s.as_str() {
+                            "input" => ClockingItemKind::Input,
+                            "output" => ClockingItemKind::Output,
+                            "inout" => ClockingItemKind::Inout,
+                            _ => {
+                                return Err(MvError::new(
+                                        il,
+                                        ic,
+                                        format!("clocking item harus dimulai dengan input/output/inout, ditemukan '{}'", s),
+                                    ));
+                            }
+                        },
+                        other => {
+                            return Err(MvError::new(
+                                il,
+                                ic,
+                                format!("clocking item harus dimulai dengan input/output/inout, ditemukan {:?}", other),
+                            ));
+                        }
+                    };
+                    self.advance();
+                    let sig_name = match self.peek().clone() {
+                        Tok::Ident(s) => {
+                            self.advance();
+                            s
+                        }
+                        other => {
+                            let (l, c) = self.pos_line();
+                            return Err(MvError::new(
+                                l,
+                                c,
+                                format!("expected identifier, found {:?}", other),
+                            ));
+                        }
+                    };
+                    let delay = if self.eat(&Tok::Hash) {
+                        match self.peek().clone() {
+                            Tok::Int(v) => {
+                                self.advance();
+                                Some(format!("#{}", v))
+                            }
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    self.expect(&Tok::Semi)?;
+                    items.push(ClockingItem {
+                        kind,
+                        name: sig_name,
+                        delay,
+                        line: il,
+                        col: ic,
+                    });
+                }
+                Ok(MItem::ClockingBlock {
+                    name,
+                    event,
+                    items,
+                    line: l,
+                    col: c,
+                })
+            }
             // `assert property ( … )` di level module — concurrent assertion
             // (LRM 1800 §14: module item, BUKAN statement prosedural).
             Tok::Assert => {

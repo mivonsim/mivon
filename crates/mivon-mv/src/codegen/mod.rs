@@ -255,7 +255,8 @@ fn generate_sv_opts(
         || !file.programs.is_empty()
         || !file.classes.is_empty()
         || !file.funcs.is_empty()
-        || !file.tasks.is_empty();
+        || !file.tasks.is_empty()
+        || !file.clockings.is_empty();
     if !has_content {
         return String::new();
     }
@@ -326,6 +327,27 @@ fn generate_sv_opts(
     for t in &file.tasks {
         out.push('\n');
         module::emit_task(&mut out, t);
+    }
+    // Clocking block di level file
+    for cb in &file.clockings {
+        out.push('\n');
+        line(
+            &mut out,
+            1,
+            &format!("clocking {} @({});", cb.name, cb.event),
+        );
+        for item in &cb.items {
+            let kind_str = match item.kind {
+                ClockingItemKind::Input => "input",
+                ClockingItemKind::Output => "output",
+                ClockingItemKind::Inout => "inout",
+                ClockingItemKind::DefaultClocking => "default clocking",
+                ClockingItemKind::DefaultDisableIff => "default disable iff",
+            };
+            let delay = item.delay.as_deref().unwrap_or("");
+            line(&mut out, 2, &format!("{kind_str} {}{};", item.name, delay));
+        }
+        line(&mut out, 1, "endclocking");
     }
     out
 }

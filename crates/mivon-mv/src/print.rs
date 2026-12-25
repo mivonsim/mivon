@@ -1228,6 +1228,7 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
                 ),
             );
         }
+        MItem::ClockingBlock { .. } => {}
     }
 }
 

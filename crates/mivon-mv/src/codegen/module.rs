@@ -291,6 +291,24 @@ pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names
                     line(out, 1, &format!("cover property ({prop_str});"));
                 }
             }
+            // Clocking block (SV LRM §14)
+            MItem::ClockingBlock {
+                name, event, items, ..
+            } => {
+                line(out, 1, &format!("clocking {name} @({event});"));
+                for item in items {
+                    let kind_str = match item.kind {
+                        ClockingItemKind::Input => "input",
+                        ClockingItemKind::Output => "output",
+                        ClockingItemKind::Inout => "inout",
+                        ClockingItemKind::DefaultClocking => "default clocking",
+                        ClockingItemKind::DefaultDisableIff => "default disable iff",
+                    };
+                    let delay = item.delay.as_deref().unwrap_or("");
+                    line(out, 2, &format!("{kind_str} {}{};", item.name, delay));
+                }
+                line(out, 1, "endclocking");
+            }
             // SVA Sequence/Property declarations (F85) — hoisted to file scope,
             // but we emit them here for module context (they're allowed in modules)
             MItem::SequenceDecl {
@@ -505,6 +523,7 @@ pub(crate) fn emit_module_item_at(
 ) {
     match item {
         MItem::Port(_) => {}
+        MItem::ClockingBlock { .. } => {} // clocking block di dalam generate tidak bermakna
         MItem::Sig {
             names, ty, init, ..
         } => {

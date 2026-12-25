@@ -807,7 +807,8 @@ fn collect_file_refs(file: &ast::MvFile, out: &mut Vec<String>) {
                 | MItem::AssumePropertyStruct { .. }
                 | MItem::CoverPropertyStruct { .. }
                 | MItem::SequenceDecl { .. }
-                | MItem::PropertyDecl { .. } => {}
+                | MItem::PropertyDecl { .. }
+                | MItem::ClockingBlock { .. } => {}
             }
         }
     }
@@ -893,6 +894,7 @@ fn collect_mitem_refs(item: &crate::ast::MItem, out: &mut Vec<String>) {
             }
             collect_expr_refs(value, out);
         }
+        MItem::ClockingBlock { .. } => {}
         MItem::Use { pkg, .. } => out.push(pkg.clone()),
         MItem::Seq(_, body)
         | MItem::Comb(body)
@@ -3128,5 +3130,38 @@ module m {
         let r = transpile(src, "m").expect("$stop after assert transpile");
         assert!(r.sv.contains("$stop"), "sv harus berisi $stop: {}", r.sv);
         assert!(r.sv.contains("assert"), "sv harus berisi assert: {}", r.sv);
+    }
+
+    // ── E2E test untuk Clocking Block (SV LRM §14) ──
+    // Clocking block digunakan untuk sinkronisasi testbench terhadap clock.
+
+    #[test]
+    fn e2e_clocking_block() {
+        // Clocking block di level file dengan input/output/inout.
+        let src = r#"
+clocking cb_driver @(posedge clk) {
+    in a;
+    out b;
+    inout c;
+}
+
+module m {
+    in  clk : bit
+    in  a   : bit
+    out b   : bit
+    inout c : bit
+
+    seq(clk) {
+        b <= a
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("clocking block transpile");
+        assert!(r.sv.contains("clocking cb_driver"), "sv: {}", r.sv);
+        assert!(r.sv.contains("@(posedge clk)"), "sv: {}", r.sv);
+        assert!(r.sv.contains("input a;"), "sv: {}", r.sv);
+        assert!(r.sv.contains("output b;"), "sv: {}", r.sv);
+        assert!(r.sv.contains("inout c;"), "sv: {}", r.sv);
+        assert!(r.sv.contains("endclocking"), "sv: {}", r.sv);
     }
 }

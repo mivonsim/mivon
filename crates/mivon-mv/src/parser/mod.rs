@@ -265,6 +265,35 @@ impl Parser {
                 Tok::Class => {
                     f.classes.push(self.parse_class()?);
                 }
+                Tok::Clocking => {
+                    // Clocking block di level file — parse sebagai module item
+                    // lalu konversi ke bentuk file-level.
+                    let item = self.parse_module_item()?;
+                    if let MItem::ClockingBlock {
+                        name,
+                        event,
+                        items,
+                        line,
+                        col,
+                    } = item
+                    {
+                        f.clockings.push(FileClockingBlock {
+                            name,
+                            event,
+                            items,
+                            line,
+                            col,
+                        });
+                    } else {
+                        let (l, c) = self.pos_line();
+                        return Err(MvError::new(
+                            l,
+                            c,
+                            "clocking block di level file harus berupa clocking declaration"
+                                .to_string(),
+                        ));
+                    }
+                }
                 Tok::Ident(_) => {
                     // `type NAME = ...` boleh juga tanpa keyword `type`? Tidak —
                     // alias wajib `type`. Ident di level file = error.

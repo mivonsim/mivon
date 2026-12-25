@@ -111,6 +111,8 @@ pub enum Tok {
     Program,
     /// `class name [extends base] { ... }` — class declaration (MIVON-HDL.md §8).
     Class,
+    /// `clocking name @(event) ... endclocking` — clocking block (SV LRM §14).
+    Clocking,
     Var,
     Assert,
     Assume,
@@ -327,6 +329,7 @@ fn keyword(s: &str) -> Option<Tok> {
         "task" => Tok::Task,
         "program" => Tok::Program,
         "class" => Tok::Class,
+        "clocking" => Tok::Clocking,
         "var" => Tok::Var,
         "assert" => Tok::Assert,
         "assume" => Tok::Assume,

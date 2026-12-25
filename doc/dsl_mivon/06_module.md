@@ -495,3 +495,29 @@ interface axi_lite {
 
 Emisi: `interface axi_lite; logic [31:0] awaddr; ... modport slave (...);
 endinterface`. Interface di-emit ke `.svh`.
+
+## 6.11 Clocking Block (SV LRM §14)
+
+Clocking block digunakan untuk sinkronisasi testbench terhadap clock. Input
+di-sample, output di-drive pada edge clock yang ditentukan.
+
+```mv
+clocking cb_driver @(posedge clk) {
+    in  sig_a;
+    out sig_b;
+    inout sig_c;
+}
+```
+
+Di-emit ke SV:
+```systemverilog
+clocking cb_driver @(posedge clk);
+    input sig_a;
+    output sig_b;
+    inout sig_c;
+endclocking
+```
+
+Clocking block bisa ditempatkan di level file (di luar module) atau di dalam
+bad module sebagai `MItem::ClockingBlock`. Saat ini hanya didukung transpile
+ke `.sv`; dukungan simulator bawaan untuk clocking block masih dalam pengembangan.

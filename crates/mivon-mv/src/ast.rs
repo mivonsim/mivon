@@ -917,6 +917,17 @@ pub enum MItem {
     /// (module item, LRM 1800 §14). Mirror `AssertProperty`.
     CoverProperty(String),
 
+    /// `clocking name @(event) ... endclocking` — clocking block (SV LRM §14).
+    /// Di-emit `clocking cb @(posedge clk); ... endclocking` ke .sv. Saat ini
+    /// hanya transpile, belum ada dukungan simulator bawaan.
+    ClockingBlock {
+        name: String,
+        event: String,
+        items: Vec<ClockingItem>,
+        line: usize,
+        col: usize,
+    },
+
     // ── SVA Structured Assertions (F85) ────────────────────────────────
     /// `assert property (prop) [action] [else action]` — structured concurrent assertion
     AssertPropertyStruct {
@@ -959,6 +970,37 @@ pub enum MItem {
         line: usize,
         col: usize,
     },
+}
+
+/// Item dalam clocking block: `input sig #delay`, `output sig #delay`,
+/// `inout sig #delay`, atau `default clocking = cb` / `default disable iff`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClockingItem {
+    pub kind: ClockingItemKind,
+    pub name: String,
+    pub delay: Option<String>, // "#1step", "#0", "#1ns", dll.
+    pub line: usize,
+    pub col: usize,
+}
+
+/// Jenis item clocking block.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ClockingItemKind {
+    Input,
+    Output,
+    Inout,
+    DefaultClocking,   // `default clocking = cb`
+    DefaultDisableIff, // `default disable iff expr`
+}
+
+/// Clocking block di level file (standalone, bukan di dalam module).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileClockingBlock {
+    pub name: String,
+    pub event: String,
+    pub items: Vec<ClockingItem>,
+    pub line: usize,
+    pub col: usize,
 }
 
 /// Module `.mv`. Posisi (line, col) nama untuk E2007 duplikat (F11).
@@ -1034,4 +1076,6 @@ pub struct MvFile {
     pub classes: Vec<MClass>,
     pub funcs: Vec<MFunc>,
     pub tasks: Vec<MTask>,
+    /// Clocking block di level file (SV LRM §14).
+    pub clockings: Vec<FileClockingBlock>,
 }
