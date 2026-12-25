@@ -207,6 +207,41 @@ task send(data : logic[7:0], out ok : bit) {
 }
 
 #[test]
+fn parse_package_func_task() {
+    let src = r#"
+package utils_pkg {
+    const MAX = 16
+
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+
+    task send(data : logic[7:0], out ok : bit) {
+        #10
+        ok = 1
+    }
+}
+"#;
+    let f = parse(src).unwrap();
+    assert_eq!(f.packages.len(), 1);
+    let pkg = &f.packages[0];
+    assert_eq!(pkg.name, "utils_pkg");
+    assert_eq!(pkg.consts.len(), 1);
+    assert_eq!(pkg.funcs.len(), 1);
+    assert_eq!(pkg.tasks.len(), 1);
+    assert_eq!(pkg.funcs[0].name, "clog2");
+    assert!(pkg.funcs[0].ret.is_some());
+    assert_eq!(pkg.tasks[0].name, "send");
+    assert_eq!(pkg.tasks[0].args.len(), 2);
+}
+
+#[test]
 fn parse_expr_precedence() {
     let src = r#"
 module m {

@@ -1435,3 +1435,132 @@ fn hazard_warnings_fired() {
     let w4 = hazard_warnings(&f4);
     assert!(w4.is_empty(), "desain bersih tanpa warning: {w4:?}");
 }
+
+#[test]
+fn ok_package_func_task() {
+    let src = r#"
+package utils_pkg {
+    const MAX = 16
+
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+
+    task send(data : logic[7:0], out ok : bit) {
+        #10
+        ok = 1
+    }
+}
+"#;
+    check_src(src).expect("package func/task harus lolos check");
+}
+
+#[test]
+fn e2007_package_func_duplicate() {
+    let src = r#"
+package utils_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+    func clog2(y : int) -> int {
+        return 0
+    }
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2007"), "msg: {}", e.msg);
+    assert!(e.msg.contains("clog2"), "msg: {}", e.msg);
+    assert!(e.msg.contains("utils_pkg"), "msg: {}", e.msg);
+}
+
+#[test]
+fn e2007_package_task_duplicate() {
+    let src = r#"
+package utils_pkg {
+    task send(data : logic[7:0], out ok : bit) {
+        ok = 1
+    }
+    task send(data : logic[7:0], out ok : bit) {
+        ok = 1
+    }
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2007"), "msg: {}", e.msg);
+    assert!(e.msg.contains("send"), "msg: {}", e.msg);
+    assert!(e.msg.contains("utils_pkg"), "msg: {}", e.msg);
+}
+
+#[test]
+fn ok_package_func_scoped_call() {
+    // `pkg::func(args)` — pemanggilan fungsi package dengan qualifier scoped.
+    // Harus lolos E2001 (func dikenal di package) dan E2011 (arity cocok).
+    let src = r#"
+package utils_pkg {
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+}
+module m {
+    out y : logic[7:0]
+    comb {
+        y = utils_pkg::clog2(8)
+    }
+}
+"#;
+    check_src(src).expect("panggilan func package berskoped harus lolos check");
+}
+
+#[test]
+fn e2011_package_func_scoped_call_wrong_arity() {
+    // `pkg::func(args)` dengan jumlah argumen salah → E2011.
+    let src = r#"
+package utils_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+module m {
+    out y : logic[7:0]
+    comb {
+        y = utils_pkg::clog2()
+    }
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2011"), "msg: {}", e.msg);
+    assert!(e.msg.contains("clog2"), "msg: {}", e.msg);
+}
+
+#[test]
+fn e2001_package_func_scoped_call_unknown() {
+    // `pkg::unknown_func(args)` → E2001 (func tidak ada di package).
+    let src = r#"
+package utils_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+module m {
+    out y : logic[7:0]
+    comb {
+        y = utils_pkg::nonexistent(8)
+    }
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
+    assert!(e.msg.contains("nonexistent"), "msg: {}", e.msg);
+}

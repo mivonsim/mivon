@@ -2065,4 +2065,93 @@ interface bus_if {
             results[1].sv
         );
     }
+
+    #[test]
+    fn transpile_package_func_task() {
+        // E2E: package func/task di-transpile ke .svh dengan function/task SV.
+        let src = r#"
+package utils_pkg {
+    const MAX = 16
+
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+
+    task send(data : logic[7:0], out ok : bit) {
+        #10
+        ok = 1
+    }
+}
+"#;
+        let r = transpile(src, "utils_pkg").expect("transpile package func/task");
+        assert!(
+            r.svh.contains("package utils_pkg;"),
+            "svh package: {}",
+            r.svh
+        );
+        assert!(
+            r.svh.contains("function int clog2(input int x);"),
+            "svh function: {}",
+            r.svh
+        );
+        assert!(r.svh.contains("endfunction"), "svh endfunction: {}", r.svh);
+        assert!(
+            r.svh.contains("task send(inout logic [7:0] data, output bit ok);"),
+            "svh task: {}",
+            r.svh
+        );
+        assert!(r.svh.contains("endtask"), "svh endtask: {}", r.svh);
+        assert!(r.svh.contains("endpackage"), "svh endpackage: {}", r.svh);
+        assert!(r.sv.is_empty(), "sv harus kosong: {}", r.sv);
+    }
+
+    #[test]
+    fn transpile_package_func_task_with_module() {
+        // E2E: package func dipanggil dari module — .sv include .svh + import.
+        let src = r#"
+package utils_pkg {
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+}
+
+module m {
+    use utils_pkg::*
+    out y : logic[7:0]
+    comb {
+        y = clog2(8)
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("transpile package func + module");
+        assert!(
+            r.svh.contains("function int clog2(input int x);"),
+            "svh function: {}",
+            r.svh
+        );
+        assert!(
+            r.sv.contains("`include \"m.svh\""),
+            "sv include: {}",
+            r.sv
+        );
+        assert!(
+            r.sv.contains("import utils_pkg::*;"),
+            "sv import: {}",
+            r.sv
+        );
+        assert!(r.sv.contains("module m"), "sv module: {}", r.sv);
+        assert!(r.sv.contains("always_comb"), "sv comb: {}", r.sv);
+    }
 }

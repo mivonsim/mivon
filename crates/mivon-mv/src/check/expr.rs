@@ -263,7 +263,9 @@ pub(crate) fn check_expr<'a>(
                     || pkg
                         .typedefs
                         .iter()
-                        .any(|td| matches!(td, Typedef::Enum { members, .. } if members.iter().any(|mm| mm.name == *i)));
+                        .any(|td| matches!(td, Typedef::Enum { members, .. } if members.iter().any(|mm| mm.name == *i)))
+                    || pkg.funcs.iter().any(|f| f.name == *i)
+                    || pkg.tasks.iter().any(|t| t.name == *i);
                 if !in_pkg {
                     return Err(err_at(
                         *l,
@@ -355,9 +357,15 @@ pub(crate) fn check_expr<'a>(
                 // func_arity di-key nama polos; kandidat = nama penuh dulu,
                 // lalu suffix item. Bila semua miss → E2001.
                 let known = scope.func_arity.contains_key(name.as_str())
+                    || ctx
+                        .pkg_func_arity
+                        .contains_key(name.as_str())
                     || name
                         .split_once("::")
-                        .map(|(_, item)| scope.func_arity.contains_key(item))
+                        .map(|(_, item)| {
+                            scope.func_arity.contains_key(item)
+                                || ctx.pkg_func_arity.contains_key(name.as_str())
+                        })
                         .unwrap_or(false);
                 if !known {
                     if ctx.types.contains_key(name.as_str()) {
@@ -384,15 +392,26 @@ pub(crate) fn check_expr<'a>(
             }
             // E2011: jumlah argumen harus cocok dengan tanda tangan function.
             let n = args.len();
-            if let Some(Some((req, total))) = scope.func_arity.get(name.as_str()) {
-                if n < *req || n > *total {
+            let arity = scope
+                .func_arity
+                .get(name.as_str())
+                .copied()
+                .flatten()
+                .or_else(|| {
+                    ctx.pkg_func_arity
+                        .get(name.as_str())
+                        .copied()
+                        .flatten()
+                });
+            if let Some((req, total)) = arity {
+                if n < req || n > total {
                     return Err(err_at(
                         *l,
                         *c,
                         "E2011",
                         format!(
                             "function '{name}' menerima {n} argumen — {}",
-                            arity_msg(*req, *total)
+                            arity_msg(req, total)
                         ),
                     ));
                 }

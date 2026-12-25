@@ -129,6 +129,8 @@ impl Parser {
         self.expect(&Tok::LBrace)?;
         let mut typedefs = Vec::new();
         let mut consts = Vec::new();
+        let mut funcs = Vec::new();
+        let mut tasks = Vec::new();
         loop {
             match self.peek().clone() {
                 Tok::RBrace => {
@@ -159,6 +161,8 @@ impl Parser {
                     let value = self.parse_expr()?;
                     consts.push((cname, ty, value));
                 }
+                Tok::Func => funcs.push(self.parse_func()?),
+                Tok::Task => tasks.push(self.parse_task()?),
                 _ => {
                     let (l, c) = self.pos_line();
                     return Err(MvError::new(
@@ -173,6 +177,8 @@ impl Parser {
             name,
             typedefs,
             consts,
+            funcs,
+            tasks,
             line: l,
             col: c,
         })

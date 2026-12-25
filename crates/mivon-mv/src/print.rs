@@ -683,6 +683,25 @@ fn print_package(p: &Package) -> String {
             .unwrap_or_default();
         b.line(1, &format!("const {name}{t} = {}", print_expr(value)));
     }
+    for f in &p.funcs {
+        let ret = f
+            .ret
+            .as_ref()
+            .map(|t| format!(" -> {}", print_type(t)))
+            .unwrap_or_default();
+        b.line(1, &format!("func {}({}){ret} {{", f.name, print_arg_list(&f.args)));
+        for st in &f.body {
+            print_stmt_b(&mut b, 2, st);
+        }
+        b.line(1, "}");
+    }
+    for t in &p.tasks {
+        b.line(1, &format!("task {}({}) {{", t.name, print_arg_list(&t.args)));
+        for st in &t.body {
+            print_stmt_b(&mut b, 2, st);
+        }
+        b.line(1, "}");
+    }
     b.line(0, "}");
     b.0
 }
@@ -1832,5 +1851,37 @@ module tb {
         assert_eq!(t1, t2, "stabil: {}", t1);
         assert!(t1.contains("coverpoint x {"), "auto-label: {t1}");
         assert!(t1.contains("coverpoint cp : x + 1 {"), "label: {t1}");
+    }
+
+    #[test]
+    fn roundtrip_package_func_task() {
+        // Package func/task round-trip: parse → print → parse → stabil.
+        let src = r#"
+package utils_pkg {
+    const MAX = 16
+
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+
+    task send(data : logic[7:0], out ok : bit) {
+        #10
+        ok = 1
+    }
+}
+"#;
+        let f = parse(src).unwrap();
+        let t1 = print_file(&f);
+        let t2 = print_file(&parse(&t1).unwrap());
+        assert_eq!(t1, t2, "printer harus stabil (idempotent):\n{t1}");
+        assert!(t1.contains("package utils_pkg {"), "package: {t1}");
+        assert!(t1.contains("func clog2(x : int) -> int {"), "func: {t1}");
+        assert!(t1.contains("task send(data : logic[7:0], out ok : bit) {"), "task: {t1}");
     }
 }

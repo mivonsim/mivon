@@ -513,7 +513,48 @@ fn check_module_item<'a>(
             scope.sigs.insert(name.as_str());
             Ok(())
         }
-        MItem::Use { .. } => Ok(()),
+        MItem::Use { pkg, item } => {
+            // `use pkg::*` / `use pkg::item` — bawa fungsi dan task package
+            // ke scope agar bisa dipanggil tanpa qualifier package.
+            if let Some(pkg_def) = ctx.packages.get(pkg.as_str()) {
+                if item == "*" {
+                    for f in &pkg_def.funcs {
+                        scope.funcs.insert(f.name.as_str());
+                        super::insert_arity_pub(
+                            &mut scope.func_arity,
+                            f.name.as_str(),
+                            super::arity_of_pub(&f.args),
+                        );
+                    }
+                    for t in &pkg_def.tasks {
+                        scope.funcs.insert(t.name.as_str());
+                        super::insert_arity_pub(
+                            &mut scope.func_arity,
+                            t.name.as_str(),
+                            super::arity_of_pub(&t.args),
+                        );
+                    }
+                } else {
+                    // `use pkg::item` — import fungsi/task tertentu.
+                    if let Some(f) = pkg_def.funcs.iter().find(|f| f.name == *item) {
+                        scope.funcs.insert(f.name.as_str());
+                        super::insert_arity_pub(
+                            &mut scope.func_arity,
+                            f.name.as_str(),
+                            super::arity_of_pub(&f.args),
+                        );
+                    } else if let Some(t) = pkg_def.tasks.iter().find(|t| t.name == *item) {
+                        scope.funcs.insert(t.name.as_str());
+                        super::insert_arity_pub(
+                            &mut scope.func_arity,
+                            t.name.as_str(),
+                            super::arity_of_pub(&t.args),
+                        );
+                    }
+                }
+            }
+            Ok(())
+        }
         MItem::Seq(spec, body) => {
             // F26: clock bisa `iface.clk` — validasi base ident-nya saja.
             let clk_base = spec.clk.split('.').next().unwrap_or(&spec.clk);

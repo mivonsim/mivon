@@ -1002,6 +1002,10 @@ pub struct Package {
     pub typedefs: Vec<Typedef>,
     /// (nama, tipe opsional, nilai)
     pub consts: Vec<(String, Option<MvType>, Expr)>,
+    /// Fungsi level package — di-emit ke `.svh` di dalam `package ... endpackage`.
+    pub funcs: Vec<MFunc>,
+    /// Task level package — di-emit ke `.svh` di dalam `package ... endpackage`.
+    pub tasks: Vec<MTask>,
     pub line: usize,
     pub col: usize,
 }

@@ -1487,6 +1487,97 @@ module m #(SEL = 1) {
 
 // ── Type-check (E2010/E2011/E2012/E2013) dipindah ke `check/tests.rs` ──
 
+#[test]
+fn codegen_package_func_task() {
+    let src = r#"
+package utils_pkg {
+    const MAX = 16
+
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+
+    task send(data : logic[7:0], out ok : bit) {
+        #10
+        ok = 1
+    }
+}
+"#;
+    let file = parse(src).unwrap();
+    let out = generate(&file, "utils_pkg");
+    // Package func/task dielemis ke .svh (package ... endpackage)
+    assert!(
+        out.svh.contains("package utils_pkg;"),
+        "svh package: {}",
+        out.svh
+    );
+    assert!(
+        out.svh.contains("function int clog2(input int x);"),
+        "svh function: {}",
+        out.svh
+    );
+    assert!(out.svh.contains("endfunction"), "svh endfunction: {}", out.svh);
+    assert!(
+        out.svh.contains("task send(inout logic [7:0] data, output bit ok);"),
+        "svh task: {}",
+        out.svh
+    );
+    assert!(out.svh.contains("endtask"), "svh endtask: {}", out.svh);
+    assert!(out.svh.contains("endpackage"), "svh endpackage: {}", out.svh);
+    // .sv kosong (tidak ada module/program/class/func/task level file)
+    assert!(out.sv.is_empty(), "sv harus kosong: {}", out.sv);
+}
+
+#[test]
+fn codegen_package_func_task_with_module() {
+    let src = r#"
+package utils_pkg {
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+}
+
+module m {
+    use utils_pkg::*
+    out y : logic[7:0]
+    comb {
+        y = clog2(8)
+    }
+}
+"#;
+    let file = parse(src).unwrap();
+    let out = generate(&file, "m");
+    assert!(
+        out.svh.contains("function int clog2(input int x);"),
+        "svh function: {}",
+        out.svh
+    );
+    assert!(
+        out.sv.contains("`include \"m.svh\""),
+        "sv include: {}",
+        out.sv
+    );
+    assert!(
+        out.sv.contains("import utils_pkg::*;"),
+        "sv import: {}",
+        out.sv
+    );
+    assert!(out.sv.contains("module m"), "sv module: {}", out.sv);
+    assert!(out.sv.contains("always_comb"), "sv comb: {}", out.sv);
+}
+
 // Type-check tests (E2002-lewat-const, enum width, E2010/E2011/E2012/E2013,
 // posisi E2007/E2008/E2009) berada di `check/tests.rs` — satu file satu
 // tanggung jawab.

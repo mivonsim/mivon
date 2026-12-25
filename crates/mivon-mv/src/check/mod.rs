@@ -50,6 +50,10 @@ pub(crate) struct Ctx<'a> {
     /// satu file konteks gabungan) → E2011 dilewati agar tidak jadi false
     /// positive. Duplikat lintas file sendiri sudah ditolak E2007.
     pub(crate) func_arity: HashMap<&'a str, Option<(usize, usize)>>,
+    /// Fungsi/package task berskoped (`"pkg::name"` → arity). Kunci berupa
+    /// String (dimiliki Ctx) karena tidak ada referensi AST yang cocok.
+    /// Digakai `Expr::Call("pkg::f", ...)` untuk E2001/E2011.
+    pub(crate) pkg_func_arity: HashMap<String, Option<(usize, usize)>>,
     /// nama method class → (jumlah argumen WAJIB, jumlah argumen total).
     pub(crate) method_arity: HashMap<&'a str, Option<(usize, usize)>>,
     /// nama class — sah sebagai tipe user-defined (lebar tidak diketahui,
@@ -482,6 +486,56 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                 ));
             }
         }
+        let mut f_seen = HashSet::new();
+        for f in &p.funcs {
+            if !f_seen.insert(f.name.as_str()) {
+                return Err(err_at(
+                    f.line,
+                    f.col,
+                    "E2007",
+                    format!(
+                        "fungsi '{name}' dideklarasikan dua kali di package '{pkg}'",
+                        name = f.name,
+                        pkg = p.name
+                    ),
+                ));
+            }
+        }
+        let mut t_seen = HashSet::new();
+        for t in &p.tasks {
+            if !t_seen.insert(t.name.as_str()) {
+                return Err(err_at(
+                    t.line,
+                    t.col,
+                    "E2007",
+                    format!(
+                        "task '{name}' dideklarasikan dua kali di package '{pkg}'",
+                        name = t.name,
+                        pkg = p.name
+                    ),
+                ));
+            }
+        }
+        // ── package func/task: validasi body dengan scope yang mengenal
+        // ── konstanta dan tipe package itu sendiri ──
+        let mut pkg_scope = new_scope(ctx, p.name.as_str());
+        for (cn, _, _) in &p.consts {
+            pkg_scope.local_consts.insert(cn.as_str());
+        }
+        for f in &p.funcs {
+            pkg_scope.sigs.insert(f.name.as_str());
+            pkg_scope.funcs.insert(f.name.as_str());
+        }
+        for t in &p.tasks {
+            pkg_scope.sigs.insert(t.name.as_str());
+            pkg_scope.funcs.insert(t.name.as_str());
+        }
+        for f in &p.funcs {
+            check_func(f, ctx, &mut pkg_scope)?;
+        }
+        for t in &p.tasks {
+            check_task(t, ctx, &mut pkg_scope)?;
+        }
     }
 
     // ── module ──
@@ -563,6 +617,7 @@ fn collect_ctx<'a>(files: impl IntoIterator<Item = &'a MvFile>) -> Ctx<'a> {
     let mut module_ports = HashMap::new();
     let mut module_params = HashMap::new();
     let mut module_type_params = HashMap::new();
+    let mut pkg_func_arity: HashMap<String, Option<(usize, usize)>> = HashMap::new();
     for file in files {
         for td in &file.typedefs {
             types.entry(td_name(td)).or_insert(td);
@@ -617,6 +672,30 @@ fn collect_ctx<'a>(files: impl IntoIterator<Item = &'a MvFile>) -> Ctx<'a> {
             for (cn, _, _) in &p.consts {
                 consts.insert(cn.as_str());
             }
+            for f in &p.funcs {
+                funcs.insert(f.name.as_str());
+                insert_arity(
+                    &mut func_arity,
+                    f.name.as_str(),
+                    arity_of(&f.args),
+                );
+                pkg_func_arity.insert(
+                    format!("{}::{}", p.name, f.name),
+                    Some(arity_of(&f.args)),
+                );
+            }
+            for t in &p.tasks {
+                tasks.insert(t.name.as_str());
+                insert_arity(
+                    &mut func_arity,
+                    t.name.as_str(),
+                    arity_of(&t.args),
+                );
+                pkg_func_arity.insert(
+                    format!("{}::{}", p.name, t.name),
+                    Some(arity_of(&t.args)),
+                );
+            }
         }
         for f in &file.funcs {
             funcs.insert(f.name.as_str());
@@ -644,6 +723,7 @@ fn collect_ctx<'a>(files: impl IntoIterator<Item = &'a MvFile>) -> Ctx<'a> {
         funcs,
         tasks,
         func_arity,
+        pkg_func_arity,
         method_arity,
         classes,
         interfaces,

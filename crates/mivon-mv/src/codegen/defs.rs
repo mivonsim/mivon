@@ -76,6 +76,35 @@ pub(crate) fn emit_package(out: &mut String, indent: usize, pkg: &Package) {
     for td in &pkg.typedefs {
         emit_typedef(out, indent + 1, td);
     }
+    // Fungsi dan task level package — di-emit setelah typedef supaya
+    // tipe yang mereka pakai sudah terdefinisi (LRM 1800 §5.6/§8.2).
+    for f in &pkg.funcs {
+        line(out, indent + 1, "");
+        let ret = f
+            .ret
+            .as_ref()
+            .map(|t| format!("{} ", emit_type(t)))
+            .unwrap_or_else(|| "void ".into());
+        let args = emit_args(&f.args, false);
+        line(
+            out,
+            indent + 2,
+            &format!("function {ret}{}({});", f.name, args.join(", ")),
+        );
+        for s in &f.body {
+            super::stmt::emit_stmt(out, indent + 3, s);
+        }
+        line(out, indent + 2, "endfunction");
+    }
+    for t in &pkg.tasks {
+        line(out, indent + 1, "");
+        let args = emit_args(&t.args, true);
+        line(out, indent + 2, &format!("task {}({});", t.name, args.join(", ")));
+        for s in &t.body {
+            super::stmt::emit_stmt(out, indent + 3, s);
+        }
+        line(out, indent + 2, "endtask");
+    }
     line(out, indent, "endpackage");
 }
 
