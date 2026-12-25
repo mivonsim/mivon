@@ -1204,3 +1204,54 @@ module m #(SEL = 1) {
     assert_eq!(cases[0].2, 1, "satu default");
     assert_eq!(cases[1].0, "casez");
 }
+
+#[test]
+fn raw_slice_multibyte_offset() {
+    // raw_slice harus mengonversi col (karakter count) ke byte offset dengan benar
+    // bahkan bila baris memuat karakter multi-byte sebelum titik potong.
+    let src = "module m {\n in clk : bit\n assert property (@(posedge clk) äöü == 1)\n}\n";
+    let toks = crate::lexer::tokenize(src).unwrap();
+    let mut line_starts = vec![0usize];
+    for (i, ch) in src.char_indices() {
+        if ch == '\n' {
+            line_starts.push(i + 1);
+        }
+    }
+    let line3_start = line_starts[2];
+    let p = super::Parser {
+        toks,
+        pos: 0,
+        src: src.to_string(),
+        line_starts,
+    };
+    // Baris 3: ` assert property (@(posedge clk) äöü == 1)`
+    // 'ä' ada di col 34 (33 karakter ASCII sebelum dia, semua 1 byte).
+    // byte_offset(3, 34) = line_start + 33.
+    let bo = p.byte_offset(3, 34);
+    assert_eq!(bo, line3_start + 33, "byte offset multibyte: {bo}");
+    // raw_slice dari (3, 34) ke (3, 37) = "äöü"
+    let slice = p.raw_slice(3, 34, 3, 37);
+    assert_eq!(slice, "äöü", "raw_slice multibyte: {slice:?}");
+    // Tanpa fix multibyte, slice akan meleset (akan mengambil byte salah).
+}
+
+#[test]
+fn raw_slice_ascii_offset() {
+    // ASCII harus tetap bekerja seperti sebelum fix.
+    let src = "module m {\n in clk : bit\n assert property (@(posedge clk) x == 1)\n}\n";
+    let toks = crate::lexer::tokenize(src).unwrap();
+    let mut line_starts = vec![0usize];
+    for (i, ch) in src.char_indices() {
+        if ch == '\n' {
+            line_starts.push(i + 1);
+        }
+    }
+    let p = super::Parser {
+        toks,
+        pos: 0,
+        src: src.to_string(),
+        line_starts,
+    };
+    let slice = p.raw_slice(3, 34, 3, 35);
+    assert_eq!(slice, "x", "raw_slice ascii: {slice:?}");
+}

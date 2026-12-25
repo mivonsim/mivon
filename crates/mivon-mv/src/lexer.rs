@@ -107,6 +107,10 @@ pub enum Tok {
     Sync,
     Func,
     Task,
+    /// `program name { ... }` — testbench program block (MIVON-HDL.md §7.3).
+    Program,
+    /// `class name [extends base] { ... }` — class declaration (MIVON-HDL.md §8).
+    Class,
     Var,
     Assert,
     Assume,
@@ -321,6 +325,8 @@ fn keyword(s: &str) -> Option<Tok> {
         "sync" => Tok::Sync,
         "func" => Tok::Func,
         "task" => Tok::Task,
+        "program" => Tok::Program,
+        "class" => Tok::Class,
         "var" => Tok::Var,
         "assert" => Tok::Assert,
         "assume" => Tok::Assume,

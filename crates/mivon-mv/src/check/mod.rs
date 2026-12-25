@@ -498,14 +498,15 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
             let mut visiting = HashSet::new();
             let mut visited = HashSet::new();
             for start in graph.keys() {
-                if !visited.contains(start) {
-                    if dfs_circular_pkg(start, &graph, &mut visiting, &mut visited) {
-                        let pos = ctx
-                            .packages
-                            .get(*start)
-                            .map(|p| (p.line, p.col))
-                            .unwrap_or((0, 0));
-                        return Err(err_at(
+                if !visited.contains(start)
+                    && dfs_circular_pkg(start, &graph, &mut visiting, &mut visited)
+                {
+                    let pos = ctx
+                        .packages
+                        .get(*start)
+                        .map(|p| (p.line, p.col))
+                        .unwrap_or((0, 0));
+                    return Err(err_at(
                         pos.0,
                         pos.1,
                         "E2001",
@@ -513,7 +514,6 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                             "circular package use involving '{start}' — paket tidak boleh saling mengimpor",
                         ),
                     ));
-                    }
                 }
             }
         }

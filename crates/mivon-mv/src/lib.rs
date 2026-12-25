@@ -2381,4 +2381,117 @@ package user_pkg {
             "no-check: tipe tak dikenal tetap di-emit"
         );
     }
+
+    // ── E2E test untuk fitur constraint lanjutan (F12) ──
+    // inside / dist / solve tidak ada contoh .mv terpisah di examples/mv/,
+    // jadi uji langsung lewat transpile.
+
+    #[test]
+    fn e2e_constraint_inside_dist_solve() {
+        // F12: constraint dengan inside, dist, dan solve.
+        let src = r#"
+class my_item {
+    field addr : int
+    field data : int
+    constraint c {
+        addr inside {[1:10], 20, 30},
+        data dist { 0 := 1, [1:5] :/ 9 },
+        if (addr == 1) { data > 5 } else { data < 100 },
+        solve addr before data
+    }
+}
+"#;
+        let r = transpile(src, "my_item").expect("constraint transpile");
+        assert!(r.sv.contains("class my_item"), "sv: {}", r.sv);
+        assert!(r.sv.contains("constraint c"), "sv: {}", r.sv);
+        assert!(r.sv.contains("inside"), "sv: {}", r.sv);
+        assert!(r.sv.contains("dist"), "sv: {}", r.sv);
+        assert!(r.sv.contains("solve addr before data"), "sv: {}", r.sv);
+        assert!(r.sv.contains("endclass"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_constraint_inside_range() {
+        // F12: inside dengan range [lo:hi] dan nilai tunggal.
+        let src = r#"
+class item {
+    field x : int
+    constraint c { x inside {[0:15], 100} }
+}
+"#;
+        let r = transpile(src, "item").expect("constraint inside transpile");
+        assert!(r.sv.contains("inside"), "sv: {}", r.sv);
+        assert!(r.sv.contains("endclass"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_constraint_dist_weighted() {
+        // F12: dist dengan bobot := dan :/.
+        let src = r#"
+class item {
+    field x : int
+    constraint c { x dist { 0 := 10, [1:5] :/ 50 } }
+}
+"#;
+        let r = transpile(src, "item").expect("constraint dist transpile");
+        assert!(r.sv.contains("dist"), "sv: {}", r.sv);
+        assert!(r.sv.contains(":="), "sv: {}", r.sv);
+        assert!(r.sv.contains(":/"), "sv: {}", r.sv);
+        assert!(r.sv.contains("endclass"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_constraint_solve_order() {
+        // F12: solve var before a, b.
+        let src = r#"
+class item {
+    field a : int
+    field b : int
+    constraint c { solve a before b }
+}
+"#;
+        let r = transpile(src, "item").expect("constraint solve transpile");
+        assert!(r.sv.contains("solve a before b"), "sv: {}", r.sv);
+        assert!(r.sv.contains("endclass"), "sv: {}", r.sv);
+    }
+
+    // ── E2E test untuk SVA sequence/property declarations (F85) ──
+    // sva_demo.mv sudah ada di examples/mv/ dan dicakup e2e_golden_match_all_examples,
+    // tapi tambah test langsung untuk structured assertions.
+
+    #[test]
+    fn e2e_sva_structured_assertion() {
+        // F85: assert property (prop) [action] [else action] dengan SvaPropExpr terstruktur.
+        let src = r#"
+module m {
+    in clk : bit
+    in req : bit
+    in ack : bit
+    property p = req |-> ##[1:5] ack;
+    assert property (p) $info("ok") else $error("fail")
+}
+"#;
+        let r = transpile(src, "m").expect("sva structured assertion transpile");
+        assert!(r.sv.contains("property p"), "sv: {}", r.sv);
+        assert!(r.sv.contains("assert property"), "sv: {}", r.sv);
+        assert!(r.sv.contains("endmodule"), "sv: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_sva_sequence_declaration() {
+        // F85: sequence declaration.
+        let src = r#"
+module m {
+    in clk : bit
+    in req : bit
+    in ack : bit
+    sequence s = req ##1 ack;
+    assert property (s) $info("ok") else $error("fail")
+}
+"#;
+        let r = transpile(src, "m").expect("sva sequence transpile");
+        assert!(r.sv.contains("sequence s"), "sv: {}", r.sv);
+        assert!(r.sv.contains("##[1]"), "sv: {}", r.sv);
+        assert!(r.sv.contains("endmodule"), "sv: {}", r.sv);
+    }
 }

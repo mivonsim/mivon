@@ -189,18 +189,27 @@ impl Parser {
     }
 
     // ── Raw slice (untuk `assert property`) ──
+    /// Konversi (line, col) 1-based ke byte offset.
+    /// `col` adalah karakter count (dari lexer), `line_starts` adalah byte offset.
+    /// Untuk baris dengan karakter multi-byte sebelum kolom target, hitung byte
+    /// dengan benar dengan mengiterasi karakter pada baris tersebut.
     pub(crate) fn byte_offset(&self, line: usize, col: usize) -> usize {
         let ls = *self.line_starts.get(line.wrapping_sub(1)).unwrap_or(&0);
-        ls + col.saturating_sub(1)
+        // Hitung byte dari awal baris hingga kolom (col-1 karakter setelah awal baris).
+        let line_bytes = &self.src[ls..];
+        let mut byte_off = 0usize;
+        for (char_cnt, ch) in line_bytes.chars().enumerate() {
+            if char_cnt >= col.saturating_sub(1) {
+                break;
+            }
+            byte_off += ch.len_utf8();
+        }
+        ls + byte_off
     }
 
     /// Potong teks asli dari (sl, sc) ke (el, ec) — 1-based line/col, end eksklusif.
-    ///
-    /// Catatan (edge case): `line_starts` memakai offset BYTE (`char_indices`),
-    /// sedangkan `col` lexer dihitung per CHAR — untuk baris yang memuat
-    /// karakter multi-byte (non-ASCII) SEBELUM titik potong, offset bisa
-    /// meleset. Body `assert property` praktis selalu ASCII (operator SVA),
-    /// jadi ini diterima; jangan dipakai untuk slicing sumber bebas unicode.
+    /// Mengonversi col (karakter count) ke byte offset dengan benar bahkan
+    /// untuk karakter multi-byte.
     pub(crate) fn raw_slice(&self, sl: usize, sc: usize, el: usize, ec: usize) -> String {
         let s = self.byte_offset(sl, sc);
         let e = self.byte_offset(el, ec).min(self.src.len());
@@ -250,12 +259,10 @@ impl Parser {
                 Tok::Task => {
                     f.tasks.push(self.parse_task()?);
                 }
-                Tok::Ident(s) if s == "program" => {
-                    // `program` bukan keyword token — di-lex sebagai Ident.
+                Tok::Program => {
                     f.programs.push(self.parse_program()?);
                 }
-                Tok::Ident(s) if s == "class" => {
-                    // `class` bukan keyword token — di-lex sebagai Ident.
+                Tok::Class => {
                     f.classes.push(self.parse_class()?);
                 }
                 Tok::Ident(_) => {
