@@ -118,3 +118,4 @@ Verilog, dan SVH. Editor **tidak** menjalankan simulasi atau synthesis.
 - P1 ✅ Generate `.sv`/`.svh` dari `.mv`/`.mvh` aktif kini terimplementasi: `Ctrl+Shift+G` atau Command Palette "Generate .sv from .mv" menjalankan `mgen` (`mivon_tools::gen::run`), menulis output ke disk, lalu membuka file hasil.
 - P1 ✅ Terminal backend kini terhubung ke UI: `spawn_term` mengalirkan stdout/stderr ke `state.term_lines`, ditampilkan di tab Terminal bottom panel; `trigger_terminal` menangani `debug`/`dbg`/`clear` dan perintah shell.
 - P1 ✅ Debugger command parser (`trigger_debug_cmd`) kini terimplementasi: `break cycle/change/eq`, `watch`, `unbreak`, `unwatch`, `print`, `breakpoints`, `watchpoints`.
+- P1 ✅ Editor kini menampilkan minimap sederhana (strip vertikal yang menandai baris aktif).

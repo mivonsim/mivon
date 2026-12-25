@@ -180,16 +180,40 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonAp
                     )),
             );
         }
-        col = col.child(
-            div()
-                .id("editor-scroll")
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_h(px(0.0))
-                .overflow_y_scroll()
-                .child(lines_col),
-        );
+        // Minimap sederhana: strip vertikal yang menandai baris aktif.
+        let mut minimap = div()
+            .flex()
+            .flex_col()
+            .w(px(12.0))
+            .flex_shrink_0()
+            .py(px(2.0))
+            .gap(px(1.0));
+        for idx in 0..total_lines.min(max_lines) {
+            let is_active = idx == active_line;
+            minimap = minimap.child(div().h(px(2.0)).w_full().rounded_sm().bg(if is_active {
+                theme::accent()
+            } else {
+                theme::border()
+            }));
+        }
+        let scroll_row = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_h(px(0.0))
+            .gap(px(theme::SP1))
+            .child(
+                div()
+                    .id("editor-scroll")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .child(lines_col),
+            )
+            .child(minimap);
+        col = col.child(scroll_row);
         col.into_any_element()
     } else {
         common::empty_state("File kosong").into_any_element()
