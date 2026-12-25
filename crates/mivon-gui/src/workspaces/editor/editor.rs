@@ -310,6 +310,43 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonAp
                     state.editor_cursor_line + 1,
                     state.editor_cursor_col + 1
                 ))
+                .child(
+                    div()
+                        .px(px(theme::SP2))
+                        .py(px(2.0))
+                        .rounded_lg()
+                        .bg(theme::card())
+                        .border_1()
+                        .border_color(theme::border())
+                        .hover(|style| style.bg(theme::row_hover()))
+                        .text_color(theme::text())
+                        .text_size(px(theme::FONT_XS))
+                        .child("Paste")
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                if let Some(item) = cx.read_from_clipboard() {
+                                    if let Some(text) = item.text() {
+                                        if let Some(src) = &mut this.inner.workspace.source_text {
+                                            src.push_str(&text);
+                                            this.inner
+                                                .state
+                                                .log(format!("📋 ditempel {} byte", text.len()));
+                                        } else {
+                                            this.inner
+                                                .state
+                                                .log("⚠ Paste: tidak ada file aktif".to_string());
+                                        }
+                                    }
+                                } else {
+                                    this.inner
+                                        .state
+                                        .log("⚠ Paste: clipboard kosong".to_string());
+                                }
+                                cx.notify();
+                            }),
+                        ),
+                )
                 .child("Spaces: 2 · SystemVerilog"),
         )
         .into_any_element()
