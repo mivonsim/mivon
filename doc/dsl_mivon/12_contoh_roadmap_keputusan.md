@@ -269,7 +269,54 @@ Sekarang ditolak dengan pesan yang menyebut LRM 1800 §7.3.
 5. **Type-check di level `.mv`** — error muncul di sumber, bukan hasil generate.
 6. **Standar SV valid** — output kompatibel dengan tool EDA mana pun.
 
-## 12.5 Referensi
+## 12.5 Demo E2E (transpile → simulasi)
+
+Contoh alur lengkap Mivon HDL: `.mv` di-transpile ke `.sv`/`.svh` oleh
+`mivon mgen`, lalu disimulasikan oleh `mivon sim` dengan verifikasi assert.
+
+File sumber (3 file, konteks gabungan):
+
+- `alu_pkg.mv` — package `alu_pkg` dengan `type Word = logic[7:0]` dan
+  `enum Op { ADD, SUB, AND, OR, XOR }`.
+- `alu.mv` — modul `alu` dengan parameter `WIDTH`, port `in`/`out`,
+  blok `seq(clk, rst_n)` dengan `case (op)`, dan register `result`/`zero`.
+- `tb_alu.mv` — testbench dengan `initial`, stimulus, `repeat @(posedge clk)`,
+  `assert ... $info ... else $fatal`, dan clock generator `forever #5`.
+
+1. Transpile semua file sekaligus (konteks gabungan, `use alu_pkg::*`
+   resolved lintas-file):
+
+   ```shell
+   mivon mgen alu_pkg.mv alu.mv tb_alu.mv -o build/gen --verbose
+   ```
+   Hasil: `alu_pkg.svh` (package + include guard), `alu.sv` (modul +
+   `import alu_pkg::*` di scope file), `tb_alu.sv` (testbench).
+
+2. Simulasi:
+
+   ```shell
+   mivon sim build/gen/alu.sv build/gen/tb_alu.sv --top tb_alu -T 5000
+   ```
+
+   Output yang diharapkan (semua assert lulus, exit 0):
+
+   ```
+   tb_alu: mulai simulasi ALU e2e
+   Info: ADD 10+20=30 OK
+   Info: SUB 50-5=45 OK
+   Info: AND F0&0F=00 OK
+   Info: zero flag saat result=0 OK
+   tb_alu: semua test ALU lulus
+   Assert:   4 evaluated (4 pass / 0 fail) 100.0% pass rate
+   ```
+
+3. Verifikasi CI (`--check` memastikan output deterministik / up-to-date):
+
+   ```shell
+   mivon gen alu_pkg.mv alu.mv tb_alu.mv -o build/gen --check
+   ```
+
+## 12.6 Referensi
 
 - `DESIGN.md` — arsitektur compiler Mivon (AST/HIR/MIR, cache, diagnostics)
 - `AGENTS.md` — konvensi project (1 file = 1 tanggung jawab, larangan script)
