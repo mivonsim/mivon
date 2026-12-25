@@ -2836,4 +2836,241 @@ module m {
         assert!(r.sv.contains("specify"), "sv: {}", r.sv);
         assert!(r.sv.contains("specparam"), "sv: {}", r.sv);
     }
+
+    // ── E2E test untuk fitur tambahan dari demo .mv ──
+    // F56: tipe real, string.
+    #[test]
+    fn e2e_realtime_types() {
+        let src = r#"
+package rtspkg {
+    const DELAY_NS = 10
+    const PI = 3.14159
+}
+module m {
+    use rtspkg::*
+    in  clk : bit
+    in  trig : bit
+    out val_r : real
+    out val_t : logic[63:0]
+    out val_s : string
+    reg val_r_r : real
+    reg val_t_r : logic[63:0]
+    reg val_s_r : string
+    seq(clk) {
+        if (trig) {
+            val_r_r <= 3.14
+            val_t_r <= 64'd10
+            val_s_r <= "hello"
+        }
+    }
+    comb {
+        val_r = val_r_r
+        val_t = val_t_r
+        val_s = val_s_r
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("realtime transpile");
+        assert!(r.sv.contains("real"), "sv: {}", r.sv);
+        assert!(r.sv.contains("\"hello\""), "sv: {}", r.sv);
+    }
+
+    // F7: class inheritance.
+    #[test]
+    fn e2e_class_inheritance() {
+        let src = r#"
+class base_item {
+    field id : logic[7:0]
+    func set_id(v : logic[7:0]) { id = v }
+    func get_id() -> logic[7:0] { return id }
+}
+class derived_item extends base_item {
+    field prio : logic[1:0]
+    func new() { super.new() }
+    func set_priority(p : logic[1:0]) { prio = p }
+}
+module m {
+    in  clk, rst_n : bit
+    out item_id : logic[7:0]
+    reg item : derived_item
+    reg item_id_r : logic[7:0]
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            item.id <= 0
+            item_id_r <= 0
+        } else {
+            item.set_id(8'h42)
+            item_id_r <= item.get_id()
+        }
+    }
+    comb {
+        item_id = item_id_r
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("class inherit transpile");
+        assert!(r.sv.contains("derived_item"), "sv: {}", r.sv);
+        assert!(r.sv.contains("base_item"), "sv: {}", r.sv);
+    }
+
+    // F46: force / release.
+    #[test]
+    fn e2e_force_release() {
+        let src = r#"
+module m {
+    in  clk : bit
+    in  d : bit
+    out q : bit
+    reg q : bit = '0
+    initial {
+        #10
+        force q = 1
+        #20
+        release q
+        #30
+        $finish
+    }
+    seq(clk) {
+        q <= d
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("force release transpile");
+        assert!(r.sv.contains("force"), "sv: {}", r.sv);
+        assert!(r.sv.contains("release"), "sv: {}", r.sv);
+    }
+
+    // F79: case di dalam seq (behavioral case, generate case di docs 6.8.1).
+    #[test]
+    fn e2e_generate_case() {
+        let src = r#"
+module m #(SEL = 1) {
+    in  clk : bit
+    in  rst_n : bit
+    in  d : logic[7:0]
+    out y : logic[7:0]
+    reg y : logic[7:0]
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            y <= '0
+        } else {
+            case (SEL) {
+                0: { y <= d }
+                1, 2: { y <= d + 1 }
+                default: { y <= 8'd99 }
+            }
+        }
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("generate case transpile");
+        assert!(r.sv.contains("case"), "sv: {}", r.sv);
+        assert!(r.sv.contains("default"), "sv: {}", r.sv);
+    }
+
+    // Multi-dimensional array.
+    #[test]
+    fn e2e_md_array() {
+        let src = r#"
+package mdpkg {
+    type Mat = logic[7:0][4][4]
+}
+module m {
+    use mdpkg::*
+    in  clk, rst_n : bit
+    out sum_r : logic[7:0]
+    reg mat : Mat = '{'{1,2,3,4},'{5,6,7,8},'{9,10,11,12},'{13,14,15,16}}
+    reg sum_r_r : logic[7:0]
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            sum_r_r <= 0
+        } else {
+            sum_r_r <= mat[0][0] + mat[1][1] + mat[2][2] + mat[3][3]
+        }
+    }
+    comb {
+        sum_r = sum_r_r
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("md array transpile");
+        assert!(r.sv.contains("mat[0][0]"), "sv: {}", r.sv);
+        assert!(r.sv.contains("mat[3][3]"), "sv: {}", r.sv);
+    }
+
+    // Nested struct.
+    #[test]
+    fn e2e_nested_struct() {
+        let src = r#"
+package nspkg {
+    packed struct Point {
+        x : logic[7:0]
+        y : logic[7:0]
+    }
+    packed struct Rect {
+        tl : Point
+        br : Point
+    }
+}
+module m {
+    use nspkg::*
+    in  clk, rst_n : bit
+    out rect_out : Rect
+    reg rect : Rect
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            rect <= '{tl: '{x: 0, y: 0}, br: '{x: 10, y: 10}}
+        } else {
+            rect.tl.x <= rect.tl.x + 1
+            rect.tl.y <= rect.tl.y + 1
+            rect.br.x <= rect.br.x + 1
+            rect.br.y <= rect.br.y + 1
+        }
+    }
+    comb {
+        rect_out = rect
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("nested struct transpile");
+        assert!(r.svh.contains("struct packed"), "svh: {}", r.svh);
+        assert!(r.sv.contains("rect.tl.x"), "sv: {}", r.sv);
+    }
+
+    // F12 constraint with inside/dist/solve in UVM-style class.
+    #[test]
+    fn e2e_uvm_constraint() {
+        let src = r#"
+class uvm_object {
+    func new(name : string) {}
+}
+class my_seq_item extends uvm_object {
+    rand field addr : logic[7:0]
+    constraint c_addr { addr inside {[1:10], 20, 30} }
+    func new(name : string) {
+        super.new(name)
+    }
+}
+module m {
+    in  clk, rst_n : bit
+    out item_addr : logic[7:0]
+    reg item : my_seq_item
+    reg item_addr_r : logic[7:0]
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            item.addr <= 0
+            item_addr_r <= 0
+        } else {
+            item_addr_r <= item.addr
+        }
+    }
+    comb {
+        item_addr = item_addr_r
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("uvm constraint transpile");
+        assert!(r.sv.contains("inside"), "sv: {}", r.sv);
+        assert!(r.sv.contains("my_seq_item"), "sv: {}", r.sv);
+    }
 }
