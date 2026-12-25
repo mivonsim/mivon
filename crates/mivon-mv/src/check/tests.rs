@@ -1640,3 +1640,114 @@ package user_pkg {
     assert!(e.msg.contains("nonexistent"), "msg: {}", e.msg);
     assert!(e.msg.contains("base_pkg"), "msg: {}", e.msg);
 }
+
+#[test]
+fn e2001_package_circular_use_direct() {
+    // A uses B, B uses A — circular use langsung harus ditolak.
+    let src = r#"
+package pkg_a {
+    use pkg_b::*
+    func fa(x : int) -> int {
+        return x + 1
+    }
+}
+package pkg_b {
+    use pkg_a::*
+    func fb(x : int) -> int {
+        return x + 1
+    }
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
+    assert!(e.msg.contains("circular"), "msg: {}", e.msg);
+}
+
+#[test]
+fn e2001_package_circular_use_indirect() {
+    // A uses B, B uses C, C uses A — circular use indirekt harus ditolak.
+    let src = r#"
+package pkg_a {
+    use pkg_b::*
+    func fa(x : int) -> int {
+        return x + 1
+    }
+}
+package pkg_b {
+    use pkg_c::*
+    func fb(x : int) -> int {
+        return x + 1
+    }
+}
+package pkg_c {
+    use pkg_a::*
+    func fc(x : int) -> int {
+        return x + 1
+    }
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
+    assert!(e.msg.contains("circular"), "msg: {}", e.msg);
+}
+
+#[test]
+fn ok_package_no_circular_use() {
+    // A uses B, B uses C — tidak circular, harus lolos.
+    let src = r#"
+package pkg_a {
+    use pkg_b::*
+    func fa(x : int) -> int {
+        return fb(x) + 1
+    }
+}
+package pkg_b {
+    use pkg_c::*
+    func fb(x : int) -> int {
+        return fc(x) + 1
+    }
+}
+package pkg_c {
+    func fc(x : int) -> int {
+        return x
+    }
+}
+"#;
+    check_src(src).expect("package use tanpa circular harus lolos check");
+}
+
+#[test]
+fn e2001_package_circular_use_cross_file() {
+    // Cross-file circular use: pkg_a (file 1) uses pkg_b (file 2), pkg_b uses pkg_a.
+    let file_a = parse(
+        "package pkg_a {\n use pkg_b::*\n func fa(x : int) -> int { return fb(x) + 1 }\n}\n",
+    )
+    .unwrap();
+    let file_b = parse(
+        "package pkg_b {\n use pkg_a::*\n func fb(x : int) -> int { return fa(x) + 1 }\n}\n",
+    )
+    .unwrap();
+    let (idx, e) = check_many(&[&file_a, &file_b]).unwrap_err();
+    assert_eq!(idx, 0, "harus gagal pada file pertama: {}", e.msg);
+    assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
+    assert!(e.msg.contains("circular"), "msg: {}", e.msg);
+}
+
+#[test]
+fn ok_package_cross_file_no_circular() {
+    // Cross-file non-circular: pkg_a uses pkg_b, pkg_b uses pkg_c, pkg_c has no use.
+    let file_c = parse(
+        "package pkg_c {\n func fc(x : int) -> int { return x }\n}\n",
+    )
+    .unwrap();
+    let file_b = parse(
+        "package pkg_b {\n use pkg_c::*\n func fb(x : int) -> int { return fc(x) + 1 }\n}\n",
+    )
+    .unwrap();
+    let file_a = parse(
+        "package pkg_a {\n use pkg_b::*\n func fa(x : int) -> int { return fb(x) + 1 }\n}\n",
+    )
+    .unwrap();
+    check_many(&[&file_a, &file_b, &file_c])
+        .expect("cross-file package use tanpa circular harus lolos check");
+}

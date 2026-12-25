@@ -484,10 +484,41 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                         p.name
                     ),
                 ));
+        }
+    }
+    // ── deteksi circular package use: A uses B, B uses A (transitif) ──
+    {
+        let mut graph: HashMap<&str, Vec<&str>> = HashMap::new();
+        for p in ctx.packages.values() {
+            graph.insert(
+                p.name.as_str(),
+                p.uses.iter().map(|(pkg, _)| pkg.as_str()).collect(),
+            );
+        }
+        let mut visiting = HashSet::new();
+        let mut visited = HashSet::new();
+        for start in graph.keys() {
+            if !visited.contains(start) {
+                if dfs_circular_pkg(start, &graph, &mut visiting, &mut visited) {
+                    let pos = ctx
+                        .packages
+                        .get(*start)
+                        .map(|p| (p.line, p.col))
+                        .unwrap_or((0, 0));
+                    return Err(err_at(
+                        pos.0,
+                        pos.1,
+                        "E2001",
+                        format!(
+                            "circular package use involving '{start}' — paket tidak boleh saling mengimpor",
+                        ),
+                    ));
+                }
             }
         }
-        // ── package func/task scope: konstanta package + impor via `use` ──
-        let mut pkg_scope = new_scope(ctx, p.name.as_str());
+    }
+    // ── package func/task scope: konstanta package + impor via `use` ──
+    let mut pkg_scope = new_scope(ctx, p.name.as_str());
         for (cn, _, _) in &p.consts {
             pkg_scope.local_consts.insert(cn.as_str());
         }
@@ -864,6 +895,33 @@ pub(crate) fn resolve_typedef<'a>(name: &str, ctx: &'a Ctx<'a>) -> Option<&'a Ty
     } else {
         ctx.types.get(name).copied()
     }
+}
+
+/// DFS deteksi siklus dalam graph `use` package.
+/// Mengembalikan `true` bila ditemukan circular use (A uses B ... uses A).
+fn dfs_circular_pkg<'a>(
+    pkg: &'a str,
+    graph: &HashMap<&'a str, Vec<&'a str>>,
+    visiting: &mut HashSet<&'a str>,
+    visited: &mut HashSet<&'a str>,
+) -> bool {
+    if visiting.contains(pkg) {
+        return true;
+    }
+    if visited.contains(pkg) {
+        return false;
+    }
+    visiting.insert(pkg);
+    if let Some(deps) = graph.get(pkg) {
+        for dep in deps {
+            if dfs_circular_pkg(dep, graph, visiting, visited) {
+                return true;
+            }
+        }
+    }
+    visiting.remove(pkg);
+    visited.insert(pkg);
+    false
 }
 
 /// Scope module default baru: funcs global + env kosong.

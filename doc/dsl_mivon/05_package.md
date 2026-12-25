@@ -199,6 +199,33 @@ Aturan:
 - `use` di dalam package hanya bisa mengimpor func/task (bukan typedef/const —
   itu diakses via `pkg::Nama` atau `use pkg::*` di module yang meng-`use` package tersebut).
 
+## Circular Package Use
+
+Package tidak boleh saling mengimpor secara siklus (circular use). Contoh yang
+**ditolak** (E2001):
+
+```mv
+package pkg_a {
+    use pkg_b::*   // pkg_a mengimpor pkg_b
+    func fa(x : int) -> int { return x + 1 }
+}
+package pkg_b {
+    use pkg_a::*   // pkg_b mengimpor pkg_a → SUSPEK CIRCULAR
+    func fb(x : int) -> int { return x + 1 }
+}
+```
+
+Siklus indirekt juga terdeteksi:
+
+```mv
+package pkg_a { use pkg_b::* ... }
+package pkg_b { use pkg_c::* ... }
+package pkg_c { use pkg_a::* ... }  // A→B→C→A: circular
+```
+
+Hal ini dicek oleh type-check sebelum emisi, sehingga SV yang dihasilkan tidak
+akan pernah mengandung `import` siklus yang dapat merusak simulator EDA.
+
 ## Konteks gabungan (F9 / multi-file)
 
 `mgen` dan `run` men-transpile SEMUA file `.mv` sekaligus dengan **konteks
