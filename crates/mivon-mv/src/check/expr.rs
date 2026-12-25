@@ -357,9 +357,7 @@ pub(crate) fn check_expr<'a>(
                 // func_arity di-key nama polos; kandidat = nama penuh dulu,
                 // lalu suffix item. Bila semua miss → E2001.
                 let known = scope.func_arity.contains_key(name.as_str())
-                    || ctx
-                        .pkg_func_arity
-                        .contains_key(name.as_str())
+                    || ctx.pkg_func_arity.contains_key(name.as_str())
                     || name
                         .split_once("::")
                         .map(|(_, item)| {
@@ -397,12 +395,7 @@ pub(crate) fn check_expr<'a>(
                 .get(name.as_str())
                 .copied()
                 .flatten()
-                .or_else(|| {
-                    ctx.pkg_func_arity
-                        .get(name.as_str())
-                        .copied()
-                        .flatten()
-                });
+                .or_else(|| ctx.pkg_func_arity.get(name.as_str()).copied().flatten());
             if let Some((req, total)) = arity {
                 if n < req || n > total {
                     return Err(err_at(

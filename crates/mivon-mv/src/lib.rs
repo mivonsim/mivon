@@ -2102,7 +2102,8 @@ package utils_pkg {
         );
         assert!(r.svh.contains("endfunction"), "svh endfunction: {}", r.svh);
         assert!(
-            r.svh.contains("task send(inout logic [7:0] data, output bit ok);"),
+            r.svh
+                .contains("task send(inout logic [7:0] data, output bit ok);"),
             "svh task: {}",
             r.svh
         );
@@ -2141,16 +2142,8 @@ module m {
             "svh function: {}",
             r.svh
         );
-        assert!(
-            r.sv.contains("`include \"m.svh\""),
-            "sv include: {}",
-            r.sv
-        );
-        assert!(
-            r.sv.contains("import utils_pkg::*;"),
-            "sv import: {}",
-            r.sv
-        );
+        assert!(r.sv.contains("`include \"m.svh\""), "sv include: {}", r.sv);
+        assert!(r.sv.contains("import utils_pkg::*;"), "sv import: {}", r.sv);
         assert!(r.sv.contains("module m"), "sv module: {}", r.sv);
         assert!(r.sv.contains("always_comb"), "sv comb: {}", r.sv);
     }
@@ -2215,6 +2208,177 @@ package user_pkg {
             r.svh.contains("function int use_it(input int x);"),
             "svh own func: {}",
             r.svh
+        );
+    }
+
+    // ── E2E integration tests: file .mv nyata → output .sv/.svh valid ──
+    // Setiap contoh di examples/mv/ harus transpile tanpa error dan menghasilkan
+    // output yang sama dengan golden file *.sv / *.svh.
+
+    fn read_example(base: &str) -> String {
+        let path = format!("{}/../../examples/mv/{base}.mv", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("example {path} tidak ditemukan"))
+    }
+
+    fn read_golden(base: &str) -> Option<String> {
+        let path = format!("{}/../../examples/mv/{base}.sv", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&path).ok()
+    }
+
+    #[test]
+    fn e2e_transpile_all_examples_produce_valid_sv() {
+        // Semua .mv di examples/mv/ (kecuali subdirektori negative/)
+        // harus transpile tanpa error.
+        let examples: Vec<&str> = vec![
+            "always_latch",
+            "array_item_field",
+            "array_lit",
+            "array_methods",
+            "assume_demo",
+            "axi_interface",
+            "bind_check",
+            "case_inside",
+            "case_qualifiers",
+            "cast",
+            "cast_queue",
+            "chained_methods",
+            "class_model",
+            "compound",
+            "counter",
+            "cover_demo",
+            "cover",
+            "disable_label",
+            "dowhile",
+            "dsl_demo",
+            "escape_hatch",
+            "features_new",
+            "fib",
+            "force_release",
+            "fork_ctrl",
+            "forkjoin",
+            "for_step",
+            "func_local",
+            "gen_case",
+            "logic_chain",
+            "multidim",
+            "nets",
+            "param_counter",
+            "prefix_incdec",
+            "queue",
+            "queue_slice",
+            "queue_typedef",
+            "string_methods",
+            "string_mutate",
+            "struct_field_width",
+            "sva_demo",
+            "tb_counter",
+            "traffic",
+            "type_param",
+            "unique_if",
+            "wait_example",
+            "wire_assign",
+        ];
+        for base in &examples {
+            let src = read_example(base);
+            let r =
+                transpile(&src, base).unwrap_or_else(|e| panic!("{base}: transpile gagal: {e}"));
+            // Harus punya module/program/class (bukan hanya definisi-only)
+            assert!(
+                !r.sv.is_empty() || !r.svh.is_empty(),
+                "{base}: output kosong (sv dan svh)"
+            );
+            // .sv harus berisi `module`/`program`/`class` bila ada konten
+            if !r.sv.is_empty() {
+                assert!(
+                    r.sv.contains("module ")
+                        || r.sv.contains("program ")
+                        || r.sv.contains("class "),
+                    "{base}: .sv tak berisi construct utama: {}",
+                    r.sv
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn e2e_golden_match_all_examples() {
+        // Output transpile harus byte-identik dengan golden *.sv.
+        let examples: Vec<&str> = vec![
+            "array_methods",
+            "counter",
+            "traffic",
+            "sva_demo",
+            "queue",
+            "fib",
+            "class_model",
+            "cast",
+        ];
+        for base in &examples {
+            let src = read_example(base);
+            let r =
+                transpile(&src, base).unwrap_or_else(|e| panic!("{base}: transpile gagal: {e}"));
+            if let Some(golden) = read_golden(base) {
+                assert_eq!(
+                    r.sv, golden,
+                    "{base}: .sv tidak match golden — jalankan `mivon gen examples/mv/{base}.mv --stdout > examples/mv/{base}.sv`"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn e2e_traffic_fsm_output_structure() {
+        // traffic.mv → struktur FSM yang benar (state enum, seq+comb).
+        let src = read_example("traffic");
+        let r = transpile(&src, "traffic").expect("traffic transpile");
+        assert!(r.sv.contains("always_ff"), "traffic: seq → always_ff");
+        assert!(r.sv.contains("always_comb"), "traffic: comb → always_comb");
+        assert!(r.sv.contains("case (state)"), "traffic: case state");
+        assert!(
+            r.svh.contains("package traffic_pkg"),
+            "traffic: package di svh"
+        );
+        assert!(
+            r.sv.contains("import traffic_pkg::*;"),
+            "traffic: import di scope file"
+        );
+    }
+
+    #[test]
+    fn e2e_counter_output_structure() {
+        // counter.mv → parameter module dengan reset dan enable.
+        let src = read_example("counter");
+        let r = transpile(&src, "counter").expect("counter transpile");
+        assert!(r.sv.contains("parameter WIDTH = 8"), "counter: param WIDTH");
+        assert!(r.sv.contains("parameter MOD = 100"), "counter: param MOD");
+        assert!(
+            r.sv.contains("always_ff @(posedge clk or negedge rst_n)"),
+            "counter: reset async"
+        );
+        assert!(
+            r.svh.contains("package counter_pkg"),
+            "counter: package di svh"
+        );
+    }
+
+    #[test]
+    fn e2e_mvh_batch_includes_sv() {
+        // F43: `.mvh` → hanya `.svh`, tidak ada `.sv`.
+        let src = "type Addr = logic[15:0]\npackage hdr {\n enum St { A, B }\n}\n";
+        let r = transpile_header(src, "hdr").expect("mvh transpile");
+        assert!(r.svh.contains("package hdr;"));
+        assert!(r.sv.is_empty(), "mvh: .sv harus kosong");
+    }
+
+    #[test]
+    fn e2e_no_check_still_parses() {
+        // `--no-check` masih melakukan parse + codegen (lewati type-check).
+        let src = "module m {\n in clk : bit\n out y : UnknownType\n comb { y = 1 }\n}\n";
+        let r = transpile_no_check(src, "m").expect("no-check transpile");
+        assert!(r.sv.contains("module m"));
+        assert!(
+            r.sv.contains("UnknownType"),
+            "no-check: tipe tak dikenal tetap di-emit"
         );
     }
 }

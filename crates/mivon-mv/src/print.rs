@@ -696,14 +696,20 @@ fn print_package(p: &Package) -> String {
             .as_ref()
             .map(|t| format!(" -> {}", print_type(t)))
             .unwrap_or_default();
-        b.line(1, &format!("func {}({}){ret} {{", f.name, print_arg_list(&f.args)));
+        b.line(
+            1,
+            &format!("func {}({}){ret} {{", f.name, print_arg_list(&f.args)),
+        );
         for st in &f.body {
             print_stmt_b(&mut b, 2, st);
         }
         b.line(1, "}");
     }
     for t in &p.tasks {
-        b.line(1, &format!("task {}({}) {{", t.name, print_arg_list(&t.args)));
+        b.line(
+            1,
+            &format!("task {}({}) {{", t.name, print_arg_list(&t.args)),
+        );
         for st in &t.body {
             print_stmt_b(&mut b, 2, st);
         }
@@ -1889,7 +1895,10 @@ package utils_pkg {
         assert_eq!(t1, t2, "printer harus stabil (idempotent):\n{t1}");
         assert!(t1.contains("package utils_pkg {"), "package: {t1}");
         assert!(t1.contains("func clog2(x : int) -> int {"), "func: {t1}");
-        assert!(t1.contains("task send(data : logic[7:0], out ok : bit) {"), "task: {t1}");
+        assert!(
+            t1.contains("task send(data : logic[7:0], out ok : bit) {"),
+            "task: {t1}"
+        );
     }
 
     #[test]

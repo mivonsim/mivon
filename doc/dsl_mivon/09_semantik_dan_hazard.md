@@ -75,8 +75,8 @@ ada kode warna di dalam pesan `.mv` (CLI membungkus dan mewarnai sendiri),
 dan baris pertama pesan tetap polos.
 
 Teks `E2001`–`E2009` adalah kode **stabil** yang dipakai pesan, selalu dengan
-awalan `[E20xx]`; hanya E2008 dan E2009 yang belum membawa posisi `line:col`
-(lihat `check/stmt.rs`).
+awalan `[E20xx]` dan posisi `line:col` (F11 — semua error bawa posisi sejak
+refactor posisi diagnostic).
 
 ## 9A. Static Analysis & RTL Hazard Checker (bawaan, E30xx/W3xxx)
 
@@ -163,3 +163,17 @@ crates/mivon-tools/src/gen.rs       — cetak warning bawaan (stderr, bukan flag
 crates/mivon-tools/src/lib.rs       — transpile_mv_to_inline teruskan warning
 src/main.rs                         — run on-the-fly cetak warning bawaan
 ```
+
+## 9B. Batasan & Known Issues
+
+| # | Batasan | Detail | Workaround |
+|---|---------|--------|------------|
+| 1 | Diagnostics terpisah dari `mivon-diag` | `MvError`/`MvWarning` di `mivon-mv` adalah tipe sendiri (nol dependensi), bukan `Diagnostic` dari `crates/mivon-diag`. Tidak ada kode warna internal di pesan `.mv` — CLI membungkus dan mewarnai sendiri. | Gunakan `mgen`/`run` yang sudah mewarnai output error. |
+| 2 | `program`/`class` bukan keyword token | Di-lex sebagai `Tok::Ident`, bukan token khusus. Rawan jika identifier bernama `program`/`class` muncul di konteks lain. | Hindari nama `program`/`class` sebagai identifier di luar konteks deklarasi. |
+| 3 | `raw_slice` byte/char offset | `line_starts` pakai offset byte (`char_indices`), sedangkan `col` lexer per karakter. Untuk baris dengan karakter multi-byte sebelum titik potong, offset bisa meleset. | `.mv` praktis selalu ASCII — tidak terjadi dalam penggunaan normal. |
+| 4 | E2001/E2005 konservatif | Tipe/fungsi yang tidak didefinisikan di file sama dianggap eksternal (file `.mv` lain) → dilewati, bukan error. Deteksi kesalahan baru muncul saat simulasi atau di tool EDA. | Pastikan semua file `.mv` di-transpile bersama (batch) agar tipe lintas-file ter-resolve. |
+| 5 | Validasi class konservatif | `this`/`super`/nama method di class tidak divalidasi (konservatif). Panggilan method tak dikenal di class diperbolehkan, bisa lolos type-check lalu gagal di simulator. | Deklarasikan semua method sebelum pemanggilan; gunakan `--no-check` hanya untuk konstruk eksternal. |
+| 6 | `thread_local!` TYPE_MAP di codegen | Map typedef untuk resolusi cast disimpan di thread-local. Aman per-thread, tapi tidak ideal jika beberapa pemanggilan codegen terjadi dalam satu thread tanpa isolasi. | Setiap pemanggilan `generate_*` menimpa TYPE_MAP sebelum emisi — aman untuk penggunaan normal. |
+| 7 | Resolusi tipe lintas-file dalam generate block | `collect_local_typedefs` menganggap semua typedef lokal module sebagai "own" untuk seluruh file, termasuk di dalam generate block. Bisa menghasilkan `include` palsu atau melewatkan include yang diperlukan. | Hindari definisi typedef dengan nama sama di generate block dan file lain. |
+| 8 | `queue` sebagai port module | iverilog tidak mendukung queue sebagai port module — batasi queue ke variabel lokal di TB, atau gunakan verilator untuk modul ber-port queue. | Keterbatasan iverilog, bukan bug generasi. `mivon sim` mendukung queue penuh. |
+| 9 | `case` tanpa `default` di `comb` → E3002 | `comb` berisi `if` tanpa `else`, atau `case` tanpa `default`, yang meng-assign sinyal → inferred latch di SV. | Tambahkan `default` di `case` atau `else` di `if`, atau gunakan `latch { }` eksplisit bila niatnya latch. |

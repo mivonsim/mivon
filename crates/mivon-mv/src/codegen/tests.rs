@@ -1522,14 +1522,23 @@ package utils_pkg {
         "svh function: {}",
         out.svh
     );
-    assert!(out.svh.contains("endfunction"), "svh endfunction: {}", out.svh);
     assert!(
-        out.svh.contains("task send(inout logic [7:0] data, output bit ok);"),
+        out.svh.contains("endfunction"),
+        "svh endfunction: {}",
+        out.svh
+    );
+    assert!(
+        out.svh
+            .contains("task send(inout logic [7:0] data, output bit ok);"),
         "svh task: {}",
         out.svh
     );
     assert!(out.svh.contains("endtask"), "svh endtask: {}", out.svh);
-    assert!(out.svh.contains("endpackage"), "svh endpackage: {}", out.svh);
+    assert!(
+        out.svh.contains("endpackage"),
+        "svh endpackage: {}",
+        out.svh
+    );
     // .sv kosong (tidak ada module/program/class/func/task level file)
     assert!(out.sv.is_empty(), "sv harus kosong: {}", out.sv);
 }
@@ -1619,7 +1628,11 @@ package user_pkg {
         "svh own func: {}",
         out.svh
     );
-    assert!(out.svh.contains("endpackage"), "svh endpackage: {}", out.svh);
+    assert!(
+        out.svh.contains("endpackage"),
+        "svh endpackage: {}",
+        out.svh
+    );
 }
 
 #[test]

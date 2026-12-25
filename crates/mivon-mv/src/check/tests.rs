@@ -1719,14 +1719,12 @@ package pkg_c {
 #[test]
 fn e2001_package_circular_use_cross_file() {
     // Cross-file circular use: pkg_a (file 1) uses pkg_b (file 2), pkg_b uses pkg_a.
-    let file_a = parse(
-        "package pkg_a {\n use pkg_b::*\n func fa(x : int) -> int { return fb(x) + 1 }\n}\n",
-    )
-    .unwrap();
-    let file_b = parse(
-        "package pkg_b {\n use pkg_a::*\n func fb(x : int) -> int { return fa(x) + 1 }\n}\n",
-    )
-    .unwrap();
+    let file_a =
+        parse("package pkg_a {\n use pkg_b::*\n func fa(x : int) -> int { return fb(x) + 1 }\n}\n")
+            .unwrap();
+    let file_b =
+        parse("package pkg_b {\n use pkg_a::*\n func fb(x : int) -> int { return fa(x) + 1 }\n}\n")
+            .unwrap();
     let (idx, e) = check_many(&[&file_a, &file_b]).unwrap_err();
     assert_eq!(idx, 0, "harus gagal pada file pertama: {}", e.msg);
     assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
@@ -1736,18 +1734,13 @@ fn e2001_package_circular_use_cross_file() {
 #[test]
 fn ok_package_cross_file_no_circular() {
     // Cross-file non-circular: pkg_a uses pkg_b, pkg_b uses pkg_c, pkg_c has no use.
-    let file_c = parse(
-        "package pkg_c {\n func fc(x : int) -> int { return x }\n}\n",
-    )
-    .unwrap();
-    let file_b = parse(
-        "package pkg_b {\n use pkg_c::*\n func fb(x : int) -> int { return fc(x) + 1 }\n}\n",
-    )
-    .unwrap();
-    let file_a = parse(
-        "package pkg_a {\n use pkg_b::*\n func fa(x : int) -> int { return fb(x) + 1 }\n}\n",
-    )
-    .unwrap();
+    let file_c = parse("package pkg_c {\n func fc(x : int) -> int { return x }\n}\n").unwrap();
+    let file_b =
+        parse("package pkg_b {\n use pkg_c::*\n func fb(x : int) -> int { return fc(x) + 1 }\n}\n")
+            .unwrap();
+    let file_a =
+        parse("package pkg_a {\n use pkg_b::*\n func fa(x : int) -> int { return fb(x) + 1 }\n}\n")
+            .unwrap();
     check_many(&[&file_a, &file_b, &file_c])
         .expect("cross-file package use tanpa circular harus lolos check");
 }

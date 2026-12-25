@@ -10,7 +10,9 @@ module tb_arr;
     Q q;
     Q r;
     Q iq;
+    IQ uiq;
     logic [31:0] n, i, s, mn, mx, s0, s4, un;
+    logic [31:0] un2, ui0, ui1, ui2;
     bit ok = 0;
 
     // ── initial ──
@@ -35,6 +37,12 @@ module tb_arr;
         iq = r.unique();
         un = iq.size();
         $display("ARR_UNIQUE n=%0d", un);
+        uiq = r.unique_index();
+        un2 = uiq.size();
+        ui0 = uiq[0];
+        ui1 = uiq[1];
+        ui2 = uiq[2];
+        $display("ARR_UIDX n=%0d i0=%0d i1=%0d i2=%0d", un2, ui0, ui1, ui2);
         ok = 1;
         if (n != 2) begin
             ok = 0;
@@ -58,6 +66,18 @@ module tb_arr;
             ok = 0;
         end
         if (un != 3) begin
+            ok = 0;
+        end
+        if (un2 != 3) begin
+            ok = 0;
+        end
+        if (ui0 != 0) begin
+            ok = 0;
+        end
+        if (ui1 != 2) begin
+            ok = 0;
+        end
+        if (ui2 != 3) begin
             ok = 0;
         end
         if (ok) begin

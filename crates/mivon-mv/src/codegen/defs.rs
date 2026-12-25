@@ -108,7 +108,11 @@ pub(crate) fn emit_package(out: &mut String, indent: usize, pkg: &Package) {
     for t in &pkg.tasks {
         line(out, indent + 1, "");
         let args = emit_args(&t.args, true);
-        line(out, indent + 2, &format!("task {}({});", t.name, args.join(", ")));
+        line(
+            out,
+            indent + 2,
+            &format!("task {}({});", t.name, args.join(", ")),
+        );
         for s in &t.body {
             super::stmt::emit_stmt(out, indent + 3, s);
         }

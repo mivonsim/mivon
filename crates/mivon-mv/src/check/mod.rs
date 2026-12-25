@@ -484,28 +484,28 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                         p.name
                     ),
                 ));
+            }
         }
-    }
-    // ── deteksi circular package use: A uses B, B uses A (transitif) ──
-    {
-        let mut graph: HashMap<&str, Vec<&str>> = HashMap::new();
-        for p in ctx.packages.values() {
-            graph.insert(
-                p.name.as_str(),
-                p.uses.iter().map(|(pkg, _)| pkg.as_str()).collect(),
-            );
-        }
-        let mut visiting = HashSet::new();
-        let mut visited = HashSet::new();
-        for start in graph.keys() {
-            if !visited.contains(start) {
-                if dfs_circular_pkg(start, &graph, &mut visiting, &mut visited) {
-                    let pos = ctx
-                        .packages
-                        .get(*start)
-                        .map(|p| (p.line, p.col))
-                        .unwrap_or((0, 0));
-                    return Err(err_at(
+        // ── deteksi circular package use: A uses B, B uses A (transitif) ──
+        {
+            let mut graph: HashMap<&str, Vec<&str>> = HashMap::new();
+            for p in ctx.packages.values() {
+                graph.insert(
+                    p.name.as_str(),
+                    p.uses.iter().map(|(pkg, _)| pkg.as_str()).collect(),
+                );
+            }
+            let mut visiting = HashSet::new();
+            let mut visited = HashSet::new();
+            for start in graph.keys() {
+                if !visited.contains(start) {
+                    if dfs_circular_pkg(start, &graph, &mut visiting, &mut visited) {
+                        let pos = ctx
+                            .packages
+                            .get(*start)
+                            .map(|p| (p.line, p.col))
+                            .unwrap_or((0, 0));
+                        return Err(err_at(
                         pos.0,
                         pos.1,
                         "E2001",
@@ -513,21 +513,25 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                             "circular package use involving '{start}' — paket tidak boleh saling mengimpor",
                         ),
                     ));
+                    }
                 }
             }
         }
-    }
-    // ── package func/task scope: konstanta package + impor via `use` ──
-    let mut pkg_scope = new_scope(ctx, p.name.as_str());
+        // ── package func/task scope: konstanta package + impor via `use` ──
+        let mut pkg_scope = new_scope(ctx, p.name.as_str());
         for (cn, _, _) in &p.consts {
             pkg_scope.local_consts.insert(cn.as_str());
         }
         // ── package `use`: impor func/task dari package lain ──
         for (upkg, uitem) in &p.uses {
-            let supplier = ctx
-                .packages
-                .get(upkg.as_str())
-                .ok_or_else(|| err_at(p.line, p.col, "E2001", format!("package '{upkg}' tidak ditemukan")))?;
+            let supplier = ctx.packages.get(upkg.as_str()).ok_or_else(|| {
+                err_at(
+                    p.line,
+                    p.col,
+                    "E2001",
+                    format!("package '{upkg}' tidak ditemukan"),
+                )
+            })?;
             if uitem == "*" {
                 for f in &supplier.funcs {
                     pkg_scope.sigs.insert(f.name.as_str());
@@ -569,9 +573,7 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                         p.line,
                         p.col,
                         "E2001",
-                        format!(
-                            "item '{uitem}' tidak ada di package '{upkg}'",
-                        ),
+                        format!("item '{uitem}' tidak ada di package '{upkg}'",),
                     ));
                 }
             }
@@ -755,27 +757,13 @@ fn collect_ctx<'a>(files: impl IntoIterator<Item = &'a MvFile>) -> Ctx<'a> {
             }
             for f in &p.funcs {
                 funcs.insert(f.name.as_str());
-                insert_arity(
-                    &mut func_arity,
-                    f.name.as_str(),
-                    arity_of(&f.args),
-                );
-                pkg_func_arity.insert(
-                    format!("{}::{}", p.name, f.name),
-                    Some(arity_of(&f.args)),
-                );
+                insert_arity(&mut func_arity, f.name.as_str(), arity_of(&f.args));
+                pkg_func_arity.insert(format!("{}::{}", p.name, f.name), Some(arity_of(&f.args)));
             }
             for t in &p.tasks {
                 tasks.insert(t.name.as_str());
-                insert_arity(
-                    &mut func_arity,
-                    t.name.as_str(),
-                    arity_of(&t.args),
-                );
-                pkg_func_arity.insert(
-                    format!("{}::{}", p.name, t.name),
-                    Some(arity_of(&t.args)),
-                );
+                insert_arity(&mut func_arity, t.name.as_str(), arity_of(&t.args));
+                pkg_func_arity.insert(format!("{}::{}", p.name, t.name), Some(arity_of(&t.args)));
             }
         }
         for f in &file.funcs {
