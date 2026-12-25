@@ -3073,4 +3073,60 @@ module m {
         assert!(r.sv.contains("inside"), "sv: {}", r.sv);
         assert!(r.sv.contains("my_seq_item"), "sv: {}", r.sv);
     }
+
+    // ── E2E test untuk $stop system task (IEEE 1800 §20.8) ──
+    // $stop menyimulasi/menghentikan eksekusi, serupa dengan $finish dalam
+    // konteks non-interaktif CLI.
+
+    #[test]
+    fn e2e_dollar_stop() {
+        // $stop sebagai statement tunggal di initial block.
+        let src = r#"
+module m {
+    in  clk : bit
+    initial {
+        #10
+        $stop
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$stop transpile");
+        assert!(r.sv.contains("$stop"), "sv harus berisi $stop: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_dollar_stop_with_parens() {
+        // $stop() dengan kurung juga valid.
+        let src = r#"
+module m {
+    in  clk : bit
+    initial {
+        #10
+        $stop()
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$stop() transpile");
+        assert!(r.sv.contains("$stop"), "sv harus berisi $stop: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_dollar_stop_after_assert() {
+        // $stop setelah assert dalam initial block.
+        let src = r#"
+module m {
+    in  clk : bit
+    in  trig : bit
+    initial {
+        clk = 0
+        #20
+        assert (trig) $info("trig OK") else $error("trig FAIL")
+        $stop
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$stop after assert transpile");
+        assert!(r.sv.contains("$stop"), "sv harus berisi $stop: {}", r.sv);
+        assert!(r.sv.contains("assert"), "sv harus berisi assert: {}", r.sv);
+    }
 }

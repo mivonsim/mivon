@@ -1229,6 +1229,13 @@ impl SimulationEngine {
                 }
                 Ok(true)
             }
+            "stop" => {
+                // $stop — suspend simulasi (LRM 1800 §20.8). Dalam konteks
+                // non-interaktif (CLI), berperilaku seperti $finish: hentikan
+                // simulasi dengan status selesai.
+                self.running = false;
+                Ok(true)
+            }
             _ => Ok(false),
         }
     }

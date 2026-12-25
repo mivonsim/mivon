@@ -42,6 +42,7 @@ Ringkasan mapping konstruk `.mv` → SV:
 | `cover (c) [A]` (F69) | `cover (c) A;` — tanpa `else` (tak ada cabang gagal) |
 | `cover property (...)` (F69, module item) | `cover property (...);` — mirror `assert property` (LRM 1800 §14) |
 | `case (e) inside { ... }` (F70) | `case (e) inside ... [lo:hi] ...` — label nilai + rentang |
+| `$stop` | `$stop;` — suspend simulasi (LRM 1800 §20.8), dalam CLI non-interaktif berperilaku seperti `$finish` |
 | `@sv { ... }` (F40) | emisi isi SV **verbatim** — escape hatch utk konstruk SV yang belum didukung bahasa; isi diambil mentah dari source (isolasi dari lexer .mv), type-check dilewati |
 
 ## 10.1 Isi `.svh` vs `.sv`
