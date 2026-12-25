@@ -2141,7 +2141,17 @@ pub fn vm_data(state: &GuiState) -> VmData {
         .as_ref()
         .and_then(|name| machines.iter().find(|m| &m.name == name).cloned())
         .or_else(|| machines.first().cloned());
-    let hardware = build_hardware_model(state.design.as_ref(), selected.as_ref());
+    let mut hardware = build_hardware_model(state.design.as_ref(), selected.as_ref());
+    // Isi frekuensi/periode clock dari analisis clock-reset bila tersedia.
+    let cri = &state.clock_reset_info;
+    if !cri.clocks.is_empty() {
+        for hc in &mut hardware.clocks {
+            if let Some(ci) = cri.clocks.iter().find(|c| c.name == hc.name) {
+                hc.freq = format!("{:.3} MHz", ci.frequency_mhz);
+                hc.period = format!("{:.3} ns", ci.period_ns);
+            }
+        }
+    }
     let snapshots = list_snapshots(selected.as_ref());
     let boot_images = build_boot_images(state.project_root.as_deref(), selected.as_ref());
     let tree = build_tree(&hardware, selected.as_ref());

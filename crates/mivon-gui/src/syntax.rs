@@ -76,30 +76,30 @@ const KEYWORDS: &[&str] = &[
     "continue",
 ];
 
-/// Warna untuk setiap kategori token.
+/// Warna monokrom untuk setiap kategori token.
 static KEYWORD_COLOR: Rgba = Rgba {
     r: 1.0,
-    g: 0.47,
-    b: 0.78,
+    g: 1.0,
+    b: 1.0,
     a: 1.0,
 };
 static NUMBER_COLOR: Rgba = Rgba {
-    r: 0.74,
-    g: 0.58,
-    b: 0.98,
+    r: 0.85,
+    g: 0.85,
+    b: 0.85,
     a: 1.0,
 };
 #[allow(dead_code)]
 static STRING_COLOR: Rgba = Rgba {
-    r: 0.56,
-    g: 0.74,
-    b: 0.73,
+    r: 0.75,
+    g: 0.75,
+    b: 0.75,
     a: 1.0,
 };
 static COMMENT_COLOR: Rgba = Rgba {
-    r: 0.38,
-    g: 0.45,
-    b: 0.65,
+    r: 0.5,
+    g: 0.5,
+    b: 0.5,
     a: 1.0,
 };
 static IDENT_COLOR: Rgba = Rgba {
@@ -114,6 +114,8 @@ static IDENT_COLOR: Rgba = Rgba {
 pub struct HighlightSegment {
     pub text: String,
     pub color: Rgba,
+    pub bold: bool,
+    pub italic: bool,
 }
 
 /// Highlight satu baris kode. Mengembalikan daftar segmen (teks, warna).
@@ -126,6 +128,8 @@ pub fn highlight_line(line: &str) -> Vec<HighlightSegment> {
         segments.push(HighlightSegment {
             text: format!("//{}", rest),
             color: COMMENT_COLOR,
+            bold: false,
+            italic: true,
         });
         return segments;
     }
@@ -141,6 +145,8 @@ pub fn highlight_line(line: &str) -> Vec<HighlightSegment> {
             segments.push(HighlightSegment {
                 text: bytes[i..i + 1].iter().map(|&b| b as char).collect(),
                 color: IDENT_COLOR,
+                bold: false,
+                italic: false,
             });
             i += 1;
             continue;
@@ -151,6 +157,8 @@ pub fn highlight_line(line: &str) -> Vec<HighlightSegment> {
             segments.push(HighlightSegment {
                 text: bytes[i..i + 1].iter().map(|&b| b as char).collect(),
                 color: IDENT_COLOR,
+                bold: false,
+                italic: false,
             });
             i += 1;
             continue;
@@ -167,16 +175,22 @@ pub fn highlight_line(line: &str) -> Vec<HighlightSegment> {
             segments.push(HighlightSegment {
                 text: token.to_string(),
                 color: KEYWORD_COLOR,
+                bold: true,
+                italic: false,
             });
         } else if token.bytes().all(|b| b.is_ascii_digit()) {
             segments.push(HighlightSegment {
                 text: token.to_string(),
                 color: NUMBER_COLOR,
+                bold: false,
+                italic: false,
             });
         } else {
             segments.push(HighlightSegment {
                 text: token.to_string(),
                 color: IDENT_COLOR,
+                bold: false,
+                italic: false,
             });
         }
         i = j;

@@ -358,6 +358,10 @@ pub enum GuiEvent {
     RestartRequested,
     TogglePaletteRequested,
     ExportDiagnosticsRequested,
+    FormatRequested,
+    GenerateRequested,
+    SaveRequested,
+    FormalRequested,
 }
 
 /// Hasil compile + elaborate.
@@ -1548,6 +1552,7 @@ pub struct GuiState {
     pub editor_cursor_line: usize,
     pub editor_cursor_col: usize,
     pub editor_scroll: usize,
+    pub editor_filter: String,
 
     // ── Tema ──
     pub theme: ThemeVariant,
@@ -1692,6 +1697,7 @@ impl GuiState {
             editor_cursor_line: 0,
             editor_cursor_col: 0,
             editor_scroll: 0,
+            editor_filter: String::new(),
             theme: ThemeVariant::Dark,
             synth_report: None,
             synth_data: None,

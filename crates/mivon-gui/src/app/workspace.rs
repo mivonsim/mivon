@@ -97,6 +97,18 @@ impl WorkspaceShell {
 
     /// Buka file sumber ke editor. Tidak memaksa pindah halaman — pemanggil
     /// yang memutuskan navigasi.
+    /// Tutup tab file (hapus dari daftar tab; bila aktif, buka tab terakhir).
+    pub fn close_tab(&mut self, path: &Path) {
+        self.open_tabs.retain(|p| p != path);
+        if self.active_source.as_deref() == Some(path) {
+            if let Some(last) = self.open_tabs.last().cloned() {
+                let _ = self.open_source(last);
+            } else {
+                self.clear_source();
+            }
+        }
+    }
+
     pub fn open_source(&mut self, path: PathBuf) -> Result<(), String> {
         self.active_source = Some(path.clone());
         self.source_text = None;

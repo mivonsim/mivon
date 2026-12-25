@@ -139,3 +139,4 @@ Kemampuan:
 ## Status implementasi
 
 - P1 ✅ 05 Code Intelligence (kandidat autocomplete, type resolution, port top module), 06 Lint & Diagnostics (gabungan diagnostik + klik ke source), 07 Dependency Graph (tree + deteksi cycle), 08 Refactoring (preview rename + import management).
+- P1 ✅ Format file aktif terhubung ke GUI (`Ctrl+Shift+F` / Command Palette) memakai `mfmt` dan memuat ulang file.

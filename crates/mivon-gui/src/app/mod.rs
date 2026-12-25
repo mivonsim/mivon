@@ -6,6 +6,7 @@ pub mod session;
 pub mod workspace;
 
 pub use application::{
-    CompileAction, MivonApp, PauseAction, RestartAction, RunAction, StopAction, SynthAction,
+    CompileAction, FormalAction, FormatAction, GenerateAction, MivonApp, PauseAction,
+    RestartAction, RunAction, SaveAction, StopAction, SynthAction, ThemeAction,
     TogglePaletteAction,
 };

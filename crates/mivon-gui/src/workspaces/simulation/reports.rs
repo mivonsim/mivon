@@ -2,7 +2,7 @@
 //! dan ekspor laporan.
 
 use gpui::prelude::*;
-use gpui::{div, px, AnyElement, Context, IntoElement};
+use gpui::{div, px, AnyElement, Context, Div, IntoElement};
 
 use crate::app::navigation::PageId;
 use crate::app::session::DesignSession;
@@ -97,6 +97,12 @@ pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonA
             .flex_shrink_0()
             .px(px(theme::SP3))
             .py(px(theme::SP2))
+            .child(common::action_button(
+                "Formal",
+                "Ctrl+Shift+V",
+                crate::state::GuiEvent::FormalRequested,
+                cx,
+            ))
             .child(
                 div()
                     .flex_shrink_0()
@@ -193,9 +199,48 @@ pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonA
                         ),
                     )),
             ))
-            .child(common::card("Diagnostics", diag_col)),
+            .child(common::card("Diagnostics", diag_col))
+            .child(formal_card(state)),
     )
     .into_any_element()
+}
+
+fn formal_card(state: &GuiState) -> Div {
+    let body = if let Some(fr) = &state.formal_report {
+        let mut col = div().flex().flex_col().gap(px(theme::SP1));
+        col = col
+            .child(common::kv("Status", if fr.ok { "ok" } else { "failed" }))
+            .child(common::kv("Passed", format!("{}/{}", fr.passed, fr.total)));
+        if fr.results.is_empty() {
+            col = col.child(
+                div()
+                    .text_color(theme::text_dim())
+                    .text_size(px(theme::FONT_SM))
+                    .child("Tidak ada hasil assertion"),
+            );
+        } else {
+            for (name, status) in &fr.results {
+                col = col.child(common::mono(format!("{} — {}", name, status)));
+            }
+        }
+        if !fr.connectivity.is_empty() {
+            col = col.child(
+                div()
+                    .text_color(theme::text())
+                    .text_size(px(theme::FONT_SM))
+                    .child("Connectivity"),
+            );
+            for (a, b, status) in &fr.connectivity {
+                col = col.child(common::mono(format!("{} → {} — {}", a, b, status)));
+            }
+        }
+        col
+    } else {
+        div().flex().flex_col().child(common::empty_state(
+            "Belum ada hasil formal — jalankan Formal Verification (Ctrl+Shift+V)",
+        ))
+    };
+    common::card("Formal Verification", body)
 }
 
 pub fn inspector(state: &GuiState) -> AnyElement {

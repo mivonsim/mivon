@@ -115,7 +115,7 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
     let clock_val = hw
         .clocks
         .first()
-        .map(|c| format!("{} · freq —", c.name))
+        .map(|c| format!("{} · {}", c.name, c.freq))
         .unwrap_or_else(|| "—".to_string());
     let reset_val = hw
         .resets
@@ -129,8 +129,14 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
         ("ROM", rom_val, rom_src.to_string()),
         (
             "Bus",
-            "—".to_string(),
-            "belum diekstrak dari RTL".to_string(),
+            if hw.memories.iter().any(|m| m.kind == "MMIO") {
+                "memory + MMIO".to_string()
+            } else if !hw.memories.is_empty() {
+                "memory".to_string()
+            } else {
+                "—".to_string()
+            },
+            "dari memory map RTL".to_string(),
         ),
         ("Devices", devices_val, "RTL (MHIR)".to_string()),
         ("Clock", clock_val, "RTL (MHIR)".to_string()),

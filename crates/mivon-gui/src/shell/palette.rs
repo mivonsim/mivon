@@ -58,6 +58,19 @@ impl CommandPalette {
             ("Stop (F9)", GuiEvent::StopRequested),
             ("Restart (F10)", GuiEvent::RestartRequested),
             ("Export Diagnostics", GuiEvent::ExportDiagnosticsRequested),
+            (
+                "Format Active File (Ctrl+Shift+F)",
+                GuiEvent::FormatRequested,
+            ),
+            (
+                "Generate .sv from .mv (Ctrl+Shift+G)",
+                GuiEvent::GenerateRequested,
+            ),
+            ("Save Active File (Ctrl+S)", GuiEvent::SaveRequested),
+            (
+                "Formal Verification (Ctrl+Shift+V)",
+                GuiEvent::FormalRequested,
+            ),
         ];
 
         let filtered: Vec<(&'static str, GuiEvent)> = if self.filter.is_empty() {

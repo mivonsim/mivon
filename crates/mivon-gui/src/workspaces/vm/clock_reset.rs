@@ -82,12 +82,17 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
         }
     }
 
+    let freq_note = if state.clock_reset_info.clocks.is_empty() {
+        "Frekuensi clock tidak tersedia di MHIR — ditampilkan `—`".to_string()
+    } else {
+        "Frekuensi/periode clock diisi dari analisis clock-reset (MHz/ns)".to_string()
+    };
     common::page(
         PageId::VmClockReset,
         format!("{} clock · {} reset", hw.clocks.len(), hw.resets.len()),
     )
     .child(toolbar(
-        "Frekuensi clock tidak tersedia di MHIR — ditampilkan `—`",
+        freq_note,
         div()
             .flex()
             .flex_row()

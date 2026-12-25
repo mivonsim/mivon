@@ -25,7 +25,12 @@ actions!(
         PauseAction,
         StopAction,
         RestartAction,
-        TogglePaletteAction
+        TogglePaletteAction,
+        FormatAction,
+        GenerateAction,
+        SaveAction,
+        ThemeAction,
+        FormalAction
     ]
 );
 
@@ -329,6 +334,9 @@ impl MivonApp {
                     Ok(rep) => {
                         let passed = rep.passed;
                         let total = rep.total;
+                        for (name, status) in &rep.results {
+                            inner.state.log(format!("  formal: {} — {}", name, status));
+                        }
                         inner.state.formal_report = Some(rep);
                         inner
                             .state
@@ -337,10 +345,18 @@ impl MivonApp {
                     Err(e) => inner.state.log(format!("❌ Formal gagal: {}", e)),
                 }
             }
-            GuiEvent::TermOutput(text, _is_err) => {
-                inner.state.log(format!("TERM: {}", text));
+            GuiEvent::TermOutput(text, is_err) => {
+                inner
+                    .state
+                    .term_lines
+                    .push(crate::state::TermLine { text, is_err });
+                if inner.state.term_lines.len() > 500 {
+                    let excess = inner.state.term_lines.len() - 500;
+                    inner.state.term_lines.drain(0..excess);
+                }
             }
             GuiEvent::TermExit(code) => {
+                inner.state.term_running = false;
                 inner.state.log(format!("TERM exit: {}", code));
             }
             GuiEvent::LspStarted(detail) => {
@@ -407,6 +423,18 @@ impl MivonApp {
                         .state
                         .log(format!("❌ Export diagnostics gagal: {}", e)),
                 }
+            }
+            GuiEvent::FormatRequested => {
+                crate::app_cmds::trigger_format(&mut inner.state, &mut inner.workspace);
+            }
+            GuiEvent::GenerateRequested => {
+                crate::app_cmds::trigger_generate(&mut inner.state, &mut inner.workspace);
+            }
+            GuiEvent::SaveRequested => {
+                crate::app_cmds::trigger_save(&mut inner.state, &mut inner.workspace);
+            }
+            GuiEvent::FormalRequested => {
+                crate::app_cmds::trigger_formal(&mut inner.state);
             }
         }
     }
@@ -603,6 +631,10 @@ impl MivonApp {
             self.inner.workspace.set_page(PageId::EditorEditor);
         }
         result
+    }
+
+    pub(crate) fn close_tab(&mut self, path: &std::path::Path) {
+        self.inner.workspace.close_tab(path);
     }
 
     pub(crate) fn log(&mut self, message: String) {

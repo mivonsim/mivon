@@ -73,6 +73,11 @@ pub fn run_with_args(
             KeyBinding::new("f9", app::StopAction, None),
             KeyBinding::new("f10", app::RestartAction, None),
             KeyBinding::new("ctrl-shift-p", app::TogglePaletteAction, None),
+            KeyBinding::new("ctrl-shift-f", app::FormatAction, None),
+            KeyBinding::new("ctrl-shift-g", app::GenerateAction, None),
+            KeyBinding::new("ctrl-s", app::SaveAction, None),
+            KeyBinding::new("ctrl-t", app::ThemeAction, None),
+            KeyBinding::new("ctrl-shift-v", app::FormalAction, None),
         ]);
 
         use crate::state::GuiEvent;
@@ -109,6 +114,34 @@ pub fn run_with_args(
         cx.on_action::<app::TogglePaletteAction>(|_, _cx| {
             if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
                 let _ = tx.send(GuiEvent::TogglePaletteRequested);
+            }
+        });
+        cx.on_action::<app::FormatAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::FormatRequested);
+            }
+        });
+        cx.on_action::<app::GenerateAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::GenerateRequested);
+            }
+        });
+        cx.on_action::<app::SaveAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::SaveRequested);
+            }
+        });
+        cx.on_action::<app::ThemeAction>(|_, _cx| {
+            let next = match crate::theme::mode() {
+                crate::theme::Mode::Dark => crate::theme::Mode::Light,
+                crate::theme::Mode::Light => crate::theme::Mode::HighContrast,
+                crate::theme::Mode::HighContrast => crate::theme::Mode::Dark,
+            };
+            crate::theme::set_mode(next);
+        });
+        cx.on_action::<app::FormalAction>(|_, _cx| {
+            if let Some(tx) = GUI_EVENT_TX.lock().unwrap().as_ref() {
+                let _ = tx.send(GuiEvent::FormalRequested);
             }
         });
 

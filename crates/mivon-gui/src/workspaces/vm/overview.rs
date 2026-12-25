@@ -124,7 +124,16 @@ pub fn render(state: &GuiState, session: &DesignSession, cx: &mut Context<MivonA
         .gap(px(theme::SP1))
         .child(common::kv("CPU", cpu_label))
         .child(common::kv("RAM", ram_label))
-        .child(common::kv("Bus", "— (belum diekstrak)"))
+        .child(common::kv(
+            "Bus",
+            if data.hardware.memories.iter().any(|m| m.kind == "MMIO") {
+                "memory + MMIO".to_string()
+            } else if !data.hardware.memories.is_empty() {
+                "memory".to_string()
+            } else {
+                "—".to_string()
+            },
+        ))
         .child(common::kv(
             "Devices",
             data.hardware.devices.len().to_string(),

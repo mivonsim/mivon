@@ -48,6 +48,14 @@ fn disk_rows(state: &GuiState) -> Vec<DiskRow> {
         let meta = std::fs::metadata(&resolved).ok();
         let exists = meta.is_some();
         let size = meta.as_ref().map(|m| m.len());
+        // `used` = blok yang benar-benar teralokasi di disk (mendukung sparse image).
+        #[cfg(unix)]
+        let used = meta.as_ref().map(|m| {
+            use std::os::unix::fs::MetadataExt;
+            m.blocks() * 512
+        });
+        #[cfg(not(unix))]
+        let used = size;
         let kind = resolved
             .extension()
             .and_then(|e| e.to_str())
@@ -62,10 +70,10 @@ fn disk_rows(state: &GuiState) -> Vec<DiskRow> {
             name,
             kind,
             size,
-            used: None,
             interface: interface.to_string(),
             path: path.to_string(),
             exists,
+            used,
         });
     };
     if let Some(img) = &sel.storage_image {
@@ -186,8 +194,8 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
                     .text_size(px(theme::FONT_XS))
                     .child(
                         "Block device MMIO @0x10010000: state + hitungan akses register + sektor \
-                         baca/tulis (r/w) dari runtime interpreter; nilai used belum dilacak. \
-                         Attach/detach dilakukan lewat machine.toml.",
+                         baca/tulis (r/w) dari runtime interpreter; nilai used = blok teralokasi \
+                         (mendukung sparse image). Attach/detach dilakukan lewat machine.toml.",
                     ),
             ),
     )

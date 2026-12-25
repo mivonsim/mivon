@@ -16,10 +16,19 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
     if state.design.is_none() {
         return super::no_design(PageId::SynthPowerAnalysis);
     }
+    let total_transitions: usize = state
+        .waveform
+        .iter()
+        .map(|w| w.trace.len().saturating_sub(1))
+        .sum();
+    let signal_count = state.waveform.len();
     let sim_activity = if state.waveform.is_empty() {
-        "— (belum ada simulasi)"
+        "— (belum ada simulasi)".to_string()
     } else {
-        "simulasi tersedia, tetapi model daya belum ada"
+        format!(
+            "{} sinyal, {} transisi, t_max {} ns",
+            signal_count, total_transitions, state.trace_t_max
+        )
     };
     common::page(PageId::SynthPowerAnalysis, "Mode — · data belum tersedia")
         .child(
@@ -71,6 +80,17 @@ pub fn render(state: &GuiState, _cx: &mut Context<MivonApp>) -> AnyElement {
                             .gap(px(theme::SP1))
                             .child(common::kv("Mode", "—"))
                             .child(common::kv("Activity source", sim_activity))
+                            .child(common::kv("Sinyal waveform", signal_count.to_string()))
+                            .child(common::kv("Total transisi", total_transitions.to_string()))
+                            .child(common::kv(
+                                "Toggle coverage (EST)",
+                                format!(
+                                    "{:.1}% ({} sinyal, {} transisi)",
+                                    state.coverage.toggle_percent(),
+                                    state.coverage.toggle_signals,
+                                    state.coverage.toggle_transitions
+                                ),
+                            ))
                             .child(common::kv("Switching", "—"))
                             .child(common::kv("Leakage", "—"))
                             .child(common::kv("Total", "—"))

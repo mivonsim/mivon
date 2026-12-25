@@ -4,7 +4,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use super::backend::{spawn_compile, spawn_formal, spawn_sim, spawn_synth, DebugConfig};
+use super::backend::{
+    spawn_compile, spawn_formal, spawn_sim, spawn_synth, spawn_term, DebugConfig,
+};
 use super::state::GuiState;
 
 /// Buka folder project (paksa direktori kerja saat ini sebagai project).
@@ -143,9 +145,32 @@ pub fn trigger_restart(state: &mut GuiState) {
     spawn_sim(tx, _design, max_time, cancel, pause, debug);
 }
 
-/// Format file aktif.
-pub fn trigger_format(_state: &mut GuiState) {
-    // TODO: implementasi format untuk gpui
+/// Format file aktif (mfmt) — tulis balik ke disk lalu muat ulang.
+pub fn trigger_format(state: &mut GuiState, shell: &mut crate::app::workspace::WorkspaceShell) {
+    let Some(path) = shell.active_source.clone() else {
+        state.log("⚠ Format: tidak ada file aktif");
+        return;
+    };
+    let src = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(e) => {
+            state.log(format!("❌ Format: gagal baca {}: {}", path.display(), e));
+            return;
+        }
+    };
+    let formatted = mivon_tools::fmt::format_source(&src, 4);
+    if formatted == src {
+        state.log(format!("✓ {} — sudah rapi", path.display()));
+        return;
+    }
+    if let Err(e) = std::fs::write(&path, &formatted) {
+        state.log(format!("❌ Format: gagal tulis {}: {}", path.display(), e));
+        return;
+    }
+    match shell.open_source(path.clone()) {
+        Ok(()) => state.log(format!("✓ formatted {}", path.display())),
+        Err(e) => state.log(e),
+    }
 }
 
 /// Jalankan sintesis pada design ter-elaborasi.
@@ -171,19 +196,302 @@ pub fn trigger_formal(state: &mut GuiState) {
     spawn_formal(tx, _design);
 }
 
-/// Jalankan perintah terminal (input bar).
-pub fn trigger_terminal(_state: &mut GuiState, _cmd: String) {
-    // TODO: implementasi terminal untuk gpui
+/// Jalankan perintah terminal (input bar) via backend spawn_term.
+pub fn trigger_terminal(state: &mut GuiState, cmd: String) {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    // Catat riwayat perintah (hindari duplikat berturut-turut).
+    if state.term_history.last().map(|s| s.as_str()) != Some(trimmed) {
+        state.term_history.push(trimmed.to_string());
+    }
+    state.term_hist_idx = state.term_history.len();
+    // Perintah debugger diawali `debug` / `dbg`.
+    if let Some(rest) = trimmed
+        .strip_prefix("debug")
+        .or_else(|| trimmed.strip_prefix("dbg"))
+    {
+        let rest = rest.trim();
+        if rest.is_empty() {
+            state.log("$ debug (ketik `debug breakpoints` untuk daftar)");
+            let _ = trigger_debug_cmd(state, "breakpoints".to_string());
+            return;
+        }
+        state.log(format!("$ {}", trimmed));
+        let _ = trigger_debug_cmd(state, rest.to_string());
+        return;
+    }
+    // Filter baris editor.
+    if let Some(rest) = trimmed.strip_prefix("filter") {
+        let rest = rest.trim();
+        if rest.is_empty() || rest == "clear" || rest == "off" {
+            state.editor_filter.clear();
+            state.log("🔍 filter editor dibersihkan");
+        } else {
+            state.editor_filter = rest.to_string();
+            state.log(format!("🔍 filter editor: {}", rest));
+        }
+        return;
+    }
+    // Bersihkan output terminal.
+    if trimmed == "clear" {
+        state.term_lines.clear();
+        state.log("🧹 terminal dibersihkan");
+        return;
+    }
+    if trimmed == "history" {
+        if state.term_history.is_empty() {
+            state.log("(riwayat kosong)");
+        } else {
+            let hist: Vec<String> = state.term_history.clone();
+            for (i, c) in hist.iter().enumerate() {
+                state.log(format!("  {}  {}", i + 1, c));
+            }
+        }
+        return;
+    }
+    state.log(format!("$ {}", trimmed));
+    state.term_running = true;
+    let tx = state.tx.clone();
+    let cwd = state.project_root.clone();
+    spawn_term(tx, trimmed.to_string(), cwd);
 }
 
 /// Jalankan perintah debugger dari input panel debugger atau terminal.
-pub fn trigger_debug_cmd(_state: &mut GuiState, _cmd: String) -> bool {
-    false
+/// Mengembalikan true bila perintah dikenali dan ditangani.
+pub fn trigger_debug_cmd(state: &mut GuiState, cmd: String) -> bool {
+    let cmd = cmd.trim();
+    if cmd.is_empty() {
+        return false;
+    }
+    let parts: Vec<&str> = cmd.split_whitespace().collect();
+    match parts.as_slice() {
+        ["break", "cycle", n] => {
+            if let Ok(num) = n.parse::<u64>() {
+                let entry = format!("break cycle {}", num);
+                if !state.breakpoints.contains(&entry) {
+                    state.breakpoints.push(entry.clone());
+                }
+                state.log(format!("⬛ breakpoint ditambah: {}", entry));
+                true
+            } else {
+                state.log(format!("⚠ debug: angka cycle tidak valid: {}", n));
+                true
+            }
+        }
+        ["break", "change", sig] => {
+            let entry = format!("break change {}", sig);
+            if !state.breakpoints.contains(&entry) {
+                state.breakpoints.push(entry.clone());
+            }
+            state.log(format!("⬛ breakpoint ditambah: {}", entry));
+            true
+        }
+        ["break", "eq", expr] => {
+            let entry = format!("break eq {}", expr);
+            if !state.breakpoints.contains(&entry) {
+                state.breakpoints.push(entry.clone());
+            }
+            state.log(format!("⬛ breakpoint ditambah: {}", entry));
+            true
+        }
+        ["watch", sig] => {
+            if !state.watchpoints.contains(&sig.to_string()) {
+                state.watchpoints.push(sig.to_string());
+            }
+            state.log(format!("👁 watchpoint ditambah: {}", sig));
+            true
+        }
+        ["unbreak", sig] => {
+            let before = state.breakpoints.len();
+            state.breakpoints.retain(|b| !b.contains(sig));
+            state.log(format!(
+                "⬛ breakpoint dihapus: {} ({} removed)",
+                sig,
+                before - state.breakpoints.len()
+            ));
+            true
+        }
+        ["unwatch", sig] => {
+            let before = state.watchpoints.len();
+            state.watchpoints.retain(|w| w != sig);
+            state.log(format!(
+                "👁 watchpoint dihapus: {} ({} removed)",
+                sig,
+                before - state.watchpoints.len()
+            ));
+            true
+        }
+        ["print", sig] => {
+            if let Some(row) = state.signals.iter().find(|r| r.name == *sig) {
+                state.log(format!("🖨 {} = {}", sig, row.value));
+            } else {
+                state.log(format!("⚠ sinyal tidak ditemukan: {}", sig));
+            }
+            true
+        }
+        ["breakpoints"] => {
+            if state.breakpoints.is_empty() {
+                state.log("⬛ (tidak ada breakpoint)");
+            } else {
+                let bps: Vec<String> = state.breakpoints.clone();
+                for b in &bps {
+                    state.log(format!("⬛ {}", b));
+                }
+            }
+            true
+        }
+        ["watchpoints"] => {
+            if state.watchpoints.is_empty() {
+                state.log("👁 (tidak ada watchpoint)");
+            } else {
+                let wps: Vec<String> = state.watchpoints.clone();
+                for w in &wps {
+                    state.log(format!("👁 {}", w));
+                }
+            }
+            true
+        }
+        ["goto", n] => {
+            if let Ok(num) = n.parse::<usize>() {
+                if num == 0 {
+                    state.log("⚠ goto: nomor baris mulai dari 1");
+                } else {
+                    state.editor_cursor_line = num - 1;
+                    state.editor_cursor_col = 0;
+                    state.log(format!("↳ cursor → Ln {}", num));
+                }
+            } else {
+                state.log(format!("⚠ goto: angka tidak valid: {}", n));
+            }
+            true
+        }
+        _ => {
+            state.log(format!("⚠ debug: perintah tidak dikenal: {}", cmd));
+            false
+        }
+    }
 }
 
-/// Generate .sv/.svh dari file .mv/.mvh aktif.
-pub fn trigger_generate(_state: &mut GuiState) {
-    // TODO: implementasi generate untuk gpui
+/// Ekspor waveform ke CSV (waveform.csv di project root).
+pub fn trigger_export_waveform(state: &mut GuiState) {
+    if state.waveform.is_empty() {
+        state.log("⚠ Export waveform: belum ada waveform");
+        return;
+    }
+    let root = state
+        .project_root
+        .clone()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+    let path = root.join("waveform.csv");
+    // Kumpulkan semua titik waktu transisi dari semua sinyal.
+    let mut times: Vec<u64> = Vec::new();
+    for w in &state.waveform {
+        for (t, _) in &w.trace {
+            times.push(*t);
+        }
+    }
+    times.sort_unstable();
+    times.dedup();
+    // Batasi agar file tidak raksasa.
+    let max_rows = 10_000usize;
+    if times.len() > max_rows {
+        times.truncate(max_rows);
+    }
+    let mut out = String::new();
+    // Header
+    out.push_str("time");
+    for w in &state.waveform {
+        out.push(',');
+        out.push_str(&w.name);
+    }
+    out.push('\n');
+    for t in &times {
+        out.push_str(&t.to_string());
+        for w in &state.waveform {
+            out.push(',');
+            out.push_str(&common_value_at(&w.trace, *t));
+        }
+        out.push('\n');
+    }
+    match std::fs::write(&path, &out) {
+        Ok(()) => state.log(format!(
+            "📊 waveform diekspor: {} ({} baris)",
+            path.display(),
+            times.len()
+        )),
+        Err(e) => state.log(format!("❌ Export waveform: {}", e)),
+    }
+}
+
+// Helper lokal untuk lookup nilai waveform.
+fn common_value_at(trace: &[(u64, String)], t: u64) -> String {
+    // trace terurut menaik; cari entri terakhir dengan waktu <= t.
+    let mut val = String::new();
+    for (tt, v) in trace {
+        if *tt <= t {
+            val = v.clone();
+        } else {
+            break;
+        }
+    }
+    val
+}
+
+/// Simpan file aktif ke disk (tulis `source_text` bila ada).
+pub fn trigger_save(state: &mut GuiState, shell: &mut crate::app::workspace::WorkspaceShell) {
+    let Some(path) = shell.active_source.clone() else {
+        state.log("⚠ Save: tidak ada file aktif");
+        return;
+    };
+    let Some(text) = shell.source_text.clone() else {
+        state.log("⚠ Save: tidak ada teks sumber");
+        return;
+    };
+    if let Err(e) = std::fs::write(&path, &text) {
+        state.log(format!("❌ Save: gagal tulis {}: {}", path.display(), e));
+        return;
+    }
+    state.log(format!("💾 disimpan {}", path.display()));
+}
+
+/// Generate .sv/.svh dari file .mv/.mvh aktif (mgen).
+pub fn trigger_generate(state: &mut GuiState, shell: &mut crate::app::workspace::WorkspaceShell) {
+    let Some(path) = shell.active_source.clone() else {
+        state.log("⚠ Generate: tidak ada file aktif");
+        return;
+    };
+    if !mivon_tools::gen::is_mv_source(&path) {
+        state.log("⚠ Generate: file aktif bukan .mv/.mvh");
+        return;
+    }
+    let target = path.display().to_string();
+    let targets = vec![target];
+    let args = mivon_tools::gen::GenArgs {
+        targets: &targets,
+        output: None,
+        stdout: false,
+        check: false,
+        svh_only: false,
+        sv_only: false,
+        no_check: true,
+        package: None,
+        verbose: false,
+    };
+    match mivon_tools::gen::run(&args) {
+        Ok(()) => {
+            state.log(format!("✓ Generate selesai: {}", path.display()));
+            let sv = path.with_extension("sv");
+            let svh = path.with_extension("svh");
+            if sv.exists() {
+                let _ = shell.open_source(sv);
+            } else if svh.exists() {
+                let _ = shell.open_source(svh);
+            }
+        }
+        Err(e) => state.log(format!("❌ Generate: {}", e)),
+    }
 }
 
 #[cfg(test)]

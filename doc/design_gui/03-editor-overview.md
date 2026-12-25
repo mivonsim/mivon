@@ -99,3 +99,22 @@ Verilog, dan SVH. Editor **tidak** menjalankan simulasi atau synthesis.
 ## Status implementasi
 
 - P1 ✅ Workspace EDITOR aktif: sidebar file tree (Explorer), tab multi-file (`WorkspaceShell.open_tabs`), shell 5 zona.
+- P1 ✅ Format file aktif kini terimplementasi: `Ctrl+Shift+F` atau Command Palette "Format Active File" menjalankan `mfmt` (`mivon_tools::fmt::format_source`), menulis balik ke disk, dan memuat ulang file ke editor (Output panel).
+- P1 ✅ Syntax highlighting kini terpasang di editor: `crate::syntax::highlight_line` dirender per baris (monokrom: keyword putih, komentar abu-abu dim, angka abu-abu terang).
+- P1 ✅ Clock frequency pada VM Hardware Profile kini diisi dari `state.clock_reset_info` (MHz/ns) bila analisis clock tersedia.
+- P1 ✅ Power Analysis kini menampilkan aktivitas nyata dari waveform (jumlah sinyal, total transisi, t_max) alih-alih hanya `—`.
+- P1 ✅ VM Storage `used` kini dilacak dari blok teralokasi disk (mendukung sparse image) alih-alih `—`.
+- P1 ✅ Editor inspector kini menampilkan jumlah referensi token dari `compile_info.ref_counts`.
+- P1 ✅ VM Hardware Profile field Bus kini diisi dari memory map RTL (memory / memory + MMIO) alih-alih `—`.
+- P1 ✅ Terminal/debug mendukung perintah `goto <n>` untuk memindahkan cursor editor ke baris n.
+- P1 ✅ Terminal kini mencatat riwayat perintah (`history`) dan melacak status `term_running` (selesai saat `TermExit`).
+- P1 ✅ Editor menampilkan kandidat autocomplete (sinyal/parameter yang cocok dengan token di bawah cursor).
+- P1 ✅ Save file aktif (Ctrl+S / Command Palette) menulis `source_text` ke disk.
+- P1 ✅ Tema dapat diganti dengan Ctrl+T (Dark → Light → HighContrast).
+- P1 ✅ Waveform viewer mendukung tombol Export CSV (menulis waveform.csv).
+- P1 ✅ Editor tab kini memiliki tombol tutup (×) untuk menutup tab.
+- P1 ✅ Editor mendukung filter baris via terminal: `filter <teks>` / `filter clear`.
+- P1 ✅ Waveform viewer mendukung tombol Pan kiri/kanan untuk menggeser jendela cursor A/B.
+- P1 ✅ Generate `.sv`/`.svh` dari `.mv`/`.mvh` aktif kini terimplementasi: `Ctrl+Shift+G` atau Command Palette "Generate .sv from .mv" menjalankan `mgen` (`mivon_tools::gen::run`), menulis output ke disk, lalu membuka file hasil.
+- P1 ✅ Terminal backend kini terhubung ke UI: `spawn_term` mengalirkan stdout/stderr ke `state.term_lines`, ditampilkan di tab Terminal bottom panel; `trigger_terminal` menangani `debug`/`dbg`/`clear` dan perintah shell.
+- P1 ✅ Debugger command parser (`trigger_debug_cmd`) kini terimplementasi: `break cycle/change/eq`, `watch`, `unbreak`, `unwatch`, `print`, `breakpoints`, `watchpoints`.

@@ -135,11 +135,24 @@ pub fn render(state: &GuiState, cx: &mut Context<MivonApp>) -> AnyElement {
             .child(toolbar_btn("Zoom +", cx, move |s| {
                 s.wave_zoom = (s.wave_zoom * 1.5).min(100.0);
             }))
+            .child(toolbar_btn("Pan ◀", cx, move |s| {
+                let step = (s.trace_t_max / 20).max(1);
+                s.wave_cursor_a = s.wave_cursor_a.saturating_sub(step);
+                s.wave_cursor_b = s.wave_cursor_b.saturating_sub(step);
+            }))
+            .child(toolbar_btn("Pan ▶", cx, move |s| {
+                let step = (s.trace_t_max / 20).max(1);
+                s.wave_cursor_a = s.wave_cursor_a.saturating_add(step);
+                s.wave_cursor_b = s.wave_cursor_b.saturating_add(step);
+            }))
             .child(toolbar_btn("Set A", cx, move |s| {
                 s.wave_cursor_a = s.wave_cursor;
             }))
             .child(toolbar_btn("Set B", cx, move |s| {
                 s.wave_cursor_b = s.wave_cursor;
+            }))
+            .child(toolbar_btn("Export CSV", cx, move |s| {
+                crate::app_cmds::trigger_export_waveform(s);
             }))
             .child(
                 div()

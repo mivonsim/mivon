@@ -67,6 +67,21 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonAp
             })
             .text_size(px(theme::FONT_XS))
             .child(name);
+        let close_path = tab.clone();
+        item = item.child(
+            div()
+                .px(px(2.0))
+                .text_color(theme::text_dim())
+                .hover(|style| style.text_color(theme::text()))
+                .child("×")
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.close_tab(&close_path);
+                        cx.notify();
+                    }),
+                ),
+        );
         if !is_active {
             item = item.hover(|style| style.bg(theme::row_hover()));
         }
@@ -93,8 +108,15 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonAp
         let active_line = state.editor_cursor_line.min(total_lines.saturating_sub(1));
         let mut lines_col = div().flex().flex_col();
         for (idx, line) in text.lines().take(max_lines).enumerate() {
+            if !state.editor_filter.is_empty()
+                && !line
+                    .to_lowercase()
+                    .contains(&state.editor_filter.to_lowercase())
+            {
+                continue;
+            }
             let is_active = idx == active_line;
-            let line_text = line.to_string();
+            let segments = crate::syntax::highlight_line(line);
             let line_no = idx;
             let mut row = div()
                 .flex()
@@ -129,14 +151,17 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonAp
                         .text_size(px(theme::FONT_SM))
                         .child(format!("{:>4}", idx + 1)),
                 )
-                .child(
-                    div()
+                .child({
+                    let mut code = div()
+                        .flex()
                         .flex_1()
                         .min_w(px(0.0))
-                        .text_color(theme::text())
-                        .text_size(px(theme::FONT_SM))
-                        .child(line_text),
-                ),
+                        .text_size(px(theme::FONT_SM));
+                    for seg in segments {
+                        code = code.child(div().text_color(seg.color).child(seg.text));
+                    }
+                    code
+                }),
             );
         }
         let mut col = div().flex().flex_col().flex_1().min_h(px(0.0));
@@ -175,9 +200,73 @@ pub fn render(state: &GuiState, shell: &WorkspaceShell, cx: &mut Context<MivonAp
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| path.display().to_string());
 
+    // Kandidat autocomplete berdasarkan token di bawah cursor.
+    let token = shell
+        .source_text
+        .as_deref()
+        .and_then(|t| token_at(t, state.editor_cursor_line, state.editor_cursor_col));
+    let mut cand: Vec<String> = Vec::new();
+    if let Some(tok) = token.as_ref() {
+        if let Some(ci) = &state.compile_info {
+            for name in ci.signal_info.keys() {
+                if name.starts_with(tok) && name != tok {
+                    cand.push(name.clone());
+                }
+            }
+            for p in &ci.param_index {
+                if p.name.starts_with(tok) && p.name != *tok && !cand.contains(&p.name) {
+                    cand.push(p.name.clone());
+                }
+            }
+        }
+        cand.sort();
+        cand.dedup();
+        cand.truncate(8);
+    }
+    let mut cand_col = div().flex().flex_col().gap(px(1.0));
+    if cand.is_empty() {
+        cand_col = cand_col.child(
+            div()
+                .text_color(theme::text_dim())
+                .text_size(px(theme::FONT_XS))
+                .child("Tidak ada kandidat"),
+        );
+    } else {
+        for c in &cand {
+            cand_col = cand_col.child(
+                div()
+                    .text_color(theme::text())
+                    .text_size(px(theme::FONT_XS))
+                    .child(c.clone()),
+            );
+        }
+    }
+
     common::page(PageId::EditorEditor, format!("read-only · {}", title))
         .child(tabs)
         .child(div().flex().flex_col().flex_1().min_h(px(0.0)).child(body))
+        .child(
+            div()
+                .flex_shrink_0()
+                .px(px(theme::SP3))
+                .py(px(2.0))
+                .bg(theme::surface())
+                .border_t_1()
+                .border_color(theme::border())
+                .child(
+                    div()
+                        .text_color(theme::text_dim())
+                        .text_size(px(theme::FONT_XS))
+                        .child(format!(
+                            "Autocomplete{}",
+                            token
+                                .as_ref()
+                                .map(|t| format!(": {}", t))
+                                .unwrap_or_default()
+                        )),
+                )
+                .child(cand_col),
+        )
         .child(
             div()
                 .flex()
@@ -272,6 +361,13 @@ pub fn inspector(state: &GuiState, shell: &WorkspaceShell) -> AnyElement {
         .and_then(|ci| ci.symbol_files.get(&token))
     {
         col = col.child(common::kv("Decl file", sym.display().to_string()));
+    }
+    if let Some(count) = state
+        .compile_info
+        .as_ref()
+        .and_then(|ci| ci.ref_counts.get(&token))
+    {
+        col = col.child(common::kv("References", count.to_string()));
     }
     col.into_any_element()
 }
