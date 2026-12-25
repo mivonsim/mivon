@@ -171,6 +171,20 @@ Aturan:
     `exists`), indeks `q[i]`/`q[$]`, cast, assignment pattern, var & port
     queue.
 
+## 4.7a Struct assignment pattern (F50)
+
+Struct assignment pattern `'{field: value, ...}` untuk inisialisasi packed
+struct dengan nama field:
+
+```mv
+pkt <= '{valid: 1, addr: ptr, data: din}
+```
+
+Di-emit ke SV sebagai `'{valid: 1, addr: ptr, data: din}` (valid di
+verilator dan iverilog). Bisa dicampur dengan ekspresi sebagai nilai field.
+Positional array literal `'{1, 2, 3, 4}` tetap didukung sebagai `ArrayLit`
+terpisah.
+
 ## 4.7 Array manipulation methods + `with (item …)` (F41 / F84–F89)
 
 Method array untuk queue/dynamic array didukung penuh (LRM 1800 §7.12):

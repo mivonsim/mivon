@@ -550,9 +550,9 @@ impl Parser {
                 self.expect(&Tok::RParen)?;
                 Ok(Expr::Paren(Box::new(e)))
             }
-            // Array literal `'{e0, e1, ...}` — assignment pattern unpacked
-            // array (ROM/LUT). `Quote` utk cast `T'(x)` ditangani di arm
-            // Ident; di sini `'` diikuti `{`.
+            // Array literal `'{e0, e1, ...}` atau struct assignment pattern
+            // `'{field: value, ...}` (F50). Deteksi named field: ident
+            // diikuti `:` → StructLit; posisi biasa → ArrayLit.
             Tok::Quote => {
                 self.advance();
                 if self.peek() != &Tok::LBrace {
@@ -565,13 +565,30 @@ impl Parser {
                         format!("ekspresi tidak valid: {:?}", self.peek()),
                     ));
                 }
-                self.advance();
-                let mut items = Vec::new();
-                while !self.eat(&Tok::RBrace) {
-                    items.push(self.parse_expr()?);
-                    self.eat(&Tok::Comma);
+                // Lookahead: apakah item pertama adalah named field
+                // (identifier diikuti `:`)?
+                let is_struct = matches!(self.peek_at(1), Tok::Ident(_))
+                    && matches!(self.peek_at(2), Tok::Colon);
+                self.advance(); // konsumsi `{`
+                if is_struct {
+                    let mut fields = Vec::new();
+                    while !self.eat(&Tok::RBrace) {
+                        let name = self.expect_ident()?;
+                        let (l, c) = self.pos_line();
+                        self.expect(&Tok::Colon)?;
+                        let val = self.parse_expr()?;
+                        fields.push((name, val, l, c));
+                        self.eat(&Tok::Comma);
+                    }
+                    Ok(Expr::StructLit { fields })
+                } else {
+                    let mut items = Vec::new();
+                    while !self.eat(&Tok::RBrace) {
+                        items.push(self.parse_expr()?);
+                        self.eat(&Tok::Comma);
+                    }
+                    Ok(Expr::ArrayLit(items))
                 }
-                Ok(Expr::ArrayLit(items))
             }
             Tok::LBrace => {
                 // concat `{a, b}` atau replication `{n{a}}`

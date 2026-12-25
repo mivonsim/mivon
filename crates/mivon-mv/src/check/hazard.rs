@@ -124,6 +124,11 @@ fn reads_paths(e: &Expr, out: &mut Vec<String>) {
                 reads_paths(p, out);
             }
         }
+        Expr::StructLit { fields, .. } => {
+            for (_, val, _, _) in fields {
+                reads_paths(val, out);
+            }
+        }
         Expr::Replicate(n, inner) => {
             reads_paths(n, out);
             reads_paths(inner, out);
@@ -230,6 +235,11 @@ fn reads_expr(e: &Expr, out: &mut Vec<String>) {
         Expr::Concat(ps) | Expr::ArrayLit(ps) => {
             for p in ps {
                 reads_expr(p, out);
+            }
+        }
+        Expr::StructLit { fields, .. } => {
+            for (_, val, _, _) in fields {
+                reads_expr(val, out);
             }
         }
         Expr::Replicate(n, inner) => {

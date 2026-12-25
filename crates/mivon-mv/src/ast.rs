@@ -125,6 +125,11 @@ pub enum Expr {
     /// Array literal `'{e0, e1, ...}` (assignment pattern) — unpacked array
     /// initializer/deklarasi ROM. Di-emit `'{...}` (bukan concat `{...}`).
     ArrayLit(Vec<Expr>),
+    /// Struct assignment pattern `'{field: value, ...}` (F50) — inisialisasi
+    /// struct packed dengan nama field. Di-emit `'{field: value, ...}`.
+    StructLit {
+        fields: Vec<(String, Expr, usize, usize)>,
+    },
     /// Replication `{n{a}}`
     Replicate(Box<Expr>, Box<Expr>),
     /// Paren `(a + b)`

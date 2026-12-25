@@ -1154,6 +1154,11 @@ fn collect_expr_refs(e: &crate::ast::Expr, out: &mut Vec<String>) {
                 collect_expr_refs(p, out);
             }
         }
+        Expr::StructLit { fields, .. } => {
+            for (_, val, _, _) in fields {
+                collect_expr_refs(val, out);
+            }
+        }
         Expr::Replicate(n, inner) => {
             collect_expr_refs(n, out);
             collect_expr_refs(inner, out);
@@ -2493,5 +2498,86 @@ module m {
         assert!(r.sv.contains("sequence s"), "sv: {}", r.sv);
         assert!(r.sv.contains("##[1]"), "sv: {}", r.sv);
         assert!(r.sv.contains("endmodule"), "sv: {}", r.sv);
+    }
+
+    // ── E2E test untuk StructLit (F50: struct assignment pattern) ──
+    // Dokumen mengklaim `'{field: value, ...}` didukung, tetapi parser
+    // sebelumnya hanya menerima positional `'{e0, e1, ...}`.
+
+    #[test]
+    fn e2e_struct_lit_named() {
+        // F50: named struct assignment pattern `'{field: value, ...}`.
+        let src = r#"
+package spkg {
+    packed struct Point {
+        x : logic[7:0]
+        y : logic[7:0]
+    }
+}
+module m {
+    use spkg::*
+    in  clk, rst_n : bit
+    out p : Point
+    reg p : Point
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            p <= '{x: 0, y: 0}
+        } else {
+            p <= '{x: 0, y: 0}
+        }
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("struct lit named transpile");
+        assert!(r.sv.contains("'{x: 0, y: 0}"), "struct lit named: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_struct_lit_mixed_expr() {
+        // F50: struct lit dengan ekspresi sebagai nilai field.
+        let src = r#"
+package spkg2 {
+    packed struct Point {
+        x : logic[7:0]
+        y : logic[7:0]
+    }
+}
+module m2 {
+    use spkg2::*
+    in  clk, rst_n : bit
+    out p : Point
+    reg p : Point
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            p <= '{x: 0, y: 0}
+        } else {
+            p <= '{x: p.x + 1, y: p.y + 1}
+        }
+    }
+}
+"#;
+        let r = transpile(src, "m2").expect("struct lit mixed expr transpile");
+        assert!(
+            r.sv.contains("'{x: p.x + 1, y: p.y + 1}"),
+            "struct lit mixed expr: {}",
+            r.sv
+        );
+    }
+
+    #[test]
+    fn e2e_struct_lit_positional_still_works() {
+        // ArrayLit positional tetap berfungsi (tidak regresi).
+        let src = r#"
+module m3 {
+    out rom : logic[8][4]
+    sig rom : logic[8][4] = '{1, 2, 3, 4}
+}
+"#;
+        let r = transpile(src, "m3").expect("array lit positional transpile");
+        assert!(
+            r.sv.contains("'{1, 2, 3, 4}"),
+            "array lit positional: {}",
+            r.sv
+        );
     }
 }

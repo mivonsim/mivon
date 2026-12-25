@@ -504,6 +504,13 @@ pub(crate) fn check_expr<'a>(
                 check_expr(it, ctx, scope, depth + 1)?;
             }
         }
+        // Struct assignment pattern `'{field: value, ...}` (F50) —
+        // validasi tiap nilai field.
+        Expr::StructLit { fields, .. } => {
+            for (_, val, _, _) in fields {
+                check_expr(val, ctx, scope, depth + 1)?;
+            }
+        }
         Expr::Replicate(n, inner) => {
             check_expr(n, ctx, scope, depth + 1)?;
             check_expr(inner, ctx, scope, depth + 1)?;
@@ -1000,7 +1007,7 @@ pub(crate) fn expr_width(e: &Expr, ctx: &Ctx, scope: &Scope, depth: usize) -> Op
         // F12: inside/dist adalah predikat boolean → 1 bit
         Expr::Inside { .. } | Expr::Dist { .. } => Some(1),
         // Array literal (unpacked) — bukan scalar, tidak punya lebar tunggal.
-        Expr::ArrayLit(_) => None,
+        Expr::ArrayLit(_) | Expr::StructLit { .. } => None,
     }
 }
 
@@ -1253,6 +1260,7 @@ pub(crate) fn expr_uses(e: &Expr, name: &str) -> bool {
         }
         Expr::Ternary(c, t, f) => expr_uses(c, name) || expr_uses(t, name) || expr_uses(f, name),
         Expr::Concat(parts) | Expr::ArrayLit(parts) => parts.iter().any(|p| expr_uses(p, name)),
+        Expr::StructLit { fields, .. } => fields.iter().any(|(_, val, _, _)| expr_uses(val, name)),
         Expr::Call(_, args, ..) => args.iter().any(|a| expr_uses(a, name)),
         Expr::SysFunc(_, args, ..) => args
             .as_ref()

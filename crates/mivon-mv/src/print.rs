@@ -205,6 +205,13 @@ pub fn print_expr(e: &Expr) -> String {
             let p: Vec<String> = items.iter().map(wrap).collect();
             format!("'{{{}}}", p.join(", "))
         }
+        Expr::StructLit { fields } => {
+            let parts: Vec<String> = fields
+                .iter()
+                .map(|(name, val, _, _)| format!("{name}: {}", wrap(val)))
+                .collect();
+            format!("'{{{}}}", parts.join(", "))
+        }
         Expr::Replicate(n, inner) => {
             // `{N{expr}}` — dua pasang kurung kurawal literal.
             let mut s = String::from("{");

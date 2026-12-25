@@ -163,6 +163,14 @@ pub(crate) fn emit_expr(e: &Expr) -> String {
             let p: Vec<String> = items.iter().map(emit_expr).collect();
             format!("'{{{}}}", p.join(", "))
         }
+        // Struct assignment pattern `'{field: value, ...}` (F50).
+        Expr::StructLit { fields } => {
+            let parts: Vec<String> = fields
+                .iter()
+                .map(|(name, val, _, _)| format!("{name}: {}", emit_expr(val)))
+                .collect();
+            format!("'{{{}}}", parts.join(", "))
+        }
         Expr::Replicate(n, inner) => format!("{{{}{{{}}}}}", emit_expr(n), emit_expr(inner)),
         Expr::Paren(inner) => format!("({})", emit_expr(inner)),
         // F12: urutan item inside dijaga 1:1 (`{[1:10], 20}` ≠ `{20, [1:10]}`)
