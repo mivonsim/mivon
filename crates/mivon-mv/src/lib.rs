@@ -3200,4 +3200,74 @@ module m {
         let r = transpile(src, "m").expect("$exit() transpile");
         assert!(r.sv.contains("$exit"), "sv harus berisi $exit: {}", r.sv);
     }
+
+    // ── E2E test untuk $sformat system function (IEEE 1800 §20.9) ──
+    // $sformat memformat string dan mengembalikan sebagai logic vector.
+    // Mirip $sprintf dalam C.
+
+    #[test]
+    fn e2e_dollar_sformat() {
+        // $sformat sebagai ekspresi dengan argumen format dan variabel.
+        let src = r#"
+module m {
+    sig s : logic[64:0]
+    sig x : logic[7:0]
+    initial {
+        x = 8'h42
+        s = $sformat("x = %0h", x)
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$sformat transpile");
+        assert!(
+            r.sv.contains("$sformat"),
+            "sv harus berisi $sformat: {}",
+            r.sv
+        );
+    }
+
+    #[test]
+    fn e2e_dollar_sformat_multiple_args() {
+        // $sformat dengan multiple arguments dan different radix.
+        let src = r#"
+module m {
+    sig s : logic[64:0]
+    sig a : logic[7:0]
+    sig b : logic[7:0]
+    initial {
+        a = 8'd10
+        b = 8'd20
+        s = $sformat("a=%0d b=%0d hex=%0h", a, b, a + b)
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$sformat multiple args transpile");
+        assert!(
+            r.sv.contains("$sformat"),
+            "sv harus berisi $sformat: {}",
+            r.sv
+        );
+    }
+
+    #[test]
+    fn e2e_dollar_sformat_empty() {
+        // $sformat tanpa argumen mengembalikan 0.
+        let src = r#"
+module m {
+    sig s : logic[64:0]
+    initial {
+        s = $sformat()
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$sformat empty transpile");
+        assert!(
+            r.sv.contains("$sformat"),
+            "sv harus berisi $sformat: {}",
+            r.sv
+        );
+    }
 }

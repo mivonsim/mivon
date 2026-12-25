@@ -1187,7 +1187,7 @@ impl SimulationEngine {
                 let count = self.sscanf_impl(args);
                 Ok(LogicVec::from_u64(count as u64, 32))
             }
-            "$sformatf" => {
+            "$sformatf" | "$sformat" => {
                 if args.is_empty() {
                     return Ok(LogicVec::new(0));
                 }
