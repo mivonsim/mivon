@@ -1581,3 +1581,72 @@ module m {
 // Type-check tests (E2002-lewat-const, enum width, E2010/E2011/E2012/E2013,
 // posisi E2007/E2008/E2009) berada di `check/tests.rs` — satu file satu
 // tanggung jawab.
+
+#[test]
+fn codegen_package_use_star() {
+    let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::*
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+    let file = parse(src).unwrap();
+    let out = generate(&file, "user_pkg");
+    assert!(
+        out.svh.contains("package user_pkg;"),
+        "svh package: {}",
+        out.svh
+    );
+    assert!(
+        out.svh.contains("import base_pkg::*;"),
+        "svh import star: {}",
+        out.svh
+    );
+    assert!(
+        out.svh.contains("function int clog2(input int x);"),
+        "svh imported func: {}",
+        out.svh
+    );
+    assert!(
+        out.svh.contains("function int use_it(input int x);"),
+        "svh own func: {}",
+        out.svh
+    );
+    assert!(out.svh.contains("endpackage"), "svh endpackage: {}", out.svh);
+}
+
+#[test]
+fn codegen_package_use_item() {
+    let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::clog2
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+    let file = parse(src).unwrap();
+    let out = generate(&file, "user_pkg");
+    assert!(
+        out.svh.contains("import base_pkg::clog2;"),
+        "svh import item: {}",
+        out.svh
+    );
+    assert!(
+        out.svh.contains("function int use_it(input int x);"),
+        "svh own func: {}",
+        out.svh
+    );
+}

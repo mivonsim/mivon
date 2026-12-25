@@ -129,6 +129,7 @@ impl Parser {
         self.expect(&Tok::LBrace)?;
         let mut typedefs = Vec::new();
         let mut consts = Vec::new();
+        let mut uses = Vec::new();
         let mut funcs = Vec::new();
         let mut tasks = Vec::new();
         loop {
@@ -161,6 +162,17 @@ impl Parser {
                     let value = self.parse_expr()?;
                     consts.push((cname, ty, value));
                 }
+                Tok::Use => {
+                    self.advance();
+                    let pkg = self.expect_ident()?;
+                    self.expect(&Tok::Scope)?;
+                    let item = if self.eat(&Tok::Star) {
+                        "*".to_string()
+                    } else {
+                        self.expect_ident()?
+                    };
+                    uses.push((pkg, item));
+                }
                 Tok::Func => funcs.push(self.parse_func()?),
                 Tok::Task => tasks.push(self.parse_task()?),
                 _ => {
@@ -177,6 +189,7 @@ impl Parser {
             name,
             typedefs,
             consts,
+            uses,
             funcs,
             tasks,
             line: l,

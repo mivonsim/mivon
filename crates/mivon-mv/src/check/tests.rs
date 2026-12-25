@@ -1564,3 +1564,79 @@ module m {
     assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
     assert!(e.msg.contains("nonexistent"), "msg: {}", e.msg);
 }
+
+#[test]
+fn ok_package_use_star() {
+    // Package A `use package_b::*` — func dari package_b terlihat di package A.
+    let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+}
+package user_pkg {
+    use base_pkg::*
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+    check_src(src).expect("package use * harus lolos check");
+}
+
+#[test]
+fn ok_package_use_item() {
+    // Package A `use package_b::clog2` — func tertentu terlihat di package A.
+    let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::clog2
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+    check_src(src).expect("package use item harus lolos check");
+}
+
+#[test]
+fn e2001_package_use_unknown_package() {
+    // `use nonexistent::*` → E2001 package tidak ditemukan.
+    let src = r#"
+package user_pkg {
+    use nonexistent::*
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
+    assert!(e.msg.contains("nonexistent"), "msg: {}", e.msg);
+}
+
+#[test]
+fn e2001_package_use_unknown_item() {
+    // `use base_pkg::nonexistent` → E2001 item tidak ada di package.
+    let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::nonexistent
+}
+"#;
+    let e = check_src(src).unwrap_err();
+    assert!(e.msg.contains("E2001"), "msg: {}", e.msg);
+    assert!(e.msg.contains("nonexistent"), "msg: {}", e.msg);
+    assert!(e.msg.contains("base_pkg"), "msg: {}", e.msg);
+}

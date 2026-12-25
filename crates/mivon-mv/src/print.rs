@@ -673,6 +673,13 @@ fn print_fields(out: &mut StrB, indent: usize, fields: &[Field]) {
 fn print_package(p: &Package) -> String {
     let mut b = StrB::new();
     b.line(0, &format!("package {} {{", p.name));
+    for (pkg, item) in &p.uses {
+        if item == "*" {
+            b.line(1, &format!("use {}::*", pkg));
+        } else {
+            b.line(1, &format!("use {}::{}", pkg, item));
+        }
+    }
     for td in &p.typedefs {
         print_typedef(&mut b, td);
     }
@@ -1883,5 +1890,31 @@ package utils_pkg {
         assert!(t1.contains("package utils_pkg {"), "package: {t1}");
         assert!(t1.contains("func clog2(x : int) -> int {"), "func: {t1}");
         assert!(t1.contains("task send(data : logic[7:0], out ok : bit) {"), "task: {t1}");
+    }
+
+    #[test]
+    fn roundtrip_package_use() {
+        // Package `use` round-trip: parse → print → parse → stabil.
+        let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::*
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+        let f = parse(src).unwrap();
+        let t1 = print_file(&f);
+        let t2 = print_file(&parse(&t1).unwrap());
+        assert_eq!(t1, t2, "printer harus stabil (idempotent):\n{t1}");
+        assert!(t1.contains("package base_pkg {"), "base package: {t1}");
+        assert!(t1.contains("package user_pkg {"), "user package: {t1}");
+        assert!(t1.contains("use base_pkg::*"), "use star: {t1}");
+        assert!(t1.contains("func use_it(x : int) -> int {"), "func: {t1}");
     }
 }

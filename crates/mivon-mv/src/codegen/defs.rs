@@ -56,6 +56,15 @@ pub(crate) fn emit_interface(out: &mut String, indent: usize, ifc: &Interface) {
 
 pub(crate) fn emit_package(out: &mut String, indent: usize, pkg: &Package) {
     line(out, indent, &format!("package {};", pkg.name));
+    // `import` dari package lain — di-emit di awal body package
+    // (LRM 1800 §26.3: import dalam scope package).
+    for (upkg, uitem) in &pkg.uses {
+        if uitem == "*" {
+            line(out, indent + 1, &format!("import {}::*;", upkg));
+        } else {
+            line(out, indent + 1, &format!("import {}::{};", upkg, uitem));
+        }
+    }
     // Konstanta package DILETAKKAN lebih dulu, baru typedef. Dalam SV,
     // deklarasi harus tampil SEBELUM dipakai (LRM 1800 §5.6/§8.2): lebar
     // enum/typedef sering merujuk konstanta package

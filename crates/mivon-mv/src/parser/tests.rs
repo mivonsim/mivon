@@ -242,6 +242,56 @@ package utils_pkg {
 }
 
 #[test]
+fn parse_package_use_star() {
+    let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::*
+    func use_it(x : int) -> int {
+        return base_pkg::clog2(x)
+    }
+}
+"#;
+    let f = parse(src).unwrap();
+    assert_eq!(f.packages.len(), 2);
+    let user = &f.packages[1];
+    assert_eq!(user.name, "user_pkg");
+    assert_eq!(user.uses.len(), 1);
+    assert_eq!(user.uses[0].0, "base_pkg");
+    assert_eq!(user.uses[0].1, "*");
+    assert_eq!(user.funcs.len(), 1);
+    assert_eq!(user.funcs[0].name, "use_it");
+}
+
+#[test]
+fn parse_package_use_item() {
+    let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::clog2
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+    let f = parse(src).unwrap();
+    assert_eq!(f.packages.len(), 2);
+    let user = &f.packages[1];
+    assert_eq!(user.name, "user_pkg");
+    assert_eq!(user.uses.len(), 1);
+    assert_eq!(user.uses[0].0, "base_pkg");
+    assert_eq!(user.uses[0].1, "clog2");
+}
+
+#[test]
 fn parse_expr_precedence() {
     let src = r#"
 module m {

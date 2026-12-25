@@ -2154,4 +2154,67 @@ module m {
         assert!(r.sv.contains("module m"), "sv module: {}", r.sv);
         assert!(r.sv.contains("always_comb"), "sv comb: {}", r.sv);
     }
+
+    #[test]
+    fn transpile_package_use_star() {
+        // E2E: package `use base_pkg::*` → .svh berisi `import base_pkg::*;`.
+        let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::*
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+        let r = transpile(src, "user_pkg").expect("transpile package use *");
+        assert!(
+            r.svh.contains("import base_pkg::*;"),
+            "svh import star: {}",
+            r.svh
+        );
+        assert!(
+            r.svh.contains("function int clog2(input int x);"),
+            "svh imported func: {}",
+            r.svh
+        );
+        assert!(
+            r.svh.contains("function int use_it(input int x);"),
+            "svh own func: {}",
+            r.svh
+        );
+    }
+
+    #[test]
+    fn transpile_package_use_item() {
+        // E2E: package `use base_pkg::clog2` → .svh berisi `import base_pkg::clog2;`.
+        let src = r#"
+package base_pkg {
+    func clog2(x : int) -> int {
+        return 0
+    }
+}
+package user_pkg {
+    use base_pkg::clog2
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+"#;
+        let r = transpile(src, "user_pkg").expect("transpile package use item");
+        assert!(
+            r.svh.contains("import base_pkg::clog2;"),
+            "svh import item: {}",
+            r.svh
+        );
+        assert!(
+            r.svh.contains("function int use_it(input int x);"),
+            "svh own func: {}",
+            r.svh
+        );
+    }
 }

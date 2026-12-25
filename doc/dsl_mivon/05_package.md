@@ -140,6 +140,65 @@ Aturan:
 - Func/package task di-emit ke `.svh` (bukan `.sv`), bersama typedef/const
   package.
 
+## `use` di Dalam Package
+
+Package dapat mengimpor func/task dari package lain via `use` di dalam badan
+package itu sendiri. Ini memungkinkan package B untuk menggunakan func/task
+yang didefinisikan di package A:
+
+```mv
+package base_pkg {
+    func clog2(x : int) -> int {
+        var r : int = 0
+        var n : int = x - 1
+        while (n > 0) {
+            r = r + 1
+            n = n >> 1
+        }
+        return r
+    }
+}
+
+package user_pkg {
+    use base_pkg::*
+
+    func use_it(x : int) -> int {
+        return clog2(x)   // clog2 diimpor dari base_pkg
+    }
+}
+```
+
+Atau impor item tertentu:
+
+```mv
+package user_pkg {
+    use base_pkg::clog2
+    func use_it(x : int) -> int {
+        return clog2(x)
+    }
+}
+```
+
+Emisi `.svh` — `import` ditempatkan di awal body package (LRM 1800 §26.3):
+
+```systemverilog
+package user_pkg;
+    import base_pkg::*;
+
+    function int use_it(input int x);
+        return clog2(x);
+    endfunction
+endpackage
+```
+
+Aturan:
+- `use pkg::*` mengimpor semua func dan task dari package target.
+- `use pkg::item` mengimpor satu func atau task tertentu.
+- Package target harus dikenal (E2001 jika tidak ditemukan).
+- Item yang diimpor harus ada di package target (E2001 jika tidak ditemukan).
+- `use` di dalam package hanya bisa mengimpor func/task (bukan typedef/const —
+  itu diakses via `pkg::Nama` atau `use pkg::*` di module yang meng-`use` package tersebut).
+
 ## Konteks gabungan (F9 / multi-file)
 
 `mgen` dan `run` men-transpile SEMUA file `.mv` sekaligus dengan **konteks

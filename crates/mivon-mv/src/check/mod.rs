@@ -486,6 +486,65 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                 ));
             }
         }
+        // ── package func/task scope: konstanta package + impor via `use` ──
+        let mut pkg_scope = new_scope(ctx, p.name.as_str());
+        for (cn, _, _) in &p.consts {
+            pkg_scope.local_consts.insert(cn.as_str());
+        }
+        // ── package `use`: impor func/task dari package lain ──
+        for (upkg, uitem) in &p.uses {
+            let supplier = ctx
+                .packages
+                .get(upkg.as_str())
+                .ok_or_else(|| err_at(p.line, p.col, "E2001", format!("package '{upkg}' tidak ditemukan")))?;
+            if uitem == "*" {
+                for f in &supplier.funcs {
+                    pkg_scope.sigs.insert(f.name.as_str());
+                    pkg_scope.funcs.insert(f.name.as_str());
+                    insert_arity_pub(
+                        &mut pkg_scope.func_arity,
+                        f.name.as_str(),
+                        arity_of_pub(&f.args),
+                    );
+                }
+                for t in &supplier.tasks {
+                    pkg_scope.sigs.insert(t.name.as_str());
+                    pkg_scope.funcs.insert(t.name.as_str());
+                    insert_arity_pub(
+                        &mut pkg_scope.func_arity,
+                        t.name.as_str(),
+                        arity_of_pub(&t.args),
+                    );
+                }
+            } else {
+                if let Some(f) = supplier.funcs.iter().find(|f| f.name == *uitem) {
+                    pkg_scope.sigs.insert(f.name.as_str());
+                    pkg_scope.funcs.insert(f.name.as_str());
+                    insert_arity_pub(
+                        &mut pkg_scope.func_arity,
+                        f.name.as_str(),
+                        arity_of_pub(&f.args),
+                    );
+                } else if let Some(t) = supplier.tasks.iter().find(|t| t.name == *uitem) {
+                    pkg_scope.sigs.insert(t.name.as_str());
+                    pkg_scope.funcs.insert(t.name.as_str());
+                    insert_arity_pub(
+                        &mut pkg_scope.func_arity,
+                        t.name.as_str(),
+                        arity_of_pub(&t.args),
+                    );
+                } else {
+                    return Err(err_at(
+                        p.line,
+                        p.col,
+                        "E2001",
+                        format!(
+                            "item '{uitem}' tidak ada di package '{upkg}'",
+                        ),
+                    ));
+                }
+            }
+        }
         let mut f_seen = HashSet::new();
         for f in &p.funcs {
             if !f_seen.insert(f.name.as_str()) {
@@ -500,6 +559,8 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                     ),
                 ));
             }
+            pkg_scope.sigs.insert(f.name.as_str());
+            pkg_scope.funcs.insert(f.name.as_str());
         }
         let mut t_seen = HashSet::new();
         for t in &p.tasks {
@@ -515,21 +576,10 @@ pub(crate) fn check_with_ctx<'a>(file: &'a MvFile, ctx: &'a Ctx<'a>) -> Result<(
                     ),
                 ));
             }
-        }
-        // ── package func/task: validasi body dengan scope yang mengenal
-        // ── konstanta dan tipe package itu sendiri ──
-        let mut pkg_scope = new_scope(ctx, p.name.as_str());
-        for (cn, _, _) in &p.consts {
-            pkg_scope.local_consts.insert(cn.as_str());
-        }
-        for f in &p.funcs {
-            pkg_scope.sigs.insert(f.name.as_str());
-            pkg_scope.funcs.insert(f.name.as_str());
-        }
-        for t in &p.tasks {
             pkg_scope.sigs.insert(t.name.as_str());
             pkg_scope.funcs.insert(t.name.as_str());
         }
+        // ── package func/task: validasi body ──
         for f in &p.funcs {
             check_func(f, ctx, &mut pkg_scope)?;
         }
