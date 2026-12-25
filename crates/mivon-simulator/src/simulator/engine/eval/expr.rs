@@ -1234,6 +1234,13 @@ impl SimulationEngine {
                 let t = self.state.time as f64;
                 Ok(LogicVec::from_u64(t.to_bits(), 64))
             }
+            "exit" | "$exit" => {
+                // $exit — segera menghentikan simulasi (LRM 1800 §20.8).
+                // Tidak menjalankan final block, berbeda dengan $finish.
+                self.running = false;
+                self.exit_hit = true;
+                Ok(LogicVec::from_u64(0, 32))
+            }
             "process::self" => {
                 let pid = self.current_process_id.unwrap_or(0);
                 if pid == 0 {

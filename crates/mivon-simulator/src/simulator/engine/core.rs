@@ -68,6 +68,7 @@ impl SimulationEngine {
             report_progress: false,
             running: true,
             fatal_hit: false,
+            exit_hit: false,
             sev_info_count: 0,
             sev_warning_count: 0,
             sev_error_count: 0,
@@ -2369,7 +2370,7 @@ impl SimulationEngine {
             self.ensure_events(self.state.time as usize);
         }
 
-        if !self.paused {
+        if !self.paused && !self.exit_hit {
             self.execute_final_blocks()?;
             // ── VPI: End of simulation callback (setelah final blocks) ──
             crate::vpi::callback::dispatch_end_of_simulation();

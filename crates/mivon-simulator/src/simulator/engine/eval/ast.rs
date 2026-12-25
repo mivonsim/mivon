@@ -1609,8 +1609,9 @@ impl SimulationEngine {
                 // statement setelah return TIDAK boleh dieksekusi (bug:
                 // `if (n<=1) return n; return f(n-1)+f(n-2);` → statement
                 // kedua tetap jalan → rekursi tak berujung).
+                // $exit juga menghentikan eksekusi blok seketika.
                 for s in stmts {
-                    if self.ast_return_pending {
+                    if self.ast_return_pending || !self.running {
                         break;
                     }
                     self.evaluate_ast_stmt(s)?;

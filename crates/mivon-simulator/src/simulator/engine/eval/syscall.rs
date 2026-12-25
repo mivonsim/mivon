@@ -1039,6 +1039,11 @@ impl SimulationEngine {
             }
         } else if name == "finish" {
             self.running = false;
+        } else if name == "exit" {
+            // $exit — segera menghentikan simulasi (LRM 1800 §20.8).
+            // Tidak menjalankan final block, berbeda dengan $finish.
+            self.running = false;
+            self.exit_hit = true;
         } else if name == "info" || name == "warning" || name == "error" || name == "fatal" {
             // $info / $warning / $error / $fatal (LRM 1800 §20.2) — jalur AST.
             // Format argumen seperti $display; $fatal menghentikan simulasi.

@@ -91,10 +91,12 @@ Dua aturan LRM yang ditegakkan:
   `(` dan `)`, termasuk parens) karena berisi operator SVA (`|->`, `##`,
   `[*]`) yang bukan token `.mv`. Emisi: `assert property {raw};` sebagai
   **module item** (LRM 1800 §14).
-- `$finish`/`$stop`/`$display`/`$info`/`$error`/`$fatal`/`$past` di-lex sebagai
-  identifier `$nama` → statement/ekspresi biasa (`$finish;`, `$stop;`,
-  `$display(...);`). `$stop` (IEEE 1800-2017 §20.8) dalam konteks non-interaktif
-  CLI berperilaku seperti `$finish`: menghentikan simulasi dengan exit code 0.
+- `$finish`/`$stop`/`$exit`/`$display`/`$info`/`$error`/`$fatal`/`$past` di-lex
+  sebagai identifier `$nama` → statement/ekspresi biasa (`$finish;`, `$stop;`,
+  `$exit;`, `$display(...);`). `$stop` (IEEE 1800-2017 §20.8) dalam konteks
+  non-interaktif CLI berperilaku seperti `$finish`: menghentikan simulasi dengan
+  exit code 0. `$exit` (IEEE 1800-2017 §20.8) segera menghentikan simulasi
+  tanpa menjalankan `final` block, berbeda dengan `$finish`.
 - **Severity tasks (F14 ✅)**: `$info`/`$warning`/`$error`/`$fatal`
   dieksekusi simulator dengan format `$display`-style: `$info`/`$warning`/
   `$error` mencetak (`Info:`/`Warning:`/`Error:`) dan simulasi lanjut;

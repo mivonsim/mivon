@@ -137,6 +137,10 @@ pub struct SimulationEngine {
     /// `$finish`, karena `final` block tetap harus dieksekusi setelah
     /// `$finish`/`$fatal`).
     pub fatal_hit: bool,
+    /// `$exit` telah dipanggil — menghentikan simulasi TANPA menjalankan
+    /// final blocks (LRM 1800 §20.8, beda dari `$finish` yang menjalankan
+    /// final blocks sebelum keluar).
+    pub exit_hit: bool,
     /// Penghitung severity system task ($info/$warning/$error/$fatal, F14) —
     /// dipakai ringkasan akhir sim (`report_severity_summary`) & exit code
     /// CLI non-zero untuk `$fatal` (F15).

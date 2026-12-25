@@ -3164,4 +3164,40 @@ module m {
         assert!(r.sv.contains("inout c;"), "sv: {}", r.sv);
         assert!(r.sv.contains("endclocking"), "sv: {}", r.sv);
     }
+
+    // ── E2E test untuk $exit system task (IEEE 1800 §20.8) ──
+    // $exit segera menghentikan simulasi, berbeda dengan $finish yang
+    // menjalankan final block terlebih dahulu.
+
+    #[test]
+    fn e2e_dollar_exit() {
+        // $exit sebagai statement tunggal di initial block.
+        let src = r#"
+module m {
+    in  clk : bit
+    initial {
+        #10
+        $exit
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$exit transpile");
+        assert!(r.sv.contains("$exit"), "sv harus berisi $exit: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_dollar_exit_with_parens() {
+        // $exit() dengan kurung juga valid.
+        let src = r#"
+module m {
+    in  clk : bit
+    initial {
+        #10
+        $exit()
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$exit() transpile");
+        assert!(r.sv.contains("$exit"), "sv harus berisi $exit: {}", r.sv);
+    }
 }
