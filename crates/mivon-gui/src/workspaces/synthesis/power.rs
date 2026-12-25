@@ -126,6 +126,14 @@ pub fn inspector(state: &GuiState) -> AnyElement {
         .child(common::kv("Leakage", "—"))
         .child(common::kv("Clock", "—"))
         .child(common::kv("Total", "— (EST)"))
-        .child(common::kv("Activity source", "—"))
+        .child(common::kv(
+            "Activity source",
+            format!(
+                "{:.1}% toggle ({} sig, {} trans)",
+                state.coverage.toggle_percent(),
+                state.coverage.toggle_signals,
+                state.coverage.toggle_transitions
+            ),
+        ))
         .into_any_element()
 }
