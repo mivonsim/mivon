@@ -256,7 +256,8 @@ fn generate_sv_opts(
         || !file.classes.is_empty()
         || !file.funcs.is_empty()
         || !file.tasks.is_empty()
-        || !file.clockings.is_empty();
+        || !file.clockings.is_empty()
+        || file.timescale.is_some();
     if !has_content {
         return String::new();
     }
@@ -264,6 +265,12 @@ fn generate_sv_opts(
     let mut out = String::new();
     out.push_str(header);
     out.push('\n');
+
+    // `` `timescale <unit> <precision> `` — compiler directive SV, di-emit
+    // paling atas file (LRM 1800 §3.10).
+    if let Some(ts) = &file.timescale {
+        out.push_str(&format!("`timescale {} {}\n", ts.unit, ts.precision));
+    }
 
     // F77: definisi bersama dari file LAIN dalam batch (package/typedef/
     // interface yang di-refer file ini) di-`include` lebih dulu, supaya

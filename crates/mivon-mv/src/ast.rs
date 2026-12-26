@@ -846,6 +846,14 @@ pub enum MItem {
         pkg: String,
         item: String,
     },
+    /// `` `timescale <unit> <precision> `` — preprocessor directive
+    /// (SV LRM §3.10). Contoh: `timescale 1ns/1ps`.
+    Timescale {
+        unit: String,
+        precision: String,
+        line: usize,
+        col: usize,
+    },
     /// `seq(clk, rst_n) { ... }` → always_ff
     Seq(SeqSpec, Stmt),
     /// `comb { ... }` → always_comb
@@ -1092,4 +1100,16 @@ pub struct MvFile {
     pub tasks: Vec<MTask>,
     /// Clocking block di level file (SV LRM §14).
     pub clockings: Vec<FileClockingBlock>,
+    /// `` `timescale <unit> <precision> `` — preprocessor directive
+    /// (SV LRM §3.10). Contoh: `timescale 1ns/1ps`.
+    pub timescale: Option<Timescale>,
+}
+
+/// `` `timescale <unit> <precision> `` — preprocessor directive (SV LRM §3.10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Timescale {
+    pub unit: String,
+    pub precision: String,
+    pub line: usize,
+    pub col: usize,
 }

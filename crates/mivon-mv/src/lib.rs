@@ -808,7 +808,8 @@ fn collect_file_refs(file: &ast::MvFile, out: &mut Vec<String>) {
                 | MItem::CoverPropertyStruct { .. }
                 | MItem::SequenceDecl { .. }
                 | MItem::PropertyDecl { .. }
-                | MItem::ClockingBlock { .. } => {}
+                | MItem::ClockingBlock { .. }
+                | MItem::Timescale { .. } => {}
             }
         }
     }
@@ -896,6 +897,7 @@ fn collect_mitem_refs(item: &crate::ast::MItem, out: &mut Vec<String>) {
         }
         MItem::ClockingBlock { .. } => {}
         MItem::Use { pkg, .. } => out.push(pkg.clone()),
+        MItem::Timescale { .. } => {}
         MItem::Seq(_, body)
         | MItem::Comb(body)
         | MItem::Always(body)
@@ -3350,5 +3352,47 @@ module m {
             "sv harus berisi expect property: {}",
             r.sv
         );
+    }
+
+    // ── E2E test untuk $scale system function (IEEE 1800 §20.17) ──
+    // $scale mengembalikan timescale multiplier sebagai real number.
+    // Untuk `timescale 1ns/1ps`, mengembalikan 1e-9.
+
+    #[test]
+    fn e2e_dollar_scale() {
+        // $scale() tanpa argumen mengembalikan timescale multiplier.
+        let src = r#"
+`timescale 1ns/1ps
+module m {
+    sig s : logic[63:0]
+    initial {
+        s = $scale()
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$scale transpile");
+        assert!(r.sv.contains("$scale"), "sv harus berisi $scale: {}", r.sv);
+        assert!(
+            r.sv.contains("`timescale 1ns 1ps"),
+            "sv harus berisi timescale directive: {}",
+            r.sv
+        );
+    }
+
+    #[test]
+    fn e2e_dollar_scale_default() {
+        // $scale() tanpa `timescale directive mengembalikan default 1e-9 (1ns).
+        let src = r#"
+module m {
+    sig s : logic[63:0]
+    initial {
+        s = $scale()
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$scale default transpile");
+        assert!(r.sv.contains("$scale"), "sv harus berisi $scale: {}", r.sv);
     }
 }

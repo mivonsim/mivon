@@ -1234,6 +1234,38 @@ impl SimulationEngine {
                 let t = self.state.time as f64;
                 Ok(LogicVec::from_u64(t.to_bits(), 64))
             }
+            "$scale" => {
+                // $scale — mengembalikan timescale multiplier sebagai real
+                // (LRM 1800 §20.17). Untuk `1ns`, mengembalikan 1e-9.
+                // Untuk `5ns`, mengembalikan 5e-9.
+                let (digits, base_exp) = self
+                    .design
+                    .timescale
+                    .as_ref()
+                    .and_then(|(u, _)| {
+                        let digits_str: String =
+                            u.chars().take_while(|c| c.is_ascii_digit()).collect();
+                        let digits: i32 = if digits_str.is_empty() {
+                            1
+                        } else {
+                            digits_str.parse().unwrap_or(1)
+                        };
+                        let suffix = u[digits_str.len()..].trim();
+                        let base: i32 = match suffix {
+                            "s" => 0,
+                            "ms" => -3,
+                            "us" => -6,
+                            "ns" => -9,
+                            "ps" => -12,
+                            "fs" => -15,
+                            _ => return None,
+                        };
+                        Some((digits, base))
+                    })
+                    .unwrap_or((1, -9));
+                let scale = digits as f64 * 10f64.powi(base_exp);
+                Ok(LogicVec::from_u64(scale.to_bits(), 64))
+            }
             "exit" | "$exit" => {
                 // $exit — segera menghentikan simulasi (LRM 1800 §20.8).
                 // Tidak menjalankan final block, berbeda dengan $finish.

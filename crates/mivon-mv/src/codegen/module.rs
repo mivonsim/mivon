@@ -236,6 +236,13 @@ pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names
             // `codegen::mod::file_scope_imports`) — port list module
             // di-resolve di enclosing scope, bukan body (LRM 1800 §23.2.1.2).
             MItem::Use { .. } => {}
+            // `` `timescale <unit> <precision> `` — di-emit apa adanya
+            // sebagai compiler directive SV.
+            MItem::Timescale {
+                unit, precision, ..
+            } => {
+                line(out, 1, &format!("`timescale {unit} {precision}"));
+            }
             // typedef lokal module juga di-hoist ke SCOPE FILE (lihat
             // `codegen::mod::file_scope_typedefs`) karena bisa dipakai di
             // port list module yang sama.
@@ -524,6 +531,7 @@ pub(crate) fn emit_module_item_at(
     match item {
         MItem::Port(_) => {}
         MItem::ClockingBlock { .. } => {} // clocking block di dalam generate tidak bermakna
+        MItem::Timescale { .. } => {}     // `timescale di-emit di level file, bukan module
         MItem::Sig {
             names, ty, init, ..
         } => {

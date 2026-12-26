@@ -397,6 +397,18 @@ impl Parser {
                 };
                 Ok(MItem::Use { pkg, item })
             }
+            // `` `timescale <unit> <precision> `` — preprocessor directive
+            // (SV LRM §3.10). Contoh: `timescale 1ns/1ps` atau
+            // `timescale 1ns 1ps`.
+            Tok::Timescale(unit, precision) => {
+                self.advance();
+                Ok(MItem::Timescale {
+                    unit,
+                    precision,
+                    line: self.pos_line().0,
+                    col: self.pos_line().1,
+                })
+            }
             // `clocking name @(event) ... endclocking` — clocking block
             Tok::Clocking => {
                 self.advance();

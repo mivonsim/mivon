@@ -291,6 +291,8 @@ fn check_module_item<'a>(
         | MItem::CoverPropertyStruct { .. } => Ok(()),
         // Clocking block — tidak ada semantik untuk divalidasi di sini
         MItem::ClockingBlock { .. } => Ok(()),
+        // `` `timescale `` — tidak ada semantik untuk divalidasi di sini
+        MItem::Timescale { .. } => Ok(()),
         MItem::Sig {
             names, ty, init, ..
         }

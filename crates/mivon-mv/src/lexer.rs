@@ -113,6 +113,9 @@ pub enum Tok {
     Class,
     /// `clocking name @(event) ... endclocking` — clocking block (SV LRM §14).
     Clocking,
+    /// `` `timescale <unit> <precision> `` — preprocessor directive (LRM 1800 §3.10).
+    /// Contoh: `timescale 1ns/1ps` atau `timescale 1ns 1ps`.
+    Timescale(String, String),
     Var,
     Assert,
     Assume,
@@ -637,6 +640,75 @@ pub fn tokenize(src: &str) -> Result<Vec<(Tok, usize, usize)>, MvError> {
             i += 1;
             col += 1;
             continue;
+        }
+
+        // ── Preprocessor directive: `timescale <unit> <precision> ──
+        if c == '`' {
+            if i + 1 < chars.len() && chars[i + 1].is_alphabetic() {
+                let j = i + 1;
+                let mut k = j;
+                while k < chars.len() && (chars[k].is_alphanumeric() || chars[k] == '_') {
+                    k += 1;
+                }
+                let directive: String = chars[j..k].iter().collect();
+                if directive == "timescale" {
+                    i = k;
+                    col += 1 + (k - j);
+                    // Lewati spasi
+                    while i < chars.len() && chars[i].is_whitespace() {
+                        if chars[i] == '\n' {
+                            line += 1;
+                            col = 1;
+                        } else {
+                            col += 1;
+                        }
+                        i += 1;
+                    }
+                    // Baca unit (mis. 1ns)
+                    let start = i;
+                    while i < chars.len()
+                        && (chars[i].is_ascii_alphanumeric() || chars[i] == '.' || chars[i] == '-')
+                    {
+                        i += 1;
+                        col += 1;
+                    }
+                    let unit: String = chars[start..i].iter().collect();
+                    // Lewati spasi atau '/' (untuk `timescale 1ns/1ps`)
+                    while i < chars.len() && (chars[i].is_whitespace() || chars[i] == '/') {
+                        if chars[i] == '\n' {
+                            line += 1;
+                            col = 1;
+                        } else {
+                            col += 1;
+                        }
+                        i += 1;
+                    }
+                    // Baca precision (mis. 1ps)
+                    let start = i;
+                    while i < chars.len()
+                        && (chars[i].is_ascii_alphanumeric() || chars[i] == '.' || chars[i] == '-')
+                    {
+                        i += 1;
+                        col += 1;
+                    }
+                    let precision: String = chars[start..i].iter().collect();
+                    out.push((Tok::Timescale(unit, precision), tok_line, tok_col));
+                    continue;
+                } else {
+                    // Direktif preprocessor yang tidak dikenal — terima
+                    // sebagai ident untuk forward-compat.
+                    out.push((Tok::Ident(directive), tok_line, tok_col));
+                    i = k;
+                    col += 1 + (k - j);
+                    continue;
+                }
+            } else {
+                return Err(err(
+                    tok_line,
+                    tok_col,
+                    "karakter tidak dikenal: '`'".to_string(),
+                ));
+            }
         }
 
         // ── String ──

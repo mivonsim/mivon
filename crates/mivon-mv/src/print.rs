@@ -24,6 +24,10 @@ use crate::ast::*;
 /// module → program → class → func → task — konsisten dgn parse_file).
 pub fn print_file(file: &MvFile) -> String {
     let mut out = String::new();
+    // `` `timescale <unit> <precision> `` — compiler directive di baris pertama
+    if let Some(ts) = &file.timescale {
+        out.push_str(&format!("`timescale {} {}\n", ts.unit, ts.precision));
+    }
     for td in &file.typedefs {
         let mut s = StrB::new();
         print_typedef(&mut s, td);
@@ -947,6 +951,9 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
             b.line(indent, &format!("const {name}{t} = {}", print_expr(value)));
         }
         MItem::Use { pkg, item } => b.line(indent, &format!("use {pkg}::{item}")),
+        MItem::Timescale {
+            unit, precision, ..
+        } => b.line(indent, &format!("`timescale {unit} {precision}")),
         MItem::Seq(spec, stmt) => {
             b.line(
                 indent,

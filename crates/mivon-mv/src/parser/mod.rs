@@ -265,6 +265,16 @@ impl Parser {
                 Tok::Class => {
                     f.classes.push(self.parse_class()?);
                 }
+                Tok::Timescale(unit, precision) => {
+                    let (l, c) = self.pos_line();
+                    self.advance();
+                    f.timescale = Some(Timescale {
+                        unit,
+                        precision,
+                        line: l,
+                        col: c,
+                    });
+                }
                 Tok::Clocking => {
                     // Clocking block di level file — parse sebagai module item
                     // lalu konversi ke bentuk file-level.

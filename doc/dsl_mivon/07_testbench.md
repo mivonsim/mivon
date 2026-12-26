@@ -100,6 +100,10 @@ Dua aturan LRM yang ditegakkan:
   `$sformat` (IEEE 1800-2017 §20.9) memformat string dengan argumen seperti
   `$display` dan mengembalikan hasil sebagai logic vector, cocok untuk
   penetapan ke signal (`s = $sformat("nilai=%0d", x)`).
+- **$scale (F86 ✅)** — mengembalikan timescale multiplier sebagai real
+  (IEEE 1800-2017 §20.17). Untuk `` `timescale 1ns/1ps ``, mengembalikan
+  `1e-9`. Digunakan untuk konversi waktu antar skala yang berbeda:
+  `t_sekon = t_sim * $scale()`.
 - **$expect (F85 ✅)** — concurrent assertion statement prosedural
   (LRM 1800-2017 §16.14): `expect property (prop) [pass] [else fail]`. Dieksekusi
   sebagai pernyataan prosedural di dalam `initial`/`always`/`seq`. Properti
