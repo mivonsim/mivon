@@ -1012,9 +1012,7 @@ endmodule
 
     /// Goto repetition `[+]` sekarang DIDUKUNG — `a[+] |-> b` harus
     /// ter-parse sebagai `Sequence::GotoRepeatPlus(Expr(a)) |-> Expr(b)`.
-    /// TODO: Test fails but CLI works - investigate test harness difference
     #[test]
-    #[ignore]
     fn parses_goto_repetition_plus() {
         let src = "module m(input logic clk, a, b);\n  assert property (@(posedge clk) a[+] |-> b);\nendmodule\n";
         let (design, diags) = parse_with_diags(src);
