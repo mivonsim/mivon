@@ -591,6 +591,22 @@ fn print_stmt_b(b: &mut StrB, indent: usize, s: &Stmt) {
                 print_stmt_b(b, indent + 1, p);
             }
         }
+        Stmt::ExpectPropertyStruct {
+            prop, pass, fail, ..
+        } => {
+            b.line(
+                indent,
+                &format!("expect property ({})", print_sva_prop_expr(prop)),
+            );
+            if let Some(p) = pass {
+                print_stmt_b(b, indent + 1, p);
+            }
+            if let Some(f) = fail {
+                b.line(indent, "else");
+                print_stmt_b(b, indent + 1, f);
+                b.line(indent, ";");
+            }
+        }
         Stmt::Sequence(seq) => b.line(indent, &format!("sequence ({})", print_sva_seq_expr(seq))),
         Stmt::Property(prop) => {
             b.line(indent, &format!("property ({})", print_sva_prop_expr(prop)))
@@ -1435,6 +1451,7 @@ fn print_sva_prop_expr(prop: &crate::ast::SvaPropExpr) -> String {
             )
         }
         SvaPropExpr::Name(n) => n.clone(),
+        SvaPropExpr::Raw(s) => s.clone(),
     }
 }
 

@@ -743,6 +743,111 @@ impl Parser {
                 }
                 Ok(Stmt::Cover { cond, pass })
             }
+            // `expect (property) [pass] [else fail]` — concurrent assertion
+            // yang menunggu properti terjadi (LRM 1800 §16.14). Statement
+            // prosedural. Body property dipertahankan RAW (teks persis antara
+            // `(` dan `)`) karena berisi operator SVA (`|->`, `##`).
+            Tok::Expect => {
+                self.advance();
+                // `expect property (...)` — concurrent assertion.
+                if self.is_ident("property") {
+                    self.advance();
+                    if self.peek() == &Tok::LParen {
+                        let save = self.pos;
+                        self.advance(); // consume `(`
+                        let use_raw = matches!(self.peek(), Tok::At);
+                        self.pos = save;
+
+                        if use_raw {
+                            // Event control form: `@(posedge clk) ...` — use raw parsing
+                            let raw = self.parse_assert_property_raw()?;
+                            let pass = if matches!(self.peek(), Tok::Else)
+                                || matches!(self.peek(), Tok::RBrace)
+                            {
+                                None
+                            } else {
+                                Some(Box::new(self.parse_stmt()?))
+                            };
+                            let fail = if self.eat(&Tok::Else) {
+                                Some(Box::new(self.parse_stmt()?))
+                            } else {
+                                None
+                            };
+                            return Ok(Stmt::ExpectPropertyStruct {
+                                prop: Box::new(SvaPropExpr::Raw(raw)),
+                                pass,
+                                fail,
+                                line: self.pos_line().0,
+                                col: self.pos_line().1,
+                            });
+                        }
+                        self.advance();
+                        let prop = self.parse_sva_prop_expr()?;
+                        self.expect(&Tok::RParen)?;
+                        let pass = if matches!(self.peek(), Tok::Else)
+                            || matches!(self.peek(), Tok::RBrace)
+                        {
+                            None
+                        } else {
+                            Some(Box::new(self.parse_stmt()?))
+                        };
+                        let fail = if self.eat(&Tok::Else) {
+                            Some(Box::new(self.parse_stmt()?))
+                        } else {
+                            None
+                        };
+                        let (l, c) = self.pos_line();
+                        return Ok(Stmt::ExpectPropertyStruct {
+                            prop: Box::new(prop),
+                            pass,
+                            fail,
+                            line: l,
+                            col: c,
+                        });
+                    }
+                    // Fallback to raw
+                    let raw = self.parse_assert_property_raw()?;
+                    let pass =
+                        if matches!(self.peek(), Tok::Else) || matches!(self.peek(), Tok::RBrace) {
+                            None
+                        } else {
+                            Some(Box::new(self.parse_stmt()?))
+                        };
+                    let fail = if self.eat(&Tok::Else) {
+                        Some(Box::new(self.parse_stmt()?))
+                    } else {
+                        None
+                    };
+                    return Ok(Stmt::ExpectPropertyStruct {
+                        prop: Box::new(SvaPropExpr::Raw(raw)),
+                        pass,
+                        fail,
+                        line: self.pos_line().0,
+                        col: self.pos_line().1,
+                    });
+                }
+                self.expect(&Tok::LParen)?;
+                let cond = self.parse_expr()?;
+                self.expect(&Tok::RParen)?;
+                let pass = if matches!(self.peek(), Tok::Else) || matches!(self.peek(), Tok::RBrace)
+                {
+                    None
+                } else {
+                    Some(Box::new(self.parse_stmt()?))
+                };
+                let fail = if self.eat(&Tok::Else) {
+                    Some(Box::new(self.parse_stmt()?))
+                } else {
+                    None
+                };
+                Ok(Stmt::ExpectPropertyStruct {
+                    prop: Box::new(SvaPropExpr::Seq(Box::new(SvaSeqExpr::Expr(cond)))),
+                    pass,
+                    fail,
+                    line: self.pos_line().0,
+                    col: self.pos_line().1,
+                })
+            }
             // F37: prefix `++lhs` / `--lhs` di level statement. Hasil sama
             // dengan postfix (`lhs++`); di-emit sesuai aslinya.
             Tok::PlusPlus | Tok::MinusMinus => {

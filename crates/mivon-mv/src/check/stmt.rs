@@ -592,6 +592,18 @@ pub(crate) fn check_stmt<'a>(
             }
             Ok(())
         }
+        Stmt::ExpectPropertyStruct {
+            prop, pass, fail, ..
+        } => {
+            check_sva_prop_expr(prop, ctx, scope, 0)?;
+            if let Some(p) = pass {
+                check_stmt(p, ctx, scope, kind)?;
+            }
+            if let Some(f) = fail {
+                check_stmt(f, ctx, scope, kind)?;
+            }
+            Ok(())
+        }
         // Escape hatch `@sv { ... }` — teks SV mentah, ditangani lexer/codegen;
         // check tidak menganalisis isi (konservatif, seperti assert property).
         Stmt::RawSvh(_) => Ok(()),
@@ -746,5 +758,6 @@ fn check_sva_prop_expr(
             check_sva_prop_expr(prop, ctx, scope, min_prec)
         }
         SvaPropExpr::Name(_) => Ok(()),
+        SvaPropExpr::Raw(_) => Ok(()),
     }
 }

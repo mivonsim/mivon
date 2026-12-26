@@ -382,6 +382,16 @@ pub enum Stmt {
         line: usize,
         col: usize,
     },
+    /// `expect (property) [pass] [else fail]` — concurrent assertion yang
+    /// menunggu properti terjadi (LRM 1800 §16.14). Statement prosedural,
+    /// bukan module item. Di-emit sebagai `expect (...) ...` ke SV.
+    ExpectPropertyStruct {
+        prop: Box<SvaPropExpr>,
+        pass: Option<Box<Stmt>>,
+        fail: Option<Box<Stmt>>,
+        line: usize,
+        col: usize,
+    },
 
     // ── SVA Sequence/Property (F85) ──────────────────────────────────────
     /// Sequence expression: `##1`, `##[1:3]`, `[*N]`, `seq1 |-> seq2`,
@@ -492,6 +502,10 @@ pub enum SvaPropExpr {
     DisableIff { cond: Expr, prop: Box<SvaPropExpr> },
     /// Property name reference: `property_name`
     Name(String),
+    /// Raw SVA text (teks persis antara `(` dan `)`) — untuk bentuk
+    /// event control `@(posedge clk) ...` yang tidak bisa di-parse
+    /// secara struktural. Di-emit 1:1 ke SV.
+    Raw(String),
 }
 
 /// F39: mode sinkronisasi fork/join (MIVON-HDL.md §6.6).

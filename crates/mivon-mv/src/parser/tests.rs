@@ -979,6 +979,7 @@ fn stmt_kinds(stmts: &[Stmt]) -> Vec<&'static str> {
             Stmt::AssertPropertyStruct { .. } => "AssertPropertyStruct",
             Stmt::AssumePropertyStruct { .. } => "AssumePropertyStruct",
             Stmt::CoverPropertyStruct { .. } => "CoverPropertyStruct",
+            Stmt::ExpectPropertyStruct { .. } => "ExpectPropertyStruct",
             Stmt::Sequence(_) => "Sequence",
             Stmt::Property(_) => "Property",
             Stmt::ExprStmt(_) => "ExprStmt",

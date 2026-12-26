@@ -3270,4 +3270,85 @@ module m {
             r.sv
         );
     }
+
+    // ── E2E test untuk $expect SVA statement (IEEE 1800 §16.14) ──
+    // $expect adalah concurrent assertion statement prosedural yang
+    // menunggu properti terjadi.
+
+    #[test]
+    fn e2e_dollar_expect_raw() {
+        // $expect dengan properti berbentuk event control (raw SVA).
+        let src = r#"
+module m {
+    in  clk : bit
+    in  req : bit
+    in  ack : bit
+    initial {
+        expect property (@(posedge clk) req |-> ##[1:5] ack) $info("OK") else $error("FAIL")
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$expect raw transpile");
+        assert!(
+            r.sv.contains("expect property"),
+            "sv harus berisi expect property: {}",
+            r.sv
+        );
+        assert!(
+            r.sv.contains("req |-> ##[1:5] ack"),
+            "sv harus berisi property: {}",
+            r.sv
+        );
+    }
+
+    #[test]
+    fn e2e_dollar_expect_structured() {
+        // $expect dengan SvaPropExpr terstruktur (non-event control).
+        let src = r#"
+module m {
+    in  clk : bit
+    in  req : bit
+    in  ack : bit
+    initial {
+        expect property (req |-> ##1 ack) $info("OK") else $error("FAIL")
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$expect structured transpile");
+        assert!(
+            r.sv.contains("expect property"),
+            "sv harus berisi expect property: {}",
+            r.sv
+        );
+        assert!(
+            r.sv.contains("req |->"),
+            "sv harus berisi property: {}",
+            r.sv
+        );
+        assert!(
+            r.sv.contains("##[1] ack"),
+            "sv harus berisi delay: {}",
+            r.sv
+        );
+    }
+
+    #[test]
+    fn e2e_dollar_expect_no_pass() {
+        // $expect tanpa pass block.
+        let src = r#"
+module m {
+    in  clk : bit
+    in  req : bit
+    initial {
+        expect property (@(posedge clk) req)
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$expect no pass transpile");
+        assert!(
+            r.sv.contains("expect property"),
+            "sv harus berisi expect property: {}",
+            r.sv
+        );
+    }
 }

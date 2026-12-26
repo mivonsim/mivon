@@ -9,6 +9,22 @@ use crate::ast::*;
 
 pub(crate) fn emit_stmt(out: &mut String, indent: usize, stmt: &Stmt) {
     match stmt {
+        Stmt::ExpectPropertyStruct {
+            prop, pass, fail, ..
+        } => {
+            let prop_str = emit_sva_prop_expr(prop);
+            if let Some(p) = pass {
+                line(out, indent, &format!("expect property ({prop_str})"));
+                emit_stmt(out, indent + 1, p);
+            } else {
+                line(out, indent, &format!("expect property ({prop_str});"));
+            }
+            if let Some(f) = fail {
+                line(out, indent, "else");
+                emit_stmt(out, indent + 1, f);
+                line(out, indent, ";");
+            }
+        }
         Stmt::Block(stmts) => {
             line(out, indent, "begin");
             for s in stmts {
@@ -521,6 +537,7 @@ pub(crate) fn emit_sva_prop_expr(prop: &crate::ast::SvaPropExpr) -> String {
             )
         }
         SvaPropExpr::Name(n) => n.clone(),
+        SvaPropExpr::Raw(s) => s.clone(),
     }
 }
 
@@ -718,6 +735,9 @@ fn assert_branch_stmt(stmt: &Stmt) -> Option<String> {
         }
         Stmt::CoverPropertyStruct { prop, .. } => {
             Some(format!("cover property ({})", emit_sva_prop_expr(prop)))
+        }
+        Stmt::ExpectPropertyStruct { prop, .. } => {
+            Some(format!("expect property ({})", emit_sva_prop_expr(prop)))
         }
         Stmt::Assert { .. } | Stmt::Assume { .. } | Stmt::Cover { .. } => {
             single_line_stmt(stmt).map(|s| s.trim_end_matches(';').to_string())

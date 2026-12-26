@@ -100,6 +100,12 @@ Dua aturan LRM yang ditegakkan:
   `$sformat` (IEEE 1800-2017 §20.9) memformat string dengan argumen seperti
   `$display` dan mengembalikan hasil sebagai logic vector, cocok untuk
   penetapan ke signal (`s = $sformat("nilai=%0d", x)`).
+- **$expect (F85 ✅)** — concurrent assertion statement prosedural
+  (LRM 1800-2017 §16.14): `expect property (prop) [pass] [else fail]`. Dieksekusi
+  sebagai pernyataan prosedural di dalam `initial`/`always`/`seq`. Properti
+  di-emit **raw** (teks persis antara `(` dan `)`) karena berisi operator SVA
+  (`|->`, `##`, `[*]`) yang bukan token `.mv`. Contoh:
+  `expect property (@(posedge clk) req |-> ##[1:5] ack) $info("OK") else $error("FAIL");`
 - **Severity tasks (F14 ✅)**: `$info`/`$warning`/`$error`/`$fatal`
   dieksekusi simulator dengan format `$display`-style: `$info`/`$warning`/
   `$error` mencetak (`Info:`/`Warning:`/`Error:`) dan simulasi lanjut;
