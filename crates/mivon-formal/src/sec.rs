@@ -1950,14 +1950,9 @@ mod tests {
             vec![sig("a", 1), sig("y", 1)],
             vec![0],
             vec![1],
-            vec![mivon_ir::IrStmt::If {
-                cond: mivon_ir::IrExpr::Signal(0, 1),
-                true_branch: vec![assign(
-                    1,
-                    1,
-                    mivon_ir::IrExpr::FillLit(mivon_core::LogicVal::One),
-                )],
-                false_branch: vec![],
+            vec![mivon_ir::IrStmt::Delay {
+                delay: 1,
+                body: vec![],
             }],
         );
         match design_from_module(&m) {

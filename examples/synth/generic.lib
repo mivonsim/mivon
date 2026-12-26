@@ -1,0 +1,96 @@
+/* generic cell library — subset untuk phase 6/7 */
+library (generic) {
+  technology (cmos);
+  delay_model : table_lookup;
+  time_unit : "1ns";
+  voltage_unit : "1V";
+  current_unit : "1mA";
+  capacitive_load_unit (1, "pf");
+
+  cell (NAND2_X1) {
+    area : 1.2;
+    cell_footprint : "nand2";
+    leakage_power : 0.0008;
+    pin (A) {
+      direction : input;
+      capacitance : 0.003;
+    }
+    pin (B) {
+      direction : input;
+      capacitance : 0.003;
+    }
+    pin (Y) {
+      direction : output;
+      function : "(~ (A & B))";
+      timing () {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        rise_propagation_delay (scalar) {
+          values ("0.5");
+        }
+        fall_propagation_delay (scalar) {
+          values ("0.6");
+        }
+      }
+    }
+  }
+
+  cell (NOR2_X1) {
+    area : 1.3;
+    cell_footprint : "nor2";
+    leakage_power : 0.0009;
+    pin (A) {
+      direction : input;
+      capacitance : 0.003;
+    }
+    pin (B) {
+      direction : input;
+      capacitance : 0.003;
+    }
+    pin (Y) {
+      direction : output;
+      function : "(~ (A | B))";
+      timing () {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        rise_propagation_delay (scalar) {
+          values ("0.5");
+        }
+        fall_propagation_delay (scalar) {
+          values ("0.6");
+        }
+      }
+    }
+  }
+
+  cell (INV_X1) {
+    area : 0.4;
+    leakage_power : 0.0004;
+    pin (A) { direction : input; capacitance : 0.002; }
+    pin (Y) {
+      direction : output;
+      function : "(!A)";
+      timing () {
+        related_pin : "A";
+        rise_propagation_delay (scalar) { values ("0.2"); }
+        fall_propagation_delay (scalar) { values ("0.3"); }
+      }
+    }
+  }
+
+  cell (DFF_X1) {
+    area : 1.8;
+    leakage_power : 0.0012;
+    pin (D) { direction : input; capacitance : 0.002; }
+    pin (CLK) { direction : input; capacitance : 0.002; }
+    pin (Q) {
+      direction : output;
+      function : "(IQ)";
+      timing () {
+        related_pin : "CLK";
+        rise_propagation_delay (scalar) { values ("0.3"); }
+        fall_propagation_delay (scalar) { values ("0.4"); }
+      }
+    }
+  }
+}

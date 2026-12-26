@@ -208,20 +208,20 @@ mod tests {
             delay_model: "table_lookup".into(),
             time_unit: "1ns".into(),
             cells: vec![
-                LibertyCell {
+                mivon_tech::liberty::LibertyCell {
                     name: "INV_X1".into(),
                     area: 1.0,
                     leakage_power: 0.5,
                     footprint: None,
                     pins: vec![
-                        LibertyPin {
+                        mivon_tech::liberty::LibertyPin {
                             name: "a".into(),
                             direction: mivon_tech::liberty::PinDir::Input,
                             capacitance: 0.002,
                             function: Some("~A".into()),
                             timings: Vec::new(),
                         },
-                        LibertyPin {
+                        mivon_tech::liberty::LibertyPin {
                             name: "y".into(),
                             direction: mivon_tech::liberty::PinDir::Output,
                             capacitance: 0.0,
@@ -230,27 +230,27 @@ mod tests {
                         },
                     ],
                 },
-                LibertyCell {
+                mivon_tech::liberty::LibertyCell {
                     name: "NAND2_X1".into(),
                     area: 1.5,
                     leakage_power: 0.8,
                     footprint: None,
                     pins: vec![
-                        LibertyPin {
+                        mivon_tech::liberty::LibertyPin {
                             name: "a".into(),
                             direction: mivon_tech::liberty::PinDir::Input,
                             capacitance: 0.003,
                             function: Some("~(A & B)".into()),
                             timings: Vec::new(),
                         },
-                        LibertyPin {
+                        mivon_tech::liberty::LibertyPin {
                             name: "b".into(),
                             direction: mivon_tech::liberty::PinDir::Input,
                             capacitance: 0.003,
                             function: Some("~(A & B)".into()),
                             timings: Vec::new(),
                         },
-                        LibertyPin {
+                        mivon_tech::liberty::LibertyPin {
                             name: "y".into(),
                             direction: mivon_tech::liberty::PinDir::Output,
                             capacitance: 0.0,
@@ -278,12 +278,24 @@ mod tests {
     #[test]
     fn analyze_power_leakage_only() {
         let lib = lib();
-        let mut nl = Netlist::new(Symbol::intern("top"));
-        let _ = nl.add_port(Symbol::intern("a"), PortDir::Input, 1);
-        let _ = nl.add_port(Symbol::intern("y"), PortDir::Output, 1);
+        let mut nl = Netlist::new(mivon_core::intern::Symbol::intern("top"));
+        let _ = nl.add_port(
+            mivon_core::intern::Symbol::intern("a"),
+            mivon_netlist::PortDir::Input,
+            1,
+        );
+        let _ = nl.add_port(
+            mivon_core::intern::Symbol::intern("y"),
+            mivon_netlist::PortDir::Output,
+            1,
+        );
         // INV_X1 instance.
         let inv_net = nl.add_net(mivon_core::intern::Symbol::intern("n1"), 1);
-        let mut ci = CellInstance::new(mivon_core::intern::Symbol::intern("u1"), CellKind::Inv, 1);
+        let mut ci = mivon_netlist::CellInstance::new(
+            mivon_core::intern::Symbol::intern("u1"),
+            mivon_netlist::CellKind::Inv,
+            1,
+        );
         ci.inputs = vec![mivon_netlist::PinConn {
             net: inv_net,
             pin: "a".into(),

@@ -1,5 +1,7 @@
 //! Uji unit interpreter RISC-V RV64IM + Zicsr.
 
+use super::*;
+use crate::cpu::riscv64::execute::{PTE_R, PTE_U, PTE_V, PTE_W, PTE_X};
 use crate::mem::{MemoryMap, MemoryPort, RamRegion, RegionKind};
 use mivon_core::Symbol;
 

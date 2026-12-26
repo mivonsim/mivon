@@ -400,7 +400,7 @@ endmodule
     fn unsupported_module_is_rejected() {
         // If di always_comb belum didukung ekstraksi SEC -> harus Err jelas.
         let src = r#"
-module m(input logic a, output logic y);
+module m(input logic a, inout logic y);
   always_comb begin
     if (a) y = 1'b1; else y = 1'b0;
   end

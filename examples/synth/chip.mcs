@@ -1,0 +1,3 @@
+clock clk { period = 10ns; }
+input_delay 2ns;
+output_delay 1ns;
