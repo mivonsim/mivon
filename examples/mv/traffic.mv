@@ -15,7 +15,7 @@ module traffic #(GREEN_T = 30, YELLOW_T = 5) {
     out red, green, yellow : bit
 
     reg state : State
-    reg timer : uint[8]
+    reg timer : uint[8] = 0
 
     seq(clk, rst_n) {
         if (!rst_n) {
