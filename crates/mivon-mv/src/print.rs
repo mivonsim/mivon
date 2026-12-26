@@ -961,7 +961,10 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
             );
         }
         MItem::Comb(stmt) => b.line(indent, &format!("comb {}", print_stmt(indent, stmt))),
-        MItem::Always(stmt) => b.line(indent, &format!("always {}", print_stmt(indent, stmt))),
+        MItem::Always { event, body } => {
+            let ev = event.as_ref().map(|e| format!("@({e}) ")).unwrap_or_default();
+            b.line(indent, &format!("always {ev}{}", print_stmt(indent, body)))
+        }
         MItem::Latch(stmt) => b.line(indent, &format!("latch {}", print_stmt(indent, stmt))),
         MItem::Initial(stmt) => b.line(indent, &format!("initial {}", print_stmt(indent, stmt))),
         MItem::Final(stmt) => b.line(indent, &format!("final {}", print_stmt(indent, stmt))),

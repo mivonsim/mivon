@@ -686,7 +686,35 @@ impl Parser {
             }
             Tok::Always => {
                 self.advance();
-                Ok(MItem::Always(self.parse_stmt()?))
+                // IEEE 1800 §9.2: `always @(event) {...}` — event opsional di header.
+                // Bentuk: `@(posedge clk)`, `@(negedge clk)`, `@(clk)`, `@(*)`, `@(edge clk)`.
+                let event = if self.eat(&Tok::At) {
+                    self.expect(&Tok::LParen)?;
+                    let mut parts: Vec<String> = Vec::new();
+                    loop {
+                        match self.peek() {
+                            Tok::RParen => break,
+                            Tok::Eof => {
+                                let (l, c) = self.pos_line();
+                                return Err(MvError::new(l, c, "event `always @(...)` tidak ditutup dengan `)`".to_string()));
+                            }
+                            Tok::PosEdge => { parts.push("posedge".to_string()); self.advance(); }
+                            Tok::NegEdge => { parts.push("negedge".to_string()); self.advance(); }
+                            Tok::Or => { parts.push("or".to_string()); self.advance(); } // separator in `@(posedge clk or negedge rst_n)`
+                            Tok::Ident(s) => { parts.push(s.clone()); self.advance(); }
+                            Tok::Star => { parts.push("*".to_string()); self.advance(); }
+                            _ => {
+                                let (l, c) = self.pos_line();
+                                return Err(MvError::new(l, c, format!("token tidak diharapkan di event `always @(...)`: {:?}", self.peek())));
+                            }
+                        }
+                    }
+                    self.expect(&Tok::RParen)?;
+                    Some(parts.join(" "))
+                } else {
+                    None
+                };
+                Ok(MItem::Always { event, body: self.parse_stmt()? })
             }
             Tok::Latch => {
                 self.advance();

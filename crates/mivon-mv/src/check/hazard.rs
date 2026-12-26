@@ -716,7 +716,10 @@ fn collect_srcs(
                 });
             }
             MItem::Comb(b) => push_stmt_src(SrcKind::Comb, b, 0, 0, branch, out),
-            MItem::Always(b) | MItem::Latch(b) => {
+            MItem::Always { body, .. } => {
+                push_stmt_src(SrcKind::Always, body, 0, 0, branch, out)
+            }
+            MItem::Latch(b) => {
                 push_stmt_src(SrcKind::Always, b, 0, 0, branch, out)
             }
             MItem::Initial(b) => push_stmt_src(SrcKind::Initial, b, 0, 0, branch, out),
@@ -1173,10 +1176,10 @@ fn items_have_raw(items: &[MItem]) -> bool {
         let hit = match it {
             MItem::Seq(_, b)
             | MItem::Comb(b)
-            | MItem::Always(b)
             | MItem::Latch(b)
             | MItem::Initial(b)
             | MItem::Final(b) => stmt_has_raw(b),
+            MItem::Always { body: b, .. } => stmt_has_raw(b),
             MItem::GenFor { body, .. } => items_have_raw(body),
             MItem::GenIf { then, els, .. } => items_have_raw(then) || items_have_raw(els),
             MItem::GenCase { items, default, .. } => {
@@ -1444,7 +1447,8 @@ pub(crate) fn hazard_check_module(m: &Module) -> Result<(), MvError> {
         fn check_comb_items_self(items: &[MItem], mname: &str) -> Result<(), MvError> {
             for it in items {
                 match it {
-                    MItem::Comb(b) | MItem::Always(b) => check_comb_self(b, mname)?,
+                    MItem::Comb(b) => check_comb_self(b, mname)?,
+                    MItem::Always { body: b, .. } => check_comb_self(b, mname)?,
                     MItem::GenFor { body, .. } => check_comb_items_self(body, mname)?,
                     MItem::GenIf { then, els, .. } => {
                         check_comb_items_self(then, mname)?;
@@ -1901,9 +1905,10 @@ pub(crate) fn hazard_warnings_module(m: &Module) -> Vec<MvWarning> {
                 let d = match it {
                     MItem::Seq(_, b)
                     | MItem::Comb(b)
-                    | MItem::Always(b)
+                    | MItem::Latch(b)
                     | MItem::Initial(b)
                     | MItem::Final(b) => max_if_depth(b, 0),
+                    MItem::Always { body: b, .. } => max_if_depth(b, 0),
                     MItem::GenFor { body, .. } => walk_depth(body),
                     MItem::GenIf { then, els, .. } => walk_depth(then).max(walk_depth(els)),
                     MItem::GenCase { items, default, .. } => {

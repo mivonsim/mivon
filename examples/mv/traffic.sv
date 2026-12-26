@@ -18,7 +18,7 @@ module traffic #(
     output bit green,
     output bit yellow
 );
-    logic [7:0] timer;
+    logic [7:0] timer = 0;
 
     // ── logika sekuensial ──
     always_ff @(posedge clk or negedge rst_n) begin

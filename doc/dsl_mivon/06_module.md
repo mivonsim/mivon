@@ -200,6 +200,50 @@ latch {
 
 Emisi: `always begin ... end` / `always_latch begin ... end`.
 
+#### `always @(event)` — event di header (IEEE 1800 §9.2)
+
+Bentuk SV-kompatibel dengan event control di header blok `always`:
+
+```mv
+always @(posedge clk) {
+    x = y + 1
+}
+
+always @(negedge clk) {
+    x = y - 1
+}
+
+always @(*) {
+    y = a & b
+}
+
+always @(posedge clk or negedge rst_n) {
+    if (!rst_n) {
+        x = '0
+    } else {
+        x = y + 1
+    }
+}
+```
+
+Emisi:
+
+```systemverilog
+always @(posedge clk) begin
+    x = y + 1;
+end
+
+always @(*) begin
+    y = a & b;
+end
+```
+
+Aturan:
+- `event` opsional: bila tidak ditulis, bentuk `always { ... }` (event di dalam body).
+- Event yang didukung: `posedge <sig>`, `negedge <sig>`, `<sig>`, `*`, dan kombinasi dengan `or`.
+- `always @(posedge clk)` dengan blocking `=` = logika kombinasional terkelok clock (sequential).
+- Untuk logika sekuensial dengan non-blocking `<=`, pakai `seq(clk, ...)` alih-alih `always @(posedge clk)`.
+
 ## 6.6 Statement dalam blok
 
 | `.mv` | Emisi SV |

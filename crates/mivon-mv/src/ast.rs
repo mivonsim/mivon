@@ -858,8 +858,12 @@ pub enum MItem {
     Seq(SeqSpec, Stmt),
     /// `comb { ... }` → always_comb
     Comb(Stmt),
-    /// `always { ... }`
-    Always(Stmt),
+    /// `always { ... }` — `event` opsional untuk bentuk `always @(posedge clk) {...}` (IEEE 1800 §9.2).
+    /// Bila `event` None, bentuk `always { @(posedge clk) ... }` (event di dalam body).
+    Always {
+        event: Option<String>,
+        body: Stmt,
+    },
     /// `latch { ... }` → always_latch
     Latch(Stmt),
     /// `initial { ... }`

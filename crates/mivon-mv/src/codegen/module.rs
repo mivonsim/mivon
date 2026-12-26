@@ -374,10 +374,14 @@ pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names
                 super::stmt::emit_body(out, 2, body);
                 line(out, 1, "end");
             }
-            MItem::Always(body) => {
+            MItem::Always { event, body } => {
                 line(out, 0, "");
                 line(out, 1, "// ── always ──");
-                line(out, 1, "always begin");
+                if let Some(ev) = event {
+                    line(out, 1, &format!("always @({ev}) begin"));
+                } else {
+                    line(out, 1, "always begin");
+                }
                 super::stmt::emit_body(out, 2, body);
                 line(out, 1, "end");
             }
@@ -712,8 +716,12 @@ pub(crate) fn emit_module_item_at(
             super::stmt::emit_body(out, indent + 1, body);
             line(out, indent, "end");
         }
-        MItem::Always(body) => {
-            line(out, indent, "always begin");
+        MItem::Always { event, body } => {
+            if let Some(ev) = event {
+                line(out, indent, &format!("always @({ev}) begin"));
+            } else {
+                line(out, indent, "always begin");
+            }
             super::stmt::emit_body(out, indent + 1, body);
             line(out, indent, "end");
         }

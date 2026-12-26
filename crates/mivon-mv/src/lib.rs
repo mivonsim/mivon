@@ -664,10 +664,10 @@ fn collect_file_refs(file: &ast::MvFile, out: &mut Vec<String>) {
                 MItem::Use { pkg, .. } => out.push(pkg.clone()),
                 MItem::Seq(_, body)
                 | MItem::Comb(body)
-                | MItem::Always(body)
                 | MItem::Latch(body)
                 | MItem::Initial(body)
                 | MItem::Final(body) => collect_stmt_type_refs(body, out),
+                MItem::Always { body, .. } => collect_stmt_type_refs(body, out),
                 MItem::GenFor {
                     from,
                     to,
@@ -900,10 +900,10 @@ fn collect_mitem_refs(item: &crate::ast::MItem, out: &mut Vec<String>) {
         MItem::Timescale { .. } => {}
         MItem::Seq(_, body)
         | MItem::Comb(body)
-        | MItem::Always(body)
         | MItem::Latch(body)
         | MItem::Initial(body)
         | MItem::Final(body) => collect_stmt_type_refs(body, out),
+        MItem::Always { body, .. } => collect_stmt_type_refs(body, out),
         MItem::GenFor {
             from,
             to,

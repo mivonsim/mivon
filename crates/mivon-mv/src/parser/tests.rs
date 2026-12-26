@@ -1256,3 +1256,74 @@ fn raw_slice_ascii_offset() {
     let slice = p.raw_slice(3, 34, 3, 35);
     assert_eq!(slice, "x", "raw_slice ascii: {slice:?}");
 }
+
+#[test]
+fn parse_always_with_event() {
+    // `always @(posedge clk)` — event di header
+    let src = "module m { in clk : bit\n out y : bit\n always @(posedge clk) { y = 1 } }";
+    let f = parse(src).unwrap();
+    let m = &f.modules[0];
+    assert_eq!(m.items.len(), 3); // 2 port + 1 always
+    match &m.items[2] {
+        MItem::Always { event, .. } => {
+            assert_eq!(event.as_deref(), Some("posedge clk"));
+        }
+        _ => panic!("harus MItem::Always dengan event"),
+    }
+}
+
+#[test]
+fn parse_always_with_star_event() {
+    // `always @(*)`
+    let src = "module m { in a, b : bit\n out y : bit\n always @(*) { y = a & b } }";
+    let f = parse(src).unwrap();
+    let m = &f.modules[0];
+    match &m.items[2] {
+        MItem::Always { event, .. } => {
+            assert_eq!(event.as_deref(), Some("*"));
+        }
+        _ => panic!("harus MItem::Always dengan event *"),
+    }
+}
+
+#[test]
+fn parse_always_with_negedge_event() {
+    // `always @(negedge clk)`
+    let src = "module m { in clk : bit\n out y : bit\n always @(negedge clk) { y = 0 } }";
+    let f = parse(src).unwrap();
+    let m = &f.modules[0];
+    match &m.items[2] {
+        MItem::Always { event, .. } => {
+            assert_eq!(event.as_deref(), Some("negedge clk"));
+        }
+        _ => panic!("harus MItem::Always dengan event negedge clk"),
+    }
+}
+
+#[test]
+fn parse_always_with_or_event() {
+    // `always @(posedge clk or negedge rst_n)`
+    let src = "module m { in clk, rst_n : bit\n out y : bit\n always @(posedge clk or negedge rst_n) { y = 1 } }";
+    let f = parse(src).unwrap();
+    let m = &f.modules[0];
+    match &m.items[2] {
+        MItem::Always { event, .. } => {
+            assert_eq!(event.as_deref(), Some("posedge clk or negedge rst_n"));
+        }
+        _ => panic!("harus MItem::Always dengan event posedge clk or negedge rst_n"),
+    }
+}
+
+#[test]
+fn parse_always_without_event() {
+    // `always { ... }` tanpa event di header (bentuk lama)
+    let src = "module m { in clk : bit\n out y : bit\n always { @(posedge clk) y = 1 } }";
+    let f = parse(src).unwrap();
+    let m = &f.modules[0];
+    match &m.items[2] {
+        MItem::Always { event, .. } => {
+            assert!(event.is_none());
+        }
+        _ => panic!("harus MItem::Always tanpa event"),
+    }
+}

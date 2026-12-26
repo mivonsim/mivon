@@ -589,7 +589,7 @@ fn check_module_item<'a>(
             super::stmt::check_stmt(body, ctx, scope, super::BlockKind::Seq)
         }
         MItem::Comb(body) => super::stmt::check_stmt(body, ctx, scope, super::BlockKind::Always),
-        MItem::Always(body) => super::stmt::check_stmt(body, ctx, scope, super::BlockKind::Always),
+        MItem::Always { body, .. } => super::stmt::check_stmt(body, ctx, scope, super::BlockKind::Always),
         MItem::Latch(body) => super::stmt::check_stmt(body, ctx, scope, super::BlockKind::Always),
         MItem::Initial(body) => super::stmt::check_stmt(body, ctx, scope, super::BlockKind::Tb),
         MItem::Final(body) => super::stmt::check_stmt(body, ctx, scope, super::BlockKind::Tb),
