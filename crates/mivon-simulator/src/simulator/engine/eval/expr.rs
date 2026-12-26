@@ -1266,6 +1266,22 @@ impl SimulationEngine {
                 let scale = digits as f64 * 10f64.powi(base_exp);
                 Ok(LogicVec::from_u64(scale.to_bits(), 64))
             }
+            "$fwrite" | "fwrite" => {
+                // $fwrite — tulis ke file handle tanpa newline (LRM 1800 §20.9).
+                // Argumen pertama adalah file handle, sisa adalah format string.
+                let handle = args
+                    .first()
+                    .and_then(|a| self.evaluate_expr(a).ok().map(|v| v.to_u64() as u32));
+                if let Some(h) = handle {
+                    let msg = self.format_display_radix(&args[1..], None);
+                    if h == 1 {
+                        print!("{}", msg);
+                    } else if let Some(f) = self.file_handles.get_mut(&h) {
+                        let _ = write!(f, "{}", msg);
+                    }
+                }
+                Ok(LogicVec::from_u64(0, 32))
+            }
             "exit" | "$exit" => {
                 // $exit — segera menghentikan simulasi (LRM 1800 §20.8).
                 // Tidak menjalankan final block, berbeda dengan $finish.

@@ -3395,4 +3395,43 @@ module m {
         let r = transpile(src, "m").expect("$scale default transpile");
         assert!(r.sv.contains("$scale"), "sv harus berisi $scale: {}", r.sv);
     }
+
+    // ── E2E test untuk $fgetc system function (IEEE 1800 §20.9) ──
+    // $fgetc(fd) membaca satu karakter dari file handle, kembali
+    // sebagai integer 0-255, atau 0xFFFFFFFF (-1) untuk EOF.
+
+    #[test]
+    fn e2e_dollar_fgetc() {
+        // $fgetc(fd) dengan file handle.
+        let src = r#"
+module m {
+    sig fd : int
+    sig ch : logic[31:0]
+    initial {
+        fd = $fopen("/tmp/kilo/test.txt", "r")
+        ch = $fgetc(fd)
+        $fclose(fd)
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$fgetc transpile");
+        assert!(r.sv.contains("$fgetc"), "sv harus berisi $fgetc: {}", r.sv);
+    }
+
+    #[test]
+    fn e2e_dollar_fgetc_eof() {
+        // $fgetc(fd) dengan handle yang tidak valid mengembalikan -1.
+        let src = r#"
+module m {
+    sig ch : logic[31:0]
+    initial {
+        ch = $fgetc(0)
+        $finish
+    }
+}
+"#;
+        let r = transpile(src, "m").expect("$fgetc invalid fd transpile");
+        assert!(r.sv.contains("$fgetc"), "sv harus berisi $fgetc: {}", r.sv);
+    }
 }

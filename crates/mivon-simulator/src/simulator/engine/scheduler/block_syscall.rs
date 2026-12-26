@@ -1270,6 +1270,29 @@ impl SimulationEngine {
             } else {
                 print!("{}", msg);
             }
+        } else if let Some((newline, radix)) = crate::simulator::util::file_display_task_radix(name)
+        {
+            // $fwrite / $fdisplay — write ke file handle, tanpa/ dengan newline.
+            let handle = ir_args
+                .first()
+                .and_then(|a| self.evaluate_expr(a).ok().map(|v| v.to_u64() as u32));
+            if let Some(h) = handle {
+                let msg = self.format_display_radix(&ir_args[1..], radix);
+                if h == 1 {
+                    // fd 1 = stdout (LRM MCD), bukan file.
+                    if newline {
+                        println!("{}", msg);
+                    } else {
+                        print!("{}", msg);
+                    }
+                } else if let Some(f) = self.file_handles.get_mut(&h) {
+                    if newline {
+                        let _ = writeln!(f, "{}", msg);
+                    } else {
+                        let _ = write!(f, "{}", msg);
+                    }
+                }
+            }
         } else if name == "run_test" {
             // F18: run_test("name") dari statement (initial/program block).
             // Tanpa special-case di elaborator, statement ini di-eliminasi

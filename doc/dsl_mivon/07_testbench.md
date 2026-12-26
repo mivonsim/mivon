@@ -100,6 +100,10 @@ Dua aturan LRM yang ditegakkan:
   `$sformat` (IEEE 1800-2017 §20.9) memformat string dengan argumen seperti
   `$display` dan mengembalikan hasil sebagai logic vector, cocok untuk
   penetapan ke signal (`s = $sformat("nilai=%0d", x)`).
+- **$fgetc** (IEEE 1800-2017 §20.9) membaca satu karakter dari file handle
+  yang dibuka dengan `$fopen`, mengembalikan nilai karakter sebagai integer
+  0-255, atau 0xFFFFFFFF (-1) untuk EOF:
+  `c = $fgetc(fd)`.
 - **$scale (F86 ✅)** — mengembalikan timescale multiplier sebagai real
   (IEEE 1800-2017 §20.17). Untuk `` `timescale 1ns/1ps ``, mengembalikan
   `1e-9`. Digunakan untuk konversi waktu antar skala yang berbeda:
