@@ -165,7 +165,6 @@ endmodule
 /// `#[ignore]` karena itu test yang MENANDAPKAN bug, bukan yang memfix-nya —
 /// dipakai sebagai gate "belum beres" saat item dikerjakan ulang.
 #[test]
-#[ignore = "BUG TERBUKA (F82): lebar hasil `**` salah di jalur self-determined"]
 fn power_self_determined_width_open_bug() {
     let src = r#"
 module t;

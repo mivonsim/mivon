@@ -715,7 +715,11 @@ pub fn eval_binary(op: BinaryIrOp, lhs: &LogicVec, rhs: &LogicVec) -> LogicVec {
             // biarkan bug terdokumentasi + ter-regresikan sebagai test yang
             // MATI (`#[ignore]` dengan alasan), daripada fix separuh yang
             // dianggap selesai padahal merusak konteks lain.
-            let result_width = max_width;
+            // LRM §11.6.1: lebar hasil = lebar operand kiri (L(i)).
+            // Operand kanan self-determined dan TIDAK melebarkan hasil;
+            // ekstensi konteks assignment ditangani propagate_context_width
+            // (eval_binary menerima lhs yang sudah dilebarkan ke konteks).
+            let result_width = lhs.width;
             let l_has_x = lhs_ext
                 .bits
                 .iter()
