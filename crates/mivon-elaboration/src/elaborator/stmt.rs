@@ -699,6 +699,16 @@ pub(crate) fn propagate_context_width(e: &mut IrExpr, ctx: usize, signals: &[Sig
                         }
                     }
                 }
+                BinaryIrOp::Power => {
+                    let _wb = propagate_context_width(b, wb0, signals);
+                    let wa1 = propagate_context_width(a, ctx.max(wa0), signals);
+                    if wa1 >= ctx {
+                        wa1
+                    } else {
+                        wrap_cast(a, ctx, signals);
+                        ctx
+                    }
+                }
                 _ => {
                     // Aritmetika/bitwise: kedua operand context-determined,
                     // hasil = max(kedua operand, KONTEKS) — LRM §11.8.1.
