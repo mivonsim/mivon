@@ -748,7 +748,12 @@ fn print_package(p: &Package) -> String {
 
 fn print_interface(i: &Interface) -> String {
     let mut b = StrB::new();
-    b.line(0, &format!("interface {} {{", i.name));
+    if i.params.is_empty() {
+        b.line(0, &format!("interface {} {{", i.name));
+    } else {
+        let ps: Vec<String> = i.params.iter().map(print_param).collect();
+        b.line(0, &format!("interface {} #({}) {{", i.name, ps.join(", ")));
+    }
     for p in &i.ports {
         let dir = match p.dir {
             Dir::In => "in",

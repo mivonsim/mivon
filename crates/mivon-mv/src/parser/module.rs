@@ -17,6 +17,17 @@ impl Parser {
         self.expect(&Tok::Interface)?;
         let (l, c) = self.pos_line();
         let name = self.expect_ident()?;
+        let params = if self.eat(&Tok::Hash) {
+            self.expect(&Tok::LParen)?;
+            let mut ps = Vec::new();
+            while !self.eat(&Tok::RParen) {
+                ps.push(self.parse_param()?);
+                self.eat(&Tok::Comma);
+            }
+            ps
+        } else {
+            Vec::new()
+        };
         self.expect(&Tok::LBrace)?;
         let mut ports = Vec::new();
         let mut sigs = Vec::new();
@@ -81,6 +92,7 @@ impl Parser {
         }
         Ok(Interface {
             name,
+            params,
             ports,
             sigs,
             modports,

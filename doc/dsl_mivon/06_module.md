@@ -540,6 +540,44 @@ interface axi_lite {
 Emisi: `interface axi_lite; logic [31:0] awaddr; ... modport slave (...);
 endinterface`. Interface di-emit ke `.svh`.
 
+#### Interface Parameter (mirip module parameter)
+
+Interface boleh memiliki parameter, sama seperti module:
+
+```mv
+interface bus_if #(WIDTH = 8) {
+    in  clk : bit
+    sig data : logic[WIDTH-1:0]
+    sig valid : bit
+
+    modport master {
+        in  clk
+        out data, valid
+    }
+}
+```
+
+Emisi:
+
+```systemverilog
+interface #(
+    parameter int WIDTH = 8
+) bus_if;
+    logic clk;
+    logic [7:0] data;
+    logic valid;
+    modport master (
+        input clk,
+        output data,
+        output valid
+    );
+endinterface
+```
+
+Parameter bisa berupa tipe (`type T = logic[8]`) atau nilai (`WIDTH : int = 8`).
+Parameter interface dapat digunakan dalam tipe sig dan port di dalam body
+interface (mis. `logic[WIDTH-1:0]`).
+
 ## 6.11 Clocking Block (SV LRM §14)
 
 Clocking block digunakan untuk sinkronisasi testbench terhadap clock. Input

@@ -11,7 +11,38 @@ use crate::ast::*;
 /// Port (`in/out`) & `sig` sama-sama jadi deklarasi signal; modport
 /// menamai subset signal dengan arah (MIVON-HDL.md §6.10).
 pub(crate) fn emit_interface(out: &mut String, indent: usize, ifc: &Interface) {
-    line(out, indent, &format!("interface {};", ifc.name));
+    // Interface parameter `#(...)` — sama seperti module parameter
+    // (LRM 1800 §25.3).
+    if !ifc.params.is_empty() {
+        let params: Vec<String> = ifc.params.iter().map(|p| {
+            let ty = if p.type_default.is_some()
+                || matches!(&p.ty, Some(MvType::Named(s, ..)) if s == "type")
+            {
+                format!(
+                    "parameter type {} = {}",
+                    p.name,
+                    p.type_default.as_ref().map(super::expr::emit_type).unwrap_or_default()
+                )
+            } else if let Some(t) = &p.ty {
+                format!(
+                    "parameter {} {} = {}",
+                    super::expr::emit_type(t),
+                    p.name,
+                    p.default.as_ref().map(super::expr::emit_expr).unwrap_or_default()
+                )
+            } else {
+                format!(
+                    "parameter {} = {}",
+                    p.name,
+                    p.default.as_ref().map(super::expr::emit_expr).unwrap_or_default()
+                )
+            };
+            format!("    {ty}")
+        }).collect();
+        line(out, indent, &format!("interface #({}) {};", params.join(",\n"), ifc.name));
+    } else {
+        line(out, indent, &format!("interface {};", ifc.name));
+    }
     for p in &ifc.ports {
         for n in &p.names {
             line(

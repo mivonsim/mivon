@@ -1327,3 +1327,38 @@ fn parse_always_without_event() {
         _ => panic!("harus MItem::Always tanpa event"),
     }
 }
+
+#[test]
+fn parse_interface_with_params() {
+    // `interface bus_if #(WIDTH = 8) { ... }`
+    let src = "interface bus_if #(WIDTH = 8) {\n in clk : bit\n sig data : logic[WIDTH-1:0]\n}";
+    let f = parse(src).unwrap();
+    assert_eq!(f.interfaces.len(), 1);
+    let ifc = &f.interfaces[0];
+    assert_eq!(ifc.name, "bus_if");
+    assert_eq!(ifc.params.len(), 1);
+    assert_eq!(ifc.params[0].name, "WIDTH");
+}
+
+#[test]
+fn parse_interface_with_type_param() {
+    // `interface bus_if #(T : type = logic[8]) { ... }`
+    let src = "interface bus_if #(T : type = logic[8]) {\n in clk : bit\n sig data : T\n}";
+    let f = parse(src).unwrap();
+    assert_eq!(f.interfaces.len(), 1);
+    let ifc = &f.interfaces[0];
+    assert_eq!(ifc.params.len(), 1);
+    assert_eq!(ifc.params[0].name, "T");
+    assert!(ifc.params[0].type_default.is_some());
+}
+
+#[test]
+fn parse_interface_without_params() {
+    // `interface bus_if { ... }` tanpa parameter
+    let src = "interface bus_if {\n in clk : bit\n}";
+    let f = parse(src).unwrap();
+    assert_eq!(f.interfaces.len(), 1);
+    let ifc = &f.interfaces[0];
+    assert_eq!(ifc.name, "bus_if");
+    assert!(ifc.params.is_empty());
+}

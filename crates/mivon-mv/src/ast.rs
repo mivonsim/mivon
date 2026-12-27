@@ -1050,13 +1050,16 @@ pub struct Modport {
     pub col: usize,
 }
 
-/// Interface `.mv`: `interface axi_lite { ... }` (MIVON-HDL.md §6.10).
+/// Interface `.mv`: `interface axi_lite #(WIDTH = 8) { ... }` (MIVON-HDL.md §6.10).
 /// Body berisi port (`in clk : bit` — di-emit sebagai deklarasi signal
 /// interface), `sig x : T`, dan `modport`. Posisi (line, col) nama untuk
 /// E2007 duplikat interface (F26).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Interface {
     pub name: String,
+    /// Parameter interface (mirip module parameter): `WIDTH : int = 8`
+    /// atau `T : type = logic[8]`.
+    pub params: Vec<Param>,
     /// Port interface — di-emit sebagai deklarasi signal (arah dipakai
     /// hanya oleh modport yang merujuk ke nama tsb).
     pub ports: Vec<Port>,

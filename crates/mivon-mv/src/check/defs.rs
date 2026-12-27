@@ -62,6 +62,33 @@ pub(crate) fn check_typedef<'a>(td: &'a Typedef, ctx: &'a Ctx<'a>) -> Result<(),
 /// Validasi interface: duplikat signal (port+sig), tipe dikenal (E2005),
 /// dan setiap modport hanya merujuk signal yang ada (E2001).
 pub(crate) fn check_interface<'a>(i: &'a Interface, ctx: &'a Ctx<'a>) -> Result<(), MvError> {
+    // ── parameter: duplikat (E2007) + validasi tipe ──
+    let mut param_names: HashSet<&'a str> = HashSet::new();
+    for p in &i.params {
+        if !param_names.insert(p.name.as_str()) {
+            return Err(err_at(
+                p.line,
+                p.col,
+                "E2007",
+                format!(
+                    "parameter '{}' dideklarasikan dua kali di interface '{}'",
+                    p.name, i.name
+                ),
+            ));
+        }
+        let is_tp =
+            p.type_default.is_some() || matches!(&p.ty, Some(MvType::Named(s, ..)) if s == "type");
+        if is_tp {
+            if let Some(td) = &p.type_default {
+                super::expr::check_type_scope(td, ctx, None, 0)?;
+            }
+        } else {
+            if let Some(t) = &p.ty {
+                super::expr::check_type_scope(t, ctx, None, 0)?;
+            }
+        }
+    }
+
     let mut sig_names: HashSet<&'a str> = HashSet::new();
     let mut port_names: HashSet<&'a str> = HashSet::new();
 
