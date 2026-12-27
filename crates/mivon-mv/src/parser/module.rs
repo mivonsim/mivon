@@ -421,6 +421,12 @@ impl Parser {
                     col: self.pos_line().1,
                 })
             }
+            // Preprocessor direktif lain (`define, `ifdef, `include, `undef, dll.)
+            // dipertahankan sebagai teks mentah dan di-emit verbatim ke SV.
+            Tok::Preprocessor(text) => {
+                self.advance();
+                Ok(MItem::Preprocessor(text))
+            }
             // `clocking name @(event) ... endclocking` — clocking block
             Tok::Clocking => {
                 self.advance();

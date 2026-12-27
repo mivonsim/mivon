@@ -293,6 +293,8 @@ fn check_module_item<'a>(
         MItem::ClockingBlock { .. } => Ok(()),
         // `` `timescale `` — tidak ada semantik untuk divalidasi di sini
         MItem::Timescale { .. } => Ok(()),
+        // Preprocessor direktif — tidak ada semantik untuk divalidasi di sini
+        MItem::Preprocessor(_) => Ok(()),
         MItem::Sig {
             names, ty, init, ..
         }

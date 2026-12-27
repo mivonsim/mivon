@@ -184,13 +184,23 @@ fn generate_svh_opts(file: &MvFile, base: &str, header: &str, opts: &GenOpts) ->
     // Definisi bersama = typedef level file + package + interface (F26).
     let has_shared =
         !file.typedefs.is_empty() || !file.packages.is_empty() || !file.interfaces.is_empty();
-    if !has_shared {
+    if !has_shared && file.preprocessors.is_empty() {
         return String::new();
     }
     let guard = format!("{}_SVH", base.to_uppercase());
     let mut out = String::new();
     out.push_str(header);
     out.push('\n');
+
+    // Preprocessor direktif (`define, `ifdef, `undef, dll.) di-emit di
+    // paling atas .svh sebelum guard, supaya macro tersedia di seluruh file.
+    for (text, _, _) in &file.preprocessors {
+        out.push_str(&format!("`{text}\n"));
+    }
+    if !file.preprocessors.is_empty() {
+        out.push('\n');
+    }
+
     out.push_str(&format!("`ifndef {guard}\n`define {guard}\n"));
 
     // F77: definisi bersama dari file LAIN dalam batch (package/typedef/
@@ -257,7 +267,8 @@ fn generate_sv_opts(
         || !file.funcs.is_empty()
         || !file.tasks.is_empty()
         || !file.clockings.is_empty()
-        || file.timescale.is_some();
+        || file.timescale.is_some()
+        || !file.preprocessors.is_empty();
     if !has_content {
         return String::new();
     }
@@ -265,6 +276,15 @@ fn generate_sv_opts(
     let mut out = String::new();
     out.push_str(header);
     out.push('\n');
+
+    // Preprocessor direktif (`define, `ifdef, `undef, dll.) di-emit di
+    // paling atas .sv sebelum `timescale dan include.
+    for (text, _, _) in &file.preprocessors {
+        out.push_str(&format!("`{text}\n"));
+    }
+    if !file.preprocessors.is_empty() {
+        out.push('\n');
+    }
 
     // `` `timescale <unit> <precision> `` — compiler directive SV, di-emit
     // paling atas file (LRM 1800 §3.10).

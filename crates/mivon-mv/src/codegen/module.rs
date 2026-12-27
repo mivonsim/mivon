@@ -243,6 +243,11 @@ pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names
             } => {
                 line(out, 1, &format!("`timescale {unit} {precision}"));
             }
+            // Preprocessor direktif lain (`define, `ifdef, `include, `undef,
+            // dll.) — di-emit verbatim sebagai `directive text.
+            MItem::Preprocessor(text) => {
+                line(out, 1, &format!("`{text}"));
+            }
             // typedef lokal module juga di-hoist ke SCOPE FILE (lihat
             // `codegen::mod::file_scope_typedefs`) karena bisa dipakai di
             // port list module yang sama.
@@ -536,6 +541,7 @@ pub(crate) fn emit_module_item_at(
         MItem::Port(_) => {}
         MItem::ClockingBlock { .. } => {} // clocking block di dalam generate tidak bermakna
         MItem::Timescale { .. } => {}     // `timescale di-emit di level file, bukan module
+        MItem::Preprocessor(_) => {}      // preprocessor di-emit di level file, bukan module item
         MItem::Sig {
             names, ty, init, ..
         } => {

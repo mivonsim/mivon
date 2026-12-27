@@ -116,6 +116,9 @@ pub enum Tok {
     /// `` `timescale <unit> <precision> `` — preprocessor directive (LRM 1800 §3.10).
     /// Contoh: `timescale 1ns/1ps` atau `timescale 1ns 1ps`.
     Timescale(String, String),
+    /// Preprocessor directive lain (`define, `ifdef, `include, `undef, dll.)
+    /// yang dipertahankan sebagai teks mentah dan di-emit verbatim ke SV.
+    Preprocessor(String),
     Var,
     Assert,
     Assume,
@@ -375,6 +378,7 @@ pub fn tokenize(src: &str) -> Result<Vec<(Tok, usize, usize)>, MvError> {
     let mut i = 0usize;
     let mut line = 1usize;
     let mut col = 1usize;
+    let mut at_sol = true;
 
     let err = |line: usize, col: usize, msg: String| MvError::new(line, col, msg);
 
@@ -386,12 +390,16 @@ pub fn tokenize(src: &str) -> Result<Vec<(Tok, usize, usize)>, MvError> {
             if c == '\n' {
                 line += 1;
                 col = 1;
+                at_sol = true;
             } else {
                 col += 1;
             }
             i += 1;
             continue;
         }
+
+        let line_start = at_sol;
+        at_sol = false;
 
         // ── Komentar ──
         if c == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
@@ -651,7 +659,7 @@ pub fn tokenize(src: &str) -> Result<Vec<(Tok, usize, usize)>, MvError> {
                     k += 1;
                 }
                 let directive: String = chars[j..k].iter().collect();
-                if directive == "timescale" {
+                if directive == "timescale" && line_start {
                     i = k;
                     col += 1 + (k - j);
                     // Lewati spasi
@@ -693,13 +701,26 @@ pub fn tokenize(src: &str) -> Result<Vec<(Tok, usize, usize)>, MvError> {
                     }
                     let precision: String = chars[start..i].iter().collect();
                     out.push((Tok::Timescale(unit, precision), tok_line, tok_col));
+                    at_sol = false;
+                    continue;
+                } else if line_start {
+                    // Direktif preprocessor (`define, `ifdef, `include, `undef, dll.)
+                    // di awal baris — tangkap seluruh sisanya hingga akhir baris.
+                    while i < chars.len() && chars[i] != '\n' {
+                        i += 1;
+                        col += 1;
+                    }
+                    let rest: String = chars[k..i].iter().collect();
+                    out.push((Tok::Preprocessor(format!("{directive}{rest}")), tok_line, tok_col));
+                    at_sol = false;
                     continue;
                 } else {
-                    // Direktif preprocessor yang tidak dikenal — terima
-                    // sebagai ident untuk forward-compat.
+                    // Referensi makro di dalam ekspresi (bukan di awal baris).
+                    // Emit sebagai Ident untuk forward-compat — backtick hilang
+                    // tapi parser tidak hang. Direktif di awal baris tetap
+                    // diproses sebagai Preprocessor.
                     out.push((Tok::Ident(directive), tok_line, tok_col));
-                    i = k;
-                    col += 1 + (k - j);
+                    at_sol = false;
                     continue;
                 }
             } else {

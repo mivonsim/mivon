@@ -868,6 +868,11 @@ pub enum MItem {
         line: usize,
         col: usize,
     },
+    /// `` `define NAME value ``, `` `ifdef NAME ``, `` `include "file" ``, etc.
+    /// Preprocessor directive dipertahankan sebagai teks mentah dan di-emit
+    /// verbatim ke SV output (tanpa evaluasi macro). Dukung: `define, `ifdef,
+    /// `ifndef, `else, `elsif, `endif, `include, `undef, dan lain-lain.
+    Preprocessor(String),
     /// `seq(clk, rst_n) { ... }` → always_ff
     Seq(SeqSpec, Stmt),
     /// `comb { ... }` → always_comb
@@ -1124,6 +1129,9 @@ pub struct MvFile {
     /// `` `timescale <unit> <precision> `` — preprocessor directive
     /// (SV LRM §3.10). Contoh: `timescale 1ns/1ps`.
     pub timescale: Option<Timescale>,
+    /// Preprocessor direktif lain (`define, `ifdef, `include, `undef, dll.)
+    /// yang dipertahankan sebagai teks mentah dan di-emit verbatim ke SV.
+    pub preprocessors: Vec<(String, usize, usize)>,
 }
 
 /// `` `timescale <unit> <precision> `` — preprocessor directive (SV LRM §3.10).

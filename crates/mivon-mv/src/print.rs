@@ -28,6 +28,11 @@ pub fn print_file(file: &MvFile) -> String {
     if let Some(ts) = &file.timescale {
         out.push_str(&format!("`timescale {} {}\n", ts.unit, ts.precision));
     }
+    // Preprocessor direktif lain (`define, `ifdef, `include, `undef, dll.)
+    // di-emit verbatim di paling atas file.
+    for (text, _, _) in &file.preprocessors {
+        out.push_str(&format!("`{text}\n"));
+    }
     for td in &file.typedefs {
         let mut s = StrB::new();
         print_typedef(&mut s, td);
@@ -959,6 +964,7 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
         MItem::Timescale {
             unit, precision, ..
         } => b.line(indent, &format!("`timescale {unit} {precision}")),
+        MItem::Preprocessor(text) => b.line(indent, &format!("`{text}")),
         MItem::Seq(spec, stmt) => {
             b.line(
                 indent,

@@ -275,6 +275,11 @@ impl Parser {
                         col: c,
                     });
                 }
+                Tok::Preprocessor(text) => {
+                    let (l, c) = self.pos_line();
+                    self.advance();
+                    f.preprocessors.push((text, l, c));
+                }
                 Tok::Clocking => {
                     // Clocking block di level file — parse sebagai module item
                     // lalu konversi ke bentuk file-level.

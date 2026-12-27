@@ -53,3 +53,63 @@ Setiap file output diawali:
 
 `DO NOT EDIT` bersifat informatif; karena hasil di-commit, regenerasi aman
 karena deterministik.
+
+## 3.5 Preprocessor Directive
+
+Preprocessor direktif IEEE 1800 §3.4 di-pertahankan sebagai teks mentah dan
+di-emit verbatim ke SV output. Dukung:
+
+- `` `define NAMA nilai `` — definisi makro
+- `` `ifdef NAMA `` / `` `ifndef NAMA `` / `` `else `` / `` `elsif `` / `` `endif `` — kompilasi bersyarat
+- `` `include "file" `` — inklusi berkas
+- `` `undef NAMA `` — hapus definisi makro
+- `` `timescale satuan presisi `` — timescale (di-emit di paling atas file)
+
+Direktif harus ditempatkan di awal baris (tanpa awalan karakter lain di baris
+yang sama). Referensi makro di dalam ekspresi (mis. `` `WIDTH `` dalam
+`logic[`WIDTH]`) di-terima sebagai identifier — backtick hilang pada output SV
+karena evaluasi makro dilakukan oleh tool EDA, bukan transpiler Mivon.
+
+```mv
+`define WIDTH 8
+`define DEBUG_MODE
+
+module demo {
+    in  clk : bit
+    out count : logic[7:0]
+
+    `ifdef DEBUG_MODE
+    reg dbg : bit = 1
+    `endif
+
+    reg count : logic[7:0]
+    comb { count = 8'h42 }
+}
+```
+
+Output SV:
+
+```systemverilog
+`define WIDTH 8
+`define DEBUG_MODE
+
+module demo (
+    input  bit clk,
+    output logic [7:0] count
+);
+    `ifdef DEBUG_MODE
+    bit dbg = 1;
+    `endif
+
+    logic [7:0] count;
+
+    always_comb begin
+        count = 8'h42;
+    end
+endmodule
+```
+
+Catatan: `.mv` type-checker tidak mengevaluasi kondisi `ifdef` — kedua
+cabang tetap diperiksa. Duplikasi deklarasi di kedua cabang akan lapor E2007.
+Pastikan tiap cabang `ifdef`/`else` tidak mendeklarasikan sinyal dengan nama
+sama.

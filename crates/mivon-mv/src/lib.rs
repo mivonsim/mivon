@@ -809,7 +809,8 @@ fn collect_file_refs(file: &ast::MvFile, out: &mut Vec<String>) {
                 | MItem::SequenceDecl { .. }
                 | MItem::PropertyDecl { .. }
                 | MItem::ClockingBlock { .. }
-                | MItem::Timescale { .. } => {}
+                | MItem::Timescale { .. }
+                | MItem::Preprocessor(_) => {}
             }
         }
     }
@@ -898,6 +899,7 @@ fn collect_mitem_refs(item: &crate::ast::MItem, out: &mut Vec<String>) {
         MItem::ClockingBlock { .. } => {}
         MItem::Use { pkg, .. } => out.push(pkg.clone()),
         MItem::Timescale { .. } => {}
+        MItem::Preprocessor(_) => {}
         MItem::Seq(_, body)
         | MItem::Comb(body)
         | MItem::Latch(body)
