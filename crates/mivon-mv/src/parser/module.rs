@@ -260,6 +260,18 @@ impl Parser {
         })
     }
 
+    /// Parse hierarchical reference: `ident.ident.ident` (mis. `top.u_dut.WIDTH`).
+    fn parse_hierarchical_ref(&mut self) -> Result<String, MvError> {
+        let mut parts: Vec<String> = Vec::new();
+        loop {
+            parts.push(self.expect_ident()?);
+            if !self.eat(&Tok::Dot) {
+                break;
+            }
+        }
+        Ok(parts.join("."))
+    }
+
     pub(crate) fn parse_module_item(&mut self) -> Result<MItem, MvError> {
         match self.peek().clone() {
             Tok::In | Tok::Out | Tok::Inout => {
@@ -371,6 +383,20 @@ impl Parser {
                 Ok(MItem::Assign {
                     lhs,
                     rhs,
+                    line: l,
+                    col: c,
+                })
+            }
+            Tok::Defparam => {
+                // `defparam path = value;` — parameter override (IEEE 1800 §13.4).
+                let (l, c) = self.pos_line();
+                self.advance();
+                let path = self.parse_hierarchical_ref()?;
+                self.expect(&Tok::BlockingAssign)?;
+                let value = self.parse_expr()?;
+                Ok(MItem::Defparam {
+                    path,
+                    value,
                     line: l,
                     col: c,
                 })

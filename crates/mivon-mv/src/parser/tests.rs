@@ -1522,3 +1522,35 @@ fn parse_method_ref_arg() {
     assert_eq!(cls.funcs[0].args.len(), 1);
     assert_eq!(cls.funcs[0].args[0].2, Some(Dir::Ref));
 }
+
+#[test]
+fn parse_defparam() {
+    // `defparam top.u_dut.WIDTH = 8;` — parameter override (IEEE 1800 §13.4).
+    let src = "module m {\n in clk : bit\n defparam top.u_dut.WIDTH = 8\n}";
+    let f = parse(src).expect("parse defparam");
+    assert_eq!(f.modules.len(), 1);
+    let m = &f.modules[0];
+    assert_eq!(m.items.len(), 2); // port + defparam
+    match &m.items[1] {
+        MItem::Defparam { path, value, .. } => {
+            assert_eq!(path, "top.u_dut.WIDTH");
+            assert!(matches!(value, crate::ast::Expr::Int(v) if *v == 8));
+        }
+        _ => panic!("harus MItem::Defparam"),
+    }
+}
+
+#[test]
+fn parse_defparam_hierarchical() {
+    // `defparam a.b.c.d = 16'hFF;` — hierarki dalam-dalam.
+    let src = "module m { defparam a.b.c.d = 16'hFF }";
+    let f = parse(src).expect("parse defparam hierarchical");
+    let m = &f.modules[0];
+    match &m.items[0] {
+        MItem::Defparam { path, value, .. } => {
+            assert_eq!(path, "a.b.c.d");
+            assert!(matches!(value, crate::ast::Expr::Sized(..)));
+        }
+        _ => panic!("harus MItem::Defparam"),
+    }
+}

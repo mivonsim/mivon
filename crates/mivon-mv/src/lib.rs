@@ -661,6 +661,9 @@ fn collect_file_refs(file: &ast::MvFile, out: &mut Vec<String>) {
                     }
                     collect_expr_refs(value, out);
                 }
+                MItem::Defparam { value, .. } => {
+                    collect_expr_refs(value, out);
+                }
                 MItem::Use { pkg, .. } => out.push(pkg.clone()),
                 MItem::Seq(_, body)
                 | MItem::Comb(body)
@@ -894,6 +897,9 @@ fn collect_mitem_refs(item: &crate::ast::MItem, out: &mut Vec<String>) {
             if let Some(t) = ty {
                 collect_type_refs(t, out);
             }
+            collect_expr_refs(value, out);
+        }
+        MItem::Defparam { value, .. } => {
             collect_expr_refs(value, out);
         }
         MItem::ClockingBlock { .. } => {}

@@ -201,6 +201,40 @@ pub(crate) fn check_module<'a>(m: &'a Module, ctx: &'a Ctx<'a>) -> Result<(), Mv
                 scope.local_consts.insert(name.as_str());
                 scope.sigs.insert(name.as_str());
             }
+            MItem::Defparam {
+                path,
+                value,
+                line,
+                col,
+                ..
+            } => {
+                // Validasi ekspresi nilai (harus bisa di-fold ke konstanta).
+                check_expr(value, ctx, &scope, 0)?;
+                // Cek duplikasi path defparam.
+                if !scope.defparam_paths.insert(path.clone()) {
+                    return Err(err_at(
+                        *line,
+                        *col,
+                        "E2007",
+                        format!(
+                            "defparam '{path}' dideklarasikan dua kali di module '{}'",
+                            m.name
+                        ),
+                    ));
+                }
+                // Path harus mengacu ke parameter yang ada (check konservatif:
+                // hanya validasi format hierarkis, resolusi penuh di simulasi).
+                if path.is_empty() || path.split('.').any(|s| s.is_empty()) {
+                    return Err(err_at(
+                        *line,
+                        *col,
+                        "E2001",
+                        format!(
+                            "defparam path '{path}' tidak valid — harus hierarki ident.ident (mis. top.u_dut.WIDTH)"
+                        ),
+                    ));
+                }
+            }
             MItem::Initial(_) | MItem::Final(_) => {}
             // typedef lokal module — daftarkan nama tipe + validasi isi
             MItem::Typedef(td) => {
@@ -295,6 +329,9 @@ fn check_module_item<'a>(
         MItem::Timescale { .. } => Ok(()),
         // Preprocessor direktif — tidak ada semantik untuk divalidasi di sini
         MItem::Preprocessor(_) => Ok(()),
+        // `defparam path = value;` — parameter override (IEEE 1800 §13.4).
+        // Divalidasi di atas (check_module_item_level).
+        MItem::Defparam { .. } => Ok(()),
         MItem::Sig {
             names, ty, init, ..
         }

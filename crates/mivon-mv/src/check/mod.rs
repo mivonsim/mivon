@@ -116,6 +116,8 @@ pub(crate) struct Scope<'a> {
     /// Menutupi member enum / konstanta package bernama sama saat fold
     /// kondisi generate (prioritas deklarasi eksplisit, sesuai LRM).
     pub(crate) nonconsts: HashSet<&'a str>,
+    /// path defparam yang sudah terdaftar (untuk deteksi duplikasi E2007).
+    pub(crate) defparam_paths: HashSet<String>,
     /// F80 follow-up: variabel generate (`for i in ...`) yang terlihat.
     /// Genvar TERSUBSTITUSI per iterasi oleh elaborator (bukan nilai tunggal)
     /// sehingga kondisi generate yang merujuknya dilewati E2014.
@@ -929,6 +931,7 @@ pub(crate) fn new_scope<'a>(ctx: &'a Ctx<'a>, mname: &'a str) -> Scope<'a> {
         consts: &ctx.consts,
         local_consts: HashSet::new(),
         nonconsts: HashSet::new(),
+        defparam_paths: HashSet::new(),
         genvars: HashSet::new(),
         env: Env {
             mname,

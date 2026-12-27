@@ -1021,6 +1021,15 @@ pub enum MItem {
         line: usize,
         col: usize,
     },
+    /// `defparam path = value;` — parameter override di luar instansi module
+    /// (IEEE 1800 §13.4). `path` adalah referensi hierarkis ke parameter
+    /// (mis. `top.u_dut.WIDTH`), `value` adalah ekspresi konstanta.
+    Defparam {
+        path: String,
+        value: Expr,
+        line: usize,
+        col: usize,
+    },
 }
 
 /// Item dalam clocking block: `input sig #delay`, `output sig #delay`,

@@ -44,6 +44,8 @@ pub enum Tok {
     Reg,
     Wire,
     Assign,
+    /// IEEE 1800 §13.4: `defparam path = value;` — parameter override di luar instansi module.
+    Defparam,
     /// F76: varian net (LRM 1800 §6.5) — `wand`/`wor`/`tri`/`tri0`/`tri1`/
     /// `triand`/`trior`/`supply0`/`supply1` (triand/trior = alias wand/wor).
     Wand,
@@ -276,6 +278,7 @@ fn keyword(s: &str) -> Option<Tok> {
         "reg" => Tok::Reg,
         "wire" => Tok::Wire,
         "assign" => Tok::Assign,
+        "defparam" => Tok::Defparam,
         "wand" => Tok::Wand,
         "wor" => Tok::Wor,
         "tri" => Tok::Tri,

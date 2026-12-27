@@ -749,6 +749,8 @@ fn collect_srcs(
                     branch: branch.to_vec(),
                 });
             }
+            // Defparam: tidak drive atau baca sinyal — abaikan untuk hazard.
+            MItem::Defparam { .. } => {}
             // GenFor: iterasi koeksis — teruskan konteks tanpa tag baru.
             MItem::GenFor { body, .. } => collect_srcs(body, branch, next_id, out),
             // GenIf then vs else saling eksklusif — tag sisi berbeda.

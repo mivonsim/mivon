@@ -220,6 +220,15 @@ pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names
                     &format!("assign {} = {};", emit_expr(lhs), emit_expr(rhs)),
                 );
             }
+            MItem::Defparam {
+                path, value, ..
+            } => {
+                line(
+                    out,
+                    1,
+                    &format!("defparam {} = {};", path, emit_expr(value)),
+                );
+            }
             MItem::Const {
                 name, ty, value, ..
             } => {
@@ -596,6 +605,15 @@ pub(crate) fn emit_module_item_at(
                 out,
                 indent,
                 &format!("assign {} = {};", emit_expr(lhs), emit_expr(rhs)),
+            );
+        }
+        MItem::Defparam {
+            path, value, ..
+        } => {
+            line(
+                out,
+                indent,
+                &format!("defparam {} = {};", path, emit_expr(value)),
             );
         }
         MItem::Const {

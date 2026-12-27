@@ -371,6 +371,55 @@ fifo #(.DEPTH(32)) u_fifo ( ... );
 
 Menulisnya dua kali pada satu instansiasi ditolak error posisi.
 
+### 6.7 `defparam` — Parameter Override (IEEE 1800 §13.4)
+
+`defparam` mengubah nilai parameter modul dari luar instansi, tanpa
+mengubah deklarasi modul aslinya:
+
+```mv
+module counter #(WIDTH = 8) {
+    in  clk, rst_n : bit
+    out count      : logic[WIDTH-1:0]
+    reg count      : logic[WIDTH-1:0] = '0
+
+    seq(clk, rst_n) {
+        if (!rst_n) { count <= '0 }
+        else { count <= count + 1 }
+    }
+}
+
+module demo {
+    in  clk, rst_n : bit
+    out c8, c16    : logic[15:0]
+
+    inst counter u8 (.clk, .rst_n, .count(c8))
+    inst counter u16 (.clk, .rst_n, .count(c16))
+    defparam u16.WIDTH = 16
+}
+```
+
+Emisi SV:
+
+```systemverilog
+module counter #(parameter WIDTH = 8) (...);
+    // ...
+endmodule
+
+module demo (...);
+    counter u8 (...);
+    counter u16 (...);
+    defparam u16.WIDTH = 16;
+endmodule
+```
+
+Aturan:
+- `defparam path = value;` — `path` adalah referensi hierarkis ke parameter
+  (mis. `u16.WIDTH`, `top.sub.WIDTH`), `value` adalah ekspresi konstanta.
+- `defparam` hanya boleh merujuk ke parameter yang sudah dideklarasikan
+  pada modul target. Path tak dikenal akan diterima di transpiler tapi
+  dapat ditolak oleh tool EDA saat simulasi.
+- `defparam` tidak boleh ditargetkan ke port atau sinyal — hanya parameter.
+
 ### 6.7.1 Bind (F78)
 
 ```mv
