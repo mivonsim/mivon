@@ -1289,7 +1289,11 @@ fn print_class(c: &MClass) -> String {
         .unwrap_or_default();
     b.line(0, &format!("class {}{ext} {{", c.name));
     for (name, ty, rand) in &c.fields {
-        let r = if *rand { "rand " } else { "" };
+        let r = match rand {
+            RandModifier::Rand => "rand ",
+            RandModifier::RandC => "randc ",
+            RandModifier::None => "",
+        };
         b.line(1, &format!("{r}field {name} : {}", print_type(ty)));
     }
     for (cname, items) in &c.constraints {

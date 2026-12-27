@@ -399,8 +399,8 @@ class my_test extends uvm_test {
     assert_eq!(c.name, "my_test");
     assert_eq!(c.extends.as_deref(), Some("uvm_test"));
     assert_eq!(c.fields.len(), 2);
-    assert_eq!(c.fields[0], ("count".into(), MvType::Uint, false));
-    assert_eq!(c.fields[1], ("seed".into(), MvType::Uint, true));
+    assert_eq!(c.fields[0], ("count".into(), MvType::Uint, RandModifier::None));
+    assert_eq!(c.fields[1], ("seed".into(), MvType::Uint, RandModifier::Rand));
     assert_eq!(c.constraints.len(), 1);
     assert_eq!(c.funcs.len(), 2);
     assert_eq!(c.tasks.len(), 1);
@@ -432,10 +432,10 @@ class c {
     let f = parse(src).unwrap();
     let c = &f.classes[0];
     assert_eq!(c.fields.len(), 4);
-    assert_eq!(c.fields[0], ("a".into(), MvType::Uint, false));
-    assert_eq!(c.fields[1], ("b".into(), MvType::Uint, false));
-    assert_eq!(c.fields[2], ("r1".into(), MvType::Bit, true));
-    assert_eq!(c.fields[3], ("r2".into(), MvType::Bit, true));
+    assert_eq!(c.fields[0], ("a".into(), MvType::Uint, RandModifier::None));
+    assert_eq!(c.fields[1], ("b".into(), MvType::Uint, RandModifier::None));
+    assert_eq!(c.fields[2], ("r1".into(), MvType::Bit, RandModifier::Rand));
+    assert_eq!(c.fields[3], ("r2".into(), MvType::Bit, RandModifier::Rand));
     assert_eq!(c.constraints.len(), 1);
     assert!(c.constraints[0].1.is_empty());
 }
@@ -485,6 +485,24 @@ class counter_model {
     assert_eq!(c.fields.len(), 1);
     assert_eq!(c.funcs.len(), 1);
     assert_eq!(c.tasks.len(), 1);
+}
+
+#[test]
+fn parse_class_randc_field() {
+    // `randc field` (IEEE 1800 §18.1) — random cyclic.
+    let src = r#"
+class item {
+    randc field seed : uint[8]
+    rand field mode : uint[2]
+    field fixed : uint
+}
+"#;
+    let f = parse(src).unwrap();
+    let c = &f.classes[0];
+    assert_eq!(c.fields.len(), 3);
+    assert_eq!(c.fields[0], ("seed".into(), MvType::Logic(Some((Expr::Int(7), Expr::Int(0)))), RandModifier::RandC));
+    assert_eq!(c.fields[1], ("mode".into(), MvType::Logic(Some((Expr::Int(1), Expr::Int(0)))), RandModifier::Rand));
+    assert_eq!(c.fields[2], ("fixed".into(), MvType::Uint, RandModifier::None));
 }
 
 #[test]

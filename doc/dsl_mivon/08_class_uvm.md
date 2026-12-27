@@ -4,6 +4,7 @@
 class my_test extends uvm_test {
     field count     : uint[32]
     rand field seed : uint[8]
+    randc field tid : uint[4]
     constraint c { seed > 10, seed < 200 }
 
     func new(name : string) {
@@ -24,7 +25,7 @@ class my_test extends uvm_test {
 ```
 
 Aturan:
-- `field` = variabel member; `rand field` = field `rand`.
+- `field` = variabel member; `rand field` = field `rand`; `randc field` = field `randc` (random cyclic, IEEE 1800 §18.1).
 - `func` = method tanpa delay; `task` = method boleh ber-delay.
 - `constraint name { ... }` 1:1 ke SV.
 - Emisi: class SV standar di file `.sv`.

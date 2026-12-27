@@ -293,7 +293,11 @@ pub(crate) fn emit_class(out: &mut String, c: &MClass) {
     line(out, 0, &format!("class {}{};", c.name, ext));
 
     for (name, ty, rand) in &c.fields {
-        let r = if *rand { "rand " } else { "" };
+        let r = match rand {
+            RandModifier::Rand => "rand ",
+            RandModifier::RandC => "randc ",
+            RandModifier::None => "",
+        };
         // `emit_signal_decl` (bukan `emit_type`): dimensi unpacked SV
         // harus setelah nama field (`logic [7:0] fa [0:3]`), LRM 1800 §7.3.
         line(

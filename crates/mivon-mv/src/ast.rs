@@ -703,6 +703,20 @@ pub enum ConstraintItem {
     },
 }
 
+/// Randomisasi modifier untuk field class (IEEE 1800 §18.1).
+/// `rand` — nilai acak bebas; `randc` — nilai acak siklus (setiap nilai
+/// digunakan sekali sebelum diulang).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RandModifier {
+    /// Tidak ada modifier randomisasi.
+    #[default]
+    None,
+    /// `rand` — random field.
+    Rand,
+    /// `randc` — random cyclic field.
+    RandC,
+}
+
 /// Class `.mv` (MIVON-HDL.md §8): `class my_test extends uvm_test { ... }`.
 /// Posisi (line, col) nama untuk E2007 duplikat class (F11).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -710,8 +724,8 @@ pub struct MClass {
     pub name: String,
     /// `extends Base` (opsional)
     pub extends: Option<String>,
-    /// (nama, tipe, rand) — `field count : uint` / `rand field seed : uint`
-    pub fields: Vec<(String, MvType, bool)>,
+    /// (nama, tipe, rand_modifier) — `field count : uint` / `rand field seed : uint` / `randc field seed : uint`
+    pub fields: Vec<(String, MvType, RandModifier)>,
     /// (nama, item constraint) — `constraint c { seed > 10, seed < 200 }`
     pub constraints: Vec<(String, Vec<ConstraintItem>)>,
     pub funcs: Vec<MFunc>,

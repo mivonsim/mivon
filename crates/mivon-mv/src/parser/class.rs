@@ -44,15 +44,19 @@ impl Parser {
                 }
                 Tok::Func => cls.funcs.push(self.parse_func()?),
                 Tok::Task => cls.tasks.push(self.parse_task()?),
-                Tok::Ident(s) if s == "field" || s == "rand" => {
-                    // `field x : T` / `rand field x : T`
+                Tok::Ident(s) if s == "field" || s == "rand" || s == "randc" => {
+                    // `field x : T` / `rand field x : T` / `randc field x : T` (IEEE 1800 §18.1).
                     let rand = if self.is_ident("rand") {
                         self.advance();
                         self.expect_ident_kw("field")?;
-                        true
+                        RandModifier::Rand
+                    } else if self.is_ident("randc") {
+                        self.advance();
+                        self.expect_ident_kw("field")?;
+                        RandModifier::RandC
                     } else {
                         self.advance(); // field
-                        false
+                        RandModifier::None
                     };
                     let mut names = vec![self.expect_ident()?];
                     while self.eat(&Tok::Comma) {
