@@ -1939,6 +1939,36 @@ impl Parser {
                             delay: None,
                         })
                     }
+                    Token::ShlStreamAssign => {
+                        self.advance();
+                        let rhs = self.parse_expr(0)?;
+                        self.skip_semi();
+                        let lhs_copy = lhs.clone();
+                        Ok(Stmt::BlockingAssign {
+                            lhs,
+                            rhs: Expr::BinaryOp {
+                                op: BinaryOp::ShlStream,
+                                lhs: Box::new(lhs_copy),
+                                rhs: Box::new(rhs),
+                            },
+                            delay: None,
+                        })
+                    }
+                    Token::SshrStreamAssign => {
+                        self.advance();
+                        let rhs = self.parse_expr(0)?;
+                        self.skip_semi();
+                        let lhs_copy = lhs.clone();
+                        Ok(Stmt::BlockingAssign {
+                            lhs,
+                            rhs: Expr::BinaryOp {
+                                op: BinaryOp::SshrStream,
+                                lhs: Box::new(lhs_copy),
+                                rhs: Box::new(rhs),
+                            },
+                            delay: None,
+                        })
+                    }
                     _ => {
                         self.skip_semi();
                         Ok(Stmt::Expr { expr: lhs })

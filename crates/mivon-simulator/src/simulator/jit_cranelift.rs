@@ -483,6 +483,8 @@ impl CraneliftEngine {
             BinaryIrOp::Shr => 21,
             BinaryIrOp::Sshl => 22,
             BinaryIrOp::Sshr => 23,
+            BinaryIrOp::ShlStream => 26,
+            BinaryIrOp::SshrStream => 27,
             BinaryIrOp::LogicalAnd => 24,
             BinaryIrOp::LogicalOr => 25,
         };

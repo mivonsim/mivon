@@ -143,7 +143,7 @@ fn expr_is_signed(e: &Expr) -> bool {
             _ => expr_is_signed(inner),
         },
         Expr::BinaryOp { op, lhs, rhs } => match op {
-            BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr => expr_is_signed(lhs),
+            BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr | BinaryOp::ShlStream | BinaryOp::SshrStream => expr_is_signed(lhs),
             BinaryOp::Eq
             | BinaryOp::Neq
             | BinaryOp::Lt
@@ -247,7 +247,7 @@ fn contains_wide_literal(e: &Expr) -> bool {
 fn contains_shift_op(e: &Expr) -> bool {
     match e {
         Expr::BinaryOp {
-            op: BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr,
+            op: BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr | BinaryOp::ShlStream | BinaryOp::SshrStream,
             ..
         } => true,
         Expr::BinaryOp { lhs, rhs, .. } => contains_shift_op(lhs) || contains_shift_op(rhs),

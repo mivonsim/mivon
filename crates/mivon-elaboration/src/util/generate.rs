@@ -423,7 +423,7 @@ fn gen_expr_is_signed(e: &Expr, signed_params: &std::collections::HashSet<Symbol
             _ => gen_expr_is_signed(inner, signed_params),
         },
         Expr::BinaryOp { op, lhs, rhs } => match op {
-            BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr => {
+            BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr | BinaryOp::ShlStream | BinaryOp::SshrStream => {
                 gen_expr_is_signed(lhs, signed_params)
             }
             BinaryOp::Eq

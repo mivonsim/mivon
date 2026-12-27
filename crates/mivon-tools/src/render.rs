@@ -256,6 +256,8 @@ fn bin_op_str(op: &BinaryOp) -> &'static str {
         BinaryOp::Shr => ">>",
         BinaryOp::Sshl => "<<<",
         BinaryOp::Sshr => ">>>",
+        BinaryOp::ShlStream => "<<<=",
+        BinaryOp::SshrStream => ">>>=",
     }
 }
 

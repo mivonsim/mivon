@@ -443,7 +443,7 @@ fn expr_approx_width(expr: &IrExpr, signals: &[SignalInfo]) -> usize {
                 | BinaryIrOp::LogicalAnd
                 | BinaryIrOp::LogicalOr => 1,
                 // Shift: SV result width = left operand width (LRM §11.4.10)
-                BinaryIrOp::Shl | BinaryIrOp::Shr | BinaryIrOp::Sshl | BinaryIrOp::Sshr => wa,
+                BinaryIrOp::Shl | BinaryIrOp::Shr | BinaryIrOp::Sshl | BinaryIrOp::Sshr | BinaryIrOp::ShlStream | BinaryIrOp::SshrStream => wa,
                 _ => context_width(a, wa, wb).max(context_width(b, wb, wa)),
             }
         }
@@ -533,7 +533,7 @@ pub(crate) fn expr_ir_is_signed(e: &IrExpr, signals: &[SignalInfo]) -> bool {
             }
             if matches!(
                 op,
-                BinaryIrOp::Shl | BinaryIrOp::Shr | BinaryIrOp::Sshl | BinaryIrOp::Sshr
+                BinaryIrOp::Shl | BinaryIrOp::Shr | BinaryIrOp::Sshl | BinaryIrOp::Sshr | BinaryIrOp::ShlStream | BinaryIrOp::SshrStream
             ) {
                 return expr_ir_is_signed(l, signals);
             }
@@ -657,7 +657,7 @@ pub(crate) fn propagate_context_width(e: &mut IrExpr, ctx: usize, signals: &[Sig
                     let _wb1 = propagate_context_width(b, cmp_ctx, signals);
                     wrap_cast(e, ctx, signals)
                 }
-                BinaryIrOp::Shl | BinaryIrOp::Shr | BinaryIrOp::Sshl => {
+                BinaryIrOp::Shl | BinaryIrOp::Shr | BinaryIrOp::Sshl | BinaryIrOp::ShlStream | BinaryIrOp::SshrStream => {
                     // RHS shift self-determined — TIDAK menyumbang konteks
                     // untuk lhs (literal unsized 8 = "32-bit" jangan
                     // menggelembungkan lebar inner-shift; LRM §11.8.1 hasil

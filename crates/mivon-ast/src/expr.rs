@@ -197,6 +197,9 @@ pub enum BinaryOp {
     Shr,
     Sshl,
     Sshr,
+    /// Streaming shift assignment `<<<=` / `>>>=` (IEEE 1800 §11.10).
+    ShlStream,
+    SshrStream,
     BitAnd,
     BitOr,
     BitXor,

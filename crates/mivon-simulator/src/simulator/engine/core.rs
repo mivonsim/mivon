@@ -872,6 +872,8 @@ impl SimulationEngine {
             Shr => ">>",
             Sshl => "<<",
             Sshr => ">>",
+            ShlStream => "<<<=",
+            SshrStream => ">>>=",
             LogicalAnd => "&&",
             LogicalOr => "||",
         }

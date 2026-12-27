@@ -183,6 +183,9 @@ pub enum Token {
     XorAssign,
     ShlAssign,
     ShrAssign,
+    /// Streaming assignment `<<<=` / `>>>=` (IEEE 1800 §11.10).
+    ShlStreamAssign,
+    SshrStreamAssign,
     // Blocking / Non-blocking
     BlockingAssign,    // =
     NonBlockingAssign, // <=
@@ -1303,13 +1306,22 @@ impl Lexer {
                     self.advance();
                     if self.peek() == Some('<') {
                         self.advance();
-                        Token::Sshl
+                        if self.peek() == Some('=') {
+                            self.advance();
+                            Token::ShlStreamAssign
+                        } else if self.peek() == Some('<') {
+                            self.advance();
+                            Token::Sshl
+                        } else if self.peek() == Some('=') {
+                            self.advance();
+                            Token::ShlAssign
+                        } else {
+                            Token::Shl
+                        }
                     } else if self.peek() == Some('=') {
                         self.advance();
                         Token::ShlAssign
-                    }
-                    // <<=
-                    else {
+                    } else {
                         Token::Shl
                     }
                 } else if self.peek() == Some('-') {
@@ -1334,13 +1346,22 @@ impl Lexer {
                     self.advance();
                     if self.peek() == Some('>') {
                         self.advance();
-                        Token::Sshr
+                        if self.peek() == Some('=') {
+                            self.advance();
+                            Token::SshrStreamAssign
+                        } else if self.peek() == Some('>') {
+                            self.advance();
+                            Token::Sshr
+                        } else if self.peek() == Some('=') {
+                            self.advance();
+                            Token::ShrAssign
+                        } else {
+                            Token::Shr
+                        }
                     } else if self.peek() == Some('=') {
                         self.advance();
                         Token::ShrAssign
-                    }
-                    // >>=
-                    else {
+                    } else {
                         Token::Shr
                     }
                 } else {

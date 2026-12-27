@@ -416,7 +416,7 @@ pub fn sized_width(e: &Expr) -> Option<u64> {
         // umum menelan semua BinaryOp → shift jadi unreachable dan lebar
         // shift tak pernah terisi (bug latent yang di-expose clippy).
         Expr::BinaryOp {
-            op: BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr,
+            op: BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr | BinaryOp::ShlStream | BinaryOp::SshrStream,
             lhs,
             ..
         } => sized_width(lhs),
@@ -933,7 +933,7 @@ fn const_eval_ops(expr: &Expr, param_vals: &HashMap<Symbol, i64>) -> Result<i64,
                 ^ const_eval_with_params(rhs, param_vals)?))
         }
         Expr::BinaryOp {
-            op: BinaryOp::Shl,
+            op: BinaryOp::Shl | BinaryOp::ShlStream,
             lhs,
             rhs,
         } => {
@@ -983,7 +983,7 @@ fn const_eval_ops(expr: &Expr, param_vals: &HashMap<Symbol, i64>) -> Result<i64,
             }
         }
         Expr::BinaryOp {
-            op: BinaryOp::Sshr,
+            op: BinaryOp::Sshr | BinaryOp::SshrStream,
             lhs,
             rhs,
         } => {

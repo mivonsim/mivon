@@ -636,6 +636,13 @@ impl<'a> Builder<'a> {
                     BinaryIrOp::Shl | BinaryIrOp::Sshl => SirNodeKind::Shl,
                     BinaryIrOp::Shr => SirNodeKind::Shr,
                     BinaryIrOp::Sshr => SirNodeKind::Sar,
+                    BinaryIrOp::ShlStream | BinaryIrOp::SshrStream => {
+                        self.skipped.push(
+                            "streaming shift assignment (<<<= / >>=) tidak di-lower fase 1"
+                                .into(),
+                        );
+                        SirNodeKind::Buffer
+                    }
                     BinaryIrOp::Power => {
                         self.skipped.push("** (power) tidak di-lower fase 1".into());
                         SirNodeKind::Buffer

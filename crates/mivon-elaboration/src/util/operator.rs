@@ -56,6 +56,8 @@ pub fn map_binary_op(op: &BinaryOp) -> Result<BinaryIrOp, String> {
         BinaryOp::Shr => Ok(BinaryIrOp::Shr),
         BinaryOp::Sshl => Ok(BinaryIrOp::Sshl),
         BinaryOp::Sshr => Ok(BinaryIrOp::Sshr),
+        BinaryOp::ShlStream => Ok(BinaryIrOp::ShlStream),
+        BinaryOp::SshrStream => Ok(BinaryIrOp::SshrStream),
         BinaryOp::LogicalAnd => Ok(BinaryIrOp::LogicalAnd),
         BinaryOp::LogicalOr => Ok(BinaryIrOp::LogicalOr),
     }

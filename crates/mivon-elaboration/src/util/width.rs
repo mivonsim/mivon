@@ -639,6 +639,8 @@ pub fn eval_width_aware_param(
                 BinaryOp::Shr => Some(l),
                 BinaryOp::Sshl => Some(l),
                 BinaryOp::Sshr => Some(l),
+                BinaryOp::ShlStream => Some(l),
+                BinaryOp::SshrStream => Some(l),
                 BinaryOp::Eq => Some(if l == r { 1 } else { 0 }),
                 BinaryOp::Neq => Some(if l != r { 1 } else { 0 }),
                 BinaryOp::Lt => Some(if l < r { 1 } else { 0 }),

@@ -626,7 +626,7 @@ fn param_default_expr_width(e: &Expr) -> Option<usize> {
                     | BinaryOp::Ge
                     | BinaryOp::LogicalAnd
                     | BinaryOp::LogicalOr => 1,
-                    BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr => lw, // shift: lebar operand kiri
+                    BinaryOp::Shl | BinaryOp::Shr | BinaryOp::Sshl | BinaryOp::Sshr | BinaryOp::ShlStream | BinaryOp::SshrStream => lw, // shift: lebar operand kiri
                     BinaryOp::Power => lw.max(rw), // jarang; approx
                 })
             }

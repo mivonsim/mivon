@@ -1844,6 +1844,9 @@ pub enum BinaryIrOp {
     Shr,
     Sshl,
     Sshr,
+    /// Streaming shift assignment `<<<=` / `>>>=` (IEEE 1800 §11.10).
+    ShlStream,
+    SshrStream,
     LogicalAnd,
     LogicalOr,
 }

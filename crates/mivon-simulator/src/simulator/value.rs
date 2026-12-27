@@ -7,6 +7,19 @@ thread_local! {
     static XPROP_MODE: RefCell<XPropagationMode> = const { RefCell::new(XPropagationMode::Pessimistic) };
 }
 
+/// Bitwise OR for LogicVal (SV 4-state semantics).
+fn lval_or(a: LogicVal, b: LogicVal) -> LogicVal {
+    match (a, b) {
+        (LogicVal::Zero, LogicVal::Zero) => LogicVal::Zero,
+        (LogicVal::Zero, LogicVal::One) | (LogicVal::One, LogicVal::Zero) => LogicVal::One,
+        (LogicVal::One, LogicVal::One) => LogicVal::One,
+        (LogicVal::X, _) | (_, LogicVal::X) => LogicVal::X,
+        (LogicVal::Zero, LogicVal::Z) | (LogicVal::Z, LogicVal::Zero) => LogicVal::Z,
+        (LogicVal::One, LogicVal::Z) | (LogicVal::Z, LogicVal::One) => LogicVal::X,
+        (LogicVal::Z, LogicVal::Z) => LogicVal::Z,
+    }
+}
+
 /// Set X-propagation mode for current thread.
 pub fn set_xprop_mode(mode: XPropagationMode) {
     XPROP_MODE.with(|cell| *cell.borrow_mut() = mode);
@@ -1237,6 +1250,140 @@ pub fn eval_binary(op: BinaryIrOp, lhs: &LogicVec, rhs: &LogicVec) -> LogicVec {
                     // Shift by >= width -> fill with sign bit
                     for bit in result.bits.iter_mut() {
                         *bit = msb;
+                    }
+                }
+                result
+            }
+        }
+        BinaryIrOp::ShlStream => {
+            // Streaming left-shift assignment: a <<<= b
+            // Result = {a[N-M-1:0], b[M-1:0]} where M = width(b), N = width(a)
+            // Equivalent to: (a << M) | b, truncated to N bits
+            let shift = rhs.width as usize;
+            let result_width = lhs.width;
+            if has_xz(&rhs_ext) {
+                return LogicVec {
+                    bits: vec![LogicVal::X; result_width],
+                    width: result_width,
+                };
+            }
+            if result_width <= 64 && !has_xz(lhs) {
+                // Fast path: u64
+                let val = lhs.to_u64();
+                let r = rhs_ext.to_u64();
+                let shifted = if shift >= result_width {
+                    0u64
+                } else {
+                    val << shift
+                };
+                let combined = if shift >= result_width {
+                    r & ((1u64 << result_width) - 1)
+                } else {
+                    shifted | (r & ((1u64 << shift) - 1))
+                };
+                LogicVec::from_u64(combined & ((1u64 << result_width) - 1), result_width)
+            } else {
+                // Slow path: per-bit
+                let mut result = lhs.clone();
+                if result_width > lhs.width {
+                    result.bits.extend(std::iter::repeat_n(
+                        LogicVal::Zero,
+                        result_width - lhs.width,
+                    ));
+                    result.width = result_width;
+                }
+                if shift >= result_width {
+                    // Result = rhs truncated to N bits
+                    for i in 0..result_width {
+                        result.bits[i] = if i < rhs.width {
+                            rhs.bits[i]
+                        } else {
+                            LogicVal::Zero
+                        };
+                    }
+                } else if shift > 0 {
+                    // Shift lhs left by `shift` bits
+                    for i in (shift..result_width).rev() {
+                        result.bits[i] = if i - shift < lhs.width {
+                            lhs.bits[i - shift]
+                        } else {
+                            LogicVal::Zero
+                        };
+                    }
+                    result.bits[..shift].fill(LogicVal::Zero);
+                    // OR with rhs in lower bits
+                    for i in 0..result_width.min(rhs.width) {
+                        result.bits[i] = lval_or(result.bits[i], rhs.bits[i]);
+                    }
+                }
+                result
+            }
+        }
+        BinaryIrOp::SshrStream => {
+            // Streaming right-shift assignment: a >>>= b
+            // Result = {b[M-1:0], a[N-1:M]} where M = width(b), N = width(a)
+            // Equivalent to: (a >> M) | (b << (N-M)), truncated to N bits
+            let shift = rhs.width as usize;
+            let result_width = lhs.width;
+            if has_xz(&rhs_ext) {
+                return LogicVec {
+                    bits: vec![LogicVal::X; result_width],
+                    width: result_width,
+                };
+            }
+            if result_width <= 64 && !has_xz(lhs) {
+                // Fast path: u64
+                let val = lhs.to_u64();
+                let r = rhs_ext.to_u64();
+                let shifted = if shift >= result_width {
+                    0u64
+                } else {
+                    val >> shift
+                };
+                let combined = if shift >= result_width {
+                    r & ((1u64 << result_width) - 1)
+                } else if shift == 0 {
+                    r & ((1u64 << result_width) - 1)
+                } else {
+                    let r_shifted = r << (result_width - shift);
+                    shifted | (r_shifted & ((1u64 << result_width) - 1))
+                };
+                LogicVec::from_u64(combined & ((1u64 << result_width) - 1), result_width)
+            } else {
+                // Slow path: per-bit
+                let mut result = lhs.clone();
+                if result_width > lhs.width {
+                    result.bits.extend(std::iter::repeat_n(
+                        LogicVal::Zero,
+                        result_width - lhs.width,
+                    ));
+                    result.width = result_width;
+                }
+                if shift >= result_width {
+                    // Result = rhs truncated to N bits
+                    for i in 0..result_width {
+                        result.bits[i] = if i < rhs.width {
+                            rhs.bits[i]
+                        } else {
+                            LogicVal::Zero
+                        };
+                    }
+                } else if shift > 0 {
+                    // Shift lhs right by `shift` bits (logical, zero-fill left)
+                    for i in 0..(result_width - shift) {
+                        result.bits[i] = if i + shift < lhs.width {
+                            lhs.bits[i + shift]
+                        } else {
+                            LogicVal::Zero
+                        };
+                    }
+                    result.bits[result_width - shift..].fill(LogicVal::Zero);
+                    // OR with rhs in upper bits
+                    let r_start = result_width - shift;
+                    for i in 0..result_width.min(rhs.width) {
+                        if r_start + i < result_width {
+                            result.bits[r_start + i] = lval_or(result.bits[r_start + i], rhs.bits[i]);
+                        }
                     }
                 }
                 result

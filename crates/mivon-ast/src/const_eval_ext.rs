@@ -256,9 +256,9 @@ fn apply_bin(op: BinaryOp, l: i64, r: i64) -> Result<i64, String> {
         BinaryOp::BitOr => l | r,
         BinaryOp::BitXor => l ^ r,
         BinaryOp::BitXnor => !(l ^ r),
-        BinaryOp::Shl | BinaryOp::Sshl => l.wrapping_shl((r & 63) as u32),
+        BinaryOp::Shl | BinaryOp::Sshl | BinaryOp::ShlStream => l.wrapping_shl((r & 63) as u32),
         BinaryOp::Shr => l.wrapping_shr((r & 63) as u32),
-        BinaryOp::Sshr => l >> (r & 63),
+        BinaryOp::Sshr | BinaryOp::SshrStream => l >> (r & 63),
     })
 }
 
