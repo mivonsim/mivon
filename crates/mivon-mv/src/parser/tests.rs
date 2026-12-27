@@ -1554,3 +1554,69 @@ fn parse_defparam_hierarchical() {
         _ => panic!("harus MItem::Defparam"),
     }
 }
+
+#[test]
+fn parse_streaming_assign_shl() {
+    // `a <<<= b;` — streaming left shift assign (IEEE 1800 §11.10).
+    let src = "module m { in a, b : logic[7:0]\n comb { a <<<= b }\n}";
+    let f = parse(src).expect("parse <<<= streaming assign");
+    let m = &f.modules[0];
+    match &m.items[1] {
+        MItem::Comb(body) => match body {
+            Stmt::Block(stmts) => match &stmts[0] {
+                Stmt::CompoundAssign { op, lhs, rhs, .. } => {
+                    assert_eq!(op, "<<<=");
+                    assert!(matches!(lhs, Expr::Ident(n, ..) if n == "a"));
+                    assert!(matches!(rhs, Expr::Ident(n, ..) if n == "b"));
+                }
+                _ => panic!("harus Stmt::CompoundAssign"),
+            },
+            _ => panic!("harus Stmt::Block"),
+        },
+        _ => panic!("harus MItem::Comb"),
+    }
+}
+
+#[test]
+fn parse_streaming_assign_shr() {
+    // `a >>>= b;` — streaming right shift assign (IEEE 1800 §11.10).
+    let src = "module m { in a, b : logic[7:0]\n comb { a >>>= b }\n}";
+    let f = parse(src).expect("parse >>>= streaming assign");
+    let m = &f.modules[0];
+    match &m.items[1] {
+        MItem::Comb(body) => match body {
+            Stmt::Block(stmts) => match &stmts[0] {
+                Stmt::CompoundAssign { op, lhs, rhs, .. } => {
+                    assert_eq!(op, ">>>=");
+                    assert!(matches!(lhs, Expr::Ident(n, ..) if n == "a"));
+                    assert!(matches!(rhs, Expr::Ident(n, ..) if n == "b"));
+                }
+                _ => panic!("harus Stmt::CompoundAssign"),
+            },
+            _ => panic!("harus Stmt::Block"),
+        },
+        _ => panic!("harus MItem::Comb"),
+    }
+}
+
+#[test]
+fn parse_streaming_assign_with_concat() {
+    // `a >>>= {b, c};` — streaming assign with concat RHS.
+    let src = "module m { in a, b, c : logic[7:0]\n comb { a >>>= {b, c} }\n}";
+    let f = parse(src).expect("parse >>>= streaming assign with concat");
+    let m = &f.modules[0];
+    match &m.items[1] {
+        MItem::Comb(body) => match body {
+            Stmt::Block(stmts) => match &stmts[0] {
+                Stmt::CompoundAssign { op, lhs, rhs, .. } => {
+                    assert_eq!(op, ">>>=");
+                    assert!(matches!(lhs, Expr::Ident(n, ..) if n == "a"));
+                    assert!(matches!(rhs, Expr::Concat(parts) if parts.len() == 2));
+                }
+                _ => panic!("harus Stmt::CompoundAssign"),
+            },
+            _ => panic!("harus Stmt::Block"),
+        },
+        _ => panic!("harus MItem::Comb"),
+    }
+}

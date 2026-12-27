@@ -277,6 +277,8 @@ Aturan:
 | `sig <= expr` | `sig <= expr;` (non-blocking) |
 | `assign y = expr` (F75, module item) | `assign y = expr;` — continuous assignment |
 | `sig += expr` (F36) | `sig += expr;` — compound `+= -= *= /= %= <<= >>= &= |= ^=` |
+| `sig <<<= expr` (F36) | `sig <<<= expr;` — streaming left-shift assign (IEEE 1800 §11.10) |
+| `sig >>>= expr` (F36) | `sig >>>= expr;` — streaming right-shift assign (IEEE 1800 §11.10) |
 | `sig++` / `sig--` (F36) | `sig++;` / `sig--;` — postfix |
 | `++sig` / `--sig` (F37) | `++sig;` / `--sig;` — prefix |
 | `j = ++sig` (F37) | `j = ++sig;` — prefix di RHS: nilai `sig+1` |

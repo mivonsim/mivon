@@ -247,6 +247,9 @@ pub enum Tok {
     PercentEq,
     ShlEq,
     SshrEq,
+    /// Streaming assignment `<<<=` / `>>>=` (IEEE 1800 §11.10).
+    ShlStreamEq,
+    SshrStreamEq,
     AndEq,
     OrEq,
     XorEq,
@@ -1003,8 +1006,14 @@ pub fn tokenize(src: &str) -> Result<Vec<(Tok, usize, usize)>, MvError> {
             }
             '<' => {
                 if peek(&chars, i, '<') {
-                    // `<<<` (Sshl) / `<<=` (ShlEq F36) / `<<`
-                    if peek2(&chars, i, '<') {
+                    // `<<<=` (streaming assign F36) / `<<<` (Sshl) / `<<=` (ShlEq F36) / `<<`
+                    if i + 3 < chars.len()
+                        && chars[i + 1] == '<'
+                        && chars[i + 2] == '<'
+                        && chars[i + 3] == '='
+                    {
+                        (Tok::ShlStreamEq, 4)
+                    } else if peek2(&chars, i, '<') {
                         (Tok::Sshl, 3)
                     } else if peek2(&chars, i, '=') {
                         (Tok::ShlEq, 3)
@@ -1019,8 +1028,14 @@ pub fn tokenize(src: &str) -> Result<Vec<(Tok, usize, usize)>, MvError> {
             }
             '>' => {
                 if peek(&chars, i, '>') {
-                    // `>>>` (Sshr) / `>>=` (SshrEq F36) / `>>`
-                    if peek2(&chars, i, '>') {
+                    // `>>>=` (streaming assign F36) / `>>>` (Sshr) / `>>=` (SshrEq F36) / `>>`
+                    if i + 3 < chars.len()
+                        && chars[i + 1] == '>'
+                        && chars[i + 2] == '>'
+                        && chars[i + 3] == '='
+                    {
+                        (Tok::SshrStreamEq, 4)
+                    } else if peek2(&chars, i, '>') {
                         (Tok::Sshr, 3)
                     } else if peek2(&chars, i, '=') {
                         (Tok::SshrEq, 3)

@@ -952,6 +952,8 @@ impl Parser {
                 | Tok::PercentEq
                 | Tok::ShlEq
                 | Tok::SshrEq
+                | Tok::ShlStreamEq
+                | Tok::SshrStreamEq
                 | Tok::AndEq
                 | Tok::OrEq
                 | Tok::XorEq => {
@@ -963,6 +965,8 @@ impl Parser {
                         Tok::PercentEq => "%=".to_string(),
                         Tok::ShlEq => "<<=".to_string(),
                         Tok::SshrEq => ">>=".to_string(),
+                        Tok::ShlStreamEq => "<<<=".to_string(),
+                        Tok::SshrStreamEq => ">>>=".to_string(),
                         Tok::AndEq => "&=".to_string(),
                         Tok::OrEq => "|=".to_string(),
                         Tok::XorEq => "^=".to_string(),
