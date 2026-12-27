@@ -72,6 +72,7 @@ pub(crate) fn emit_interface(out: &mut String, indent: usize, ifc: &Interface) {
                     Dir::In => "input",
                     Dir::Out => "output",
                     Dir::Inout => "inout",
+                    Dir::Ref => "ref",
                 };
                 format!("{d} {}", names.join(", "))
             })

@@ -84,8 +84,9 @@ pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names
                         Dir::In => "input",
                         Dir::Out => "output",
                         Dir::Inout => "inout",
+                        Dir::Ref => "ref",
                     };
-                    let init_s = if p.dir == Dir::In {
+                    let init_s = if p.dir == Dir::In || p.dir == Dir::Ref {
                         String::new()
                     } else {
                         port_init
@@ -1130,6 +1131,7 @@ pub(crate) fn emit_args(
                 Some(Dir::In) => "input",
                 Some(Dir::Out) => "output",
                 Some(Dir::Inout) => "inout",
+                Some(Dir::Ref) => "ref",
                 None if default_inout => "inout",
                 None => "input",
             };

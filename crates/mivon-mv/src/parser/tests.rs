@@ -1485,3 +1485,40 @@ fn find_assert_prop(m: &crate::ast::Module) -> crate::ast::SvaPropExpr {
     }
     panic!("tidak ada AssertPropertyStruct dalam comb");
 }
+
+#[test]
+fn parse_func_ref_arg() {
+    // `func foo(ref data : logic[7:0])` — ref argument (IEEE 1800 §13.4).
+    let src = "func foo(ref data : logic[7:0]) { data = 0 }";
+    let f = parse(src).expect("parse func with ref arg");
+    let func = &f.funcs[0];
+    assert_eq!(func.name, "foo");
+    assert_eq!(func.args.len(), 1);
+    assert_eq!(func.args[0].0, "data");
+    assert_eq!(func.args[0].2, Some(Dir::Ref));
+}
+
+#[test]
+fn parse_task_ref_arg() {
+    // `task send(ref data : logic[7:0], out ok : bit)` — mixed ref + out.
+    let src = "task send(ref data : logic[7:0], out ok : bit) { ok = 1 }";
+    let f = parse(src).expect("parse task with ref arg");
+    let task = &f.tasks[0];
+    assert_eq!(task.name, "send");
+    assert_eq!(task.args.len(), 2);
+    assert_eq!(task.args[0].0, "data");
+    assert_eq!(task.args[0].2, Some(Dir::Ref));
+    assert_eq!(task.args[1].0, "ok");
+    assert_eq!(task.args[1].2, Some(Dir::Out));
+}
+
+#[test]
+fn parse_method_ref_arg() {
+    // Class method with ref arg.
+    let src = "class c { func set(ref val : int) { } }";
+    let f = parse(src).expect("parse class method with ref arg");
+    let cls = &f.classes[0];
+    assert_eq!(cls.funcs.len(), 1);
+    assert_eq!(cls.funcs[0].args.len(), 1);
+    assert_eq!(cls.funcs[0].args[0].2, Some(Dir::Ref));
+}

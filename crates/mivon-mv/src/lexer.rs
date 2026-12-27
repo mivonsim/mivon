@@ -38,6 +38,8 @@ pub enum Tok {
     In,
     Out,
     Inout,
+    /// IEEE 1800 §13.4: `ref` — pass-by-reference arg func/task.
+    Ref,
     Sig,
     Reg,
     Wire,
@@ -269,6 +271,7 @@ fn keyword(s: &str) -> Option<Tok> {
         "in" => Tok::In,
         "out" => Tok::Out,
         "inout" => Tok::Inout,
+        "ref" => Tok::Ref,
         "sig" => Tok::Sig,
         "reg" => Tok::Reg,
         "wire" => Tok::Wire,

@@ -144,6 +144,10 @@ impl Parser {
                     self.advance();
                     Some(Dir::Inout)
                 }
+                Tok::Ref => {
+                    self.advance();
+                    Some(Dir::Ref)
+                }
                 _ => None,
             };
             let name = self.expect_ident()?;

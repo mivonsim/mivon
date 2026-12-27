@@ -36,6 +36,18 @@ Aturan:
 - Method call `obj.method(args)` (termasuk `this`/`super`) didukung;
   static scoped `pkg::func(...)` → `pkg::func(...)`.
 - Delay-only `#100` (tanpa statement lanjutan) → `#100;`.
+- **Argument direction** (IEEE 1800 §13.4): `in` (default), `out`, `inout`, dan
+  `ref` (pass-by-reference) pada argumen func/task:
+
+  ```mv
+  func swap(ref a : logic[7:0], ref b : logic[7:0]) { ... }
+  task send(ref data : logic[7:0], out ok : bit) { ... }
+  func get(ref val : int) -> int { ... }
+  ```
+
+  Emisi SV: `ref logic [7:0] a`, `ref logic [7:0] b`, `ref int val`. `ref`
+  hanya valid pada argumen func/task, bukan pada port module. Di panggilan,
+  variabel dilewatkan tanpa prefix `ref` (`swap(x, y)`, bukan `swap(ref x)`).
 - Type-check class: field/constraint/method divalidasi (E2001–E2007);
   `this`/`super`/nama method tidak divalidasi (konservatif).
 - Tipe UVM bawaan (`uvm_test`, `uvm_sequencer`, `uvm_sequence_item`, ...)

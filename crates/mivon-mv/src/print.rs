@@ -764,6 +764,7 @@ fn print_interface(i: &Interface) -> String {
             Dir::In => "in",
             Dir::Out => "out",
             Dir::Inout => "inout",
+            Dir::Ref => "ref",
         };
         b.line(
             1,
@@ -780,6 +781,7 @@ fn print_interface(i: &Interface) -> String {
                 Dir::In => "in",
                 Dir::Out => "out",
                 Dir::Inout => "inout",
+                Dir::Ref => "ref",
             };
             b.line(2, &format!("{d} {}", names.join(", ")));
         }
@@ -887,6 +889,7 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
                 Dir::In => "in",
                 Dir::Out => "out",
                 Dir::Inout => "inout",
+                Dir::Ref => "ref",
             };
             b.line(
                 indent,
@@ -1490,6 +1493,7 @@ fn print_arg_list(args: &[(String, MvType, Option<Dir>, Option<Expr>)]) -> Strin
                 Some(Dir::In) => "in ",
                 Some(Dir::Out) => "out ",
                 Some(Dir::Inout) => "inout ",
+                Some(Dir::Ref) => "ref ",
                 None => "",
             };
             let def = default

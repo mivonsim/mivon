@@ -51,7 +51,8 @@ impl Parser {
                     let dir = match self.peek().clone() {
                         Tok::In => Dir::In,
                         Tok::Out => Dir::Out,
-                        _ => Dir::Inout,
+                        Tok::Inout => Dir::Inout,
+                        _ => unreachable!(),
                     };
                     self.advance();
                     let mut names = vec![self.expect_ident()?];
@@ -266,7 +267,8 @@ impl Parser {
                 let dir = match self.peek().clone() {
                     Tok::In => Dir::In,
                     Tok::Out => Dir::Out,
-                    _ => Dir::Inout,
+                    Tok::Inout => Dir::Inout,
+                    _ => unreachable!(),
                 };
                 self.advance();
                 let mut names = vec![self.expect_ident()?];

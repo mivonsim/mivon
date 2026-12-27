@@ -10,6 +10,8 @@ pub enum Dir {
     In,
     Out,
     Inout,
+    /// IEEE 1800 §13.4: `ref` — pass-by-reference arg untuk func/task.
+    Ref,
 }
 
 /// Tipe data Mivon HDL.
