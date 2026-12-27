@@ -121,6 +121,51 @@ Dua aturan LRM yang ditegakkan:
   (statement setelahnya tidak dieksekusi; `final` block tetap berjalan).
 - **Ringkasan & exit code (F15 ✅)**: tiap panggilan severity dihitung;
   di akhir sim `── Severity Summary ──` dicetak (hanya bila ada
+
+## 7.3 SVA Edge Detector Functions (`$rose`, `$fell`, `$stable`, `$changed`, `$inverted`)
+
+Edge detector (IEEE 1800 §16.11) merupakan *system function* yang terdeteksi
+di dalam ekspresi sequence SVA (concurrent assertion). Digunakan untuk
+mendeteksi transisi nilai sinyal di tepi clock:
+
+| Fungsi | Arti |
+|--------|------|
+| `$rose(x)` | `x` mengalami rising edge (0→1, x/z→1) sejak evaluasi terakhir |
+| `$fell(x)` | `x` mengalami falling edge (1→0, 1→x/z) sejak evaluasi terakhir |
+| `$stable(x)` | `x` tidak berubah nilai sejak evaluasi terakhir |
+| `$changed(x)` | `x` berubah nilai sejak evaluasi terakhir |
+| `$inverted(x)` | `x` terbalik (0→1, 1→0, x→z, z→x) sejak evaluasi terakhir |
+
+Contoh penggunaan dalam `assert property`:
+
+```mv
+// Edge detector sebagai sequence dasar
+assert property ($rose(a) |-> b)
+assert property ($fell(a) |-> !b)
+assert property ($stable(clk))
+cover property ($changed(data))
+
+// Edge detector di dalam implikasi yang lebih kompleks
+assert property (@(posedge clk) $rose(req) |-> ##[1:2] ack)
+```
+
+Edge detector juga bisa dipakai sebagai ekspresi biasa di dalam blok
+prosedural (`always`/`seq`/`comb`):
+
+```mv
+seq(clk, rst_n) {
+    if ($rose(a))   flag_rose <= 1
+    if ($fell(a))   flag_fell <= 1
+}
+```
+
+Emisi ke SV: `$rose(a)`, `$fell(a)`, `$stable(a)`, `$changed(a)`,
+`$inverted(a)` — di-emit apa adanya sebagai system function call.
+
+Catatan: `$rose`/`$fell`/`$stable`/`$changed`/`$inverted` di-lex sebagai
+`Tok::Ident("$nama")` (karena `$` boleh menjadi bagian identifier dalam
+`.mv`), bukan `Tok::Dollar`. Ini tidak memengaruhi output SV — `$` tetap
+dicantumkan saat di-emit.
   warning/error/fatal). `$fatal` membuat CLI `sim`/`run` keluar dengan
   status non-zero (setara assertion failed); `$error`/`$warning` hanya
   menambah counter dan tidak mengubah exit code.

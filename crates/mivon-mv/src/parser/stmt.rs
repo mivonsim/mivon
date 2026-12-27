@@ -1019,7 +1019,36 @@ impl Parser {
                 max,
             }
         } else {
-            SvaSeqExpr::Expr(self.parse_expr()?)
+            let e = self.parse_expr()?;
+            // SVA edge detector: $rose(expr), $fell(expr), $stable(expr),
+            // $changed(expr), $inverted(expr) — IEEE 1800 §16.11.
+            // `$rose` di-lex sebagai `Tok::Ident("$rose")` (karena $ boleh
+            // bagian ident), lalu `(` membuat `Expr::Call("$rose", [arg])`.
+            let seq = if let Expr::Call(name, args, _, _) = &e {
+                let edge_kind = match name.as_str() {
+                    "$rose" => Some("rose"),
+                    "$fell" => Some("fell"),
+                    "$stable" => Some("stable"),
+                    "$changed" => Some("changed"),
+                    "$inverted" => Some("inverted"),
+                    _ => None,
+                };
+                if let Some(kind) = edge_kind {
+                    if args.len() == 1 {
+                        SvaSeqExpr::Edge {
+                            kind: kind.to_string(),
+                            expr: args[0].clone(),
+                        }
+                    } else {
+                        SvaSeqExpr::Expr(e)
+                    }
+                } else {
+                    SvaSeqExpr::Expr(e)
+                }
+            } else {
+                SvaSeqExpr::Expr(e)
+            };
+            seq
         };
 
         loop {
@@ -1141,17 +1170,19 @@ impl Parser {
         // throughout, within, or, and, intersect, first_match)
         if let Tok::Ident(name) = self.peek().clone() {
             let name_str = name.as_str();
-            if !matches!(
-                name_str,
-                "always"
-                    | "never"
-                    | "eventually"
-                    | "s_eventually"
-                    | "nexttime"
-                    | "s_nexttime"
-                    | "iff"
-                    | "disable"
-            ) {
+            if !name_str.starts_with('$')
+                && !matches!(
+                    name_str,
+                    "always"
+                        | "never"
+                        | "eventually"
+                        | "s_eventually"
+                        | "nexttime"
+                        | "s_nexttime"
+                        | "iff"
+                        | "disable"
+                )
+            {
                 // Look ahead to see if followed by sequence/property operators
                 let next = self.peek_at(1).clone();
                 let is_operator = matches!(

@@ -494,6 +494,9 @@ pub(crate) fn emit_sva_seq_expr(seq: &crate::ast::SvaSeqExpr) -> String {
                 emit_sva_seq_expr(right)
             )
         }
+        SvaSeqExpr::Edge { kind, expr } => {
+            format!("${}({})", kind, emit_expr(expr))
+        }
     }
 }
 

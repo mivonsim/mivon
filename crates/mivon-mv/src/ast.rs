@@ -467,6 +467,10 @@ pub enum SvaSeqExpr {
         left: Box<SvaSeqExpr>,
         right: Box<SvaSeqExpr>,
     },
+    /// Edge detector: `$rose(expr)`, `$fell(expr)`, `$stable(expr)`,
+    /// `$changed(expr)`, `$inverted(expr)` (IEEE 1800 §16.11).
+    /// `kind` = "rose"/"fell"/"stable"/"changed"/"inverted".
+    Edge { kind: String, expr: Expr },
 }
 
 /// SVA Property expression (F85) — LRM 1800 §16.12-16.16.

@@ -1380,3 +1380,108 @@ fn parse_interface_without_params() {
     assert_eq!(ifc.name, "bus_if");
     assert!(ifc.params.is_empty());
 }
+
+#[test]
+fn parse_sva_edge_rose() {
+    // `$rose(expr)` sebagai sequence dalam assert property (tanpa @(...) event
+    // control agar path structured parsing terpakai).
+    let src = "module m {\n sig clk, a : bit\n comb {\n assert property ($rose(a))\n }\n}\n";
+    let f = parse(src).expect("parse $rose sequence");
+    let m = &f.modules[0];
+    let prop = find_assert_prop(m);
+    match prop {
+        crate::ast::SvaPropExpr::Seq(s) => match s.as_ref() {
+            crate::ast::SvaSeqExpr::Edge { kind, expr } => {
+                assert_eq!(kind, "rose");
+                assert!(matches!(expr, crate::ast::Expr::Ident(s, ..) if s == "a"));
+            }
+            _ => panic!("harus SvaSeqExpr::Edge"),
+        },
+        _ => panic!("harus SvaPropExpr::Seq"),
+    }
+}
+
+#[test]
+fn parse_sva_edge_fell_stable_changed_inverted() {
+    // Semua edge detector: $fell, $stable, $changed, $inverted.
+    for (kw, want) in [
+        ("fell", "fell"),
+        ("stable", "stable"),
+        ("changed", "changed"),
+        ("inverted", "inverted"),
+    ] {
+        let src = format!(
+            "module m {{\n sig clk, a : bit\n comb {{\n assert property (${kw}(a))\n }}\n}}\n"
+        );
+        let msg = format!("parse ${kw} sequence");
+        let f = parse(&src).expect(&msg);
+        let m = &f.modules[0];
+        let prop = find_assert_prop(m);
+        match prop {
+            crate::ast::SvaPropExpr::Seq(s) => match s.as_ref() {
+                crate::ast::SvaSeqExpr::Edge { kind, .. } => {
+                    assert_eq!(kind, want, "${kw} harus produce Edge kind={want}");
+                }
+                _ => panic!("harus SvaSeqExpr::Edge"),
+            },
+            _ => panic!("harus SvaPropExpr::Seq"),
+        }
+    }
+}
+
+#[test]
+fn parse_sva_edge_in_implication() {
+    // `$rose` dalam implikasi sequence: `$rose(a) |-> b`.
+    let src =
+        "module m {\n sig clk, a, b : bit\n comb {\n assert property ($rose(a) |-> b)\n }\n}\n";
+    let f = parse(src).expect("parse $rose |-> b");
+    let m = &f.modules[0];
+    let prop = find_assert_prop(m);
+    match prop {
+        crate::ast::SvaPropExpr::Seq(s) => match s.as_ref() {
+            crate::ast::SvaSeqExpr::Implies { left, right } => {
+                match left.as_ref() {
+                    crate::ast::SvaSeqExpr::Edge { kind, .. } => {
+                        assert_eq!(kind, "rose");
+                    }
+                    _ => panic!("kiri harus Edge"),
+                }
+                assert!(matches!(right.as_ref(), crate::ast::SvaSeqExpr::Expr(_)));
+            }
+            _ => panic!("harus SvaSeqExpr::Implies"),
+        },
+        _ => panic!("harus SvaPropExpr::Seq"),
+    }
+}
+
+#[test]
+fn parse_sva_edge_not_sysfunc_with_args_rejected() {
+    // `$display("x")` bukan edge detector — harus tetap SysFunc, bukan Edge.
+    let src = "module m {\n sig clk : bit\n comb {\n assert property ($display(\"x\"))\n }\n}\n";
+    let f = parse(src).expect("parse $display as non-edge");
+    let m = &f.modules[0];
+    let prop = find_assert_prop(m);
+    match prop {
+        crate::ast::SvaPropExpr::Seq(s) => match s.as_ref() {
+            crate::ast::SvaSeqExpr::Expr(crate::ast::Expr::Call(name, ..)) => {
+                assert_eq!(name, "$display");
+            }
+            _ => panic!("harus SvaSeqExpr::Expr(SysFunc)"),
+        },
+        _ => panic!("harus SvaPropExpr::Seq"),
+    }
+}
+
+/// Helper: cari `AssertPropertyStruct` dalam blok `comb` pertama module.
+fn find_assert_prop(m: &crate::ast::Module) -> crate::ast::SvaPropExpr {
+    for item in &m.items {
+        if let crate::ast::MItem::Comb(crate::ast::Stmt::Block(stmts)) = item {
+            for stmt in stmts {
+                if let crate::ast::Stmt::AssertPropertyStruct { prop, .. } = stmt {
+                    return prop.as_ref().clone();
+                }
+            }
+        }
+    }
+    panic!("tidak ada AssertPropertyStruct dalam comb");
+}

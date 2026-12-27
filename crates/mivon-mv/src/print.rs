@@ -1433,6 +1433,9 @@ fn print_sva_seq_expr(seq: &crate::ast::SvaSeqExpr) -> String {
                 print_sva_seq_expr(right)
             )
         }
+        SvaSeqExpr::Edge { kind, expr } => {
+            format!("${}({})", kind, print_expr(expr))
+        }
     }
 }
 

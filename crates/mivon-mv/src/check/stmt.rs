@@ -728,6 +728,7 @@ fn check_sva_seq_expr(
             check_sva_seq_expr(right, ctx, scope, min_prec)
         }
         SvaSeqExpr::FirstMatch { expr } => check_sva_seq_expr(expr, ctx, scope, min_prec),
+        SvaSeqExpr::Edge { expr, .. } => super::expr::check_expr(expr, ctx, scope, min_prec),
     }
 }
 
