@@ -2583,6 +2583,12 @@ pub struct MvhdlArgs {
     /// Output JSON
     #[arg(long)]
     pub json: bool,
+    /// Cetak AST hasil parser lengkap (bukan hanya scan kasar)
+    #[arg(long)]
+    pub ast: bool,
+    /// Cetak IR hasil elaborasi (AST → IR)
+    #[arg(long)]
+    pub ir: bool,
 }
 
 /// msc — SystemC front-end scanner (LANG-02): modul, process, port, clock.

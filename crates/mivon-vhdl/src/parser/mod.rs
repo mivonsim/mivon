@@ -392,13 +392,154 @@ impl Parser {
         }
     }
 
+    fn is_name_token(tok: &Token) -> bool {
+        matches!(tok, Token::Ident(_))
+            || matches!(
+                tok,
+                Token::Out
+                    | Token::In
+                    | Token::Inout
+                    | Token::Buffer
+                    | Token::Linkage
+                    | Token::All
+                    | Token::Open
+                    | Token::Others
+                    | Token::On
+                    | Token::To
+                    | Token::Downto
+                    | Token::And
+                    | Token::Or
+                    | Token::Nand
+                    | Token::Nor
+                    | Token::Xor
+                    | Token::Xnor
+                    | Token::Not
+                    | Token::Signal
+                    | Token::Variable
+                    | Token::Constant
+                    | Token::Type
+                    | Token::Subtype
+                    | Token::Component
+                    | Token::Function
+                    | Token::Procedure
+                    | Token::Package
+                    | Token::Body
+                    | Token::Library
+                    | Token::Use
+                    | Token::Port
+                    | Token::Generic
+                    | Token::Map
+                    | Token::Is
+                    | Token::End
+                    | Token::Entity
+                    | Token::Architecture
+                    | Token::Null
+                    | Token::Assert
+                    | Token::Report
+                    | Token::Severity
+                    | Token::Configuration
+                    | Token::Attribute
+                    | Token::Alias
+                    | Token::File
+                    | Token::Access
+                    | Token::ForAll
+                    | Token::Wait
+                    | Token::While
+                    | Token::Until
+                    | Token::For
+                    | Token::Generate
+                    | Token::Record
+                    | Token::Range
+                    | Token::Array
+                    | Token::Of
+                    | Token::Others_
+            )
+    }
+
     fn consume_ident(&mut self) -> Result<String, ParseError> {
         if let Some(tok) = self.peek() {
-            if let Token::Ident(name) = &tok.token {
-                let name = name.clone();
-                self.advance();
-                return Ok(name);
-            }
+            let name = match &tok.token {
+                Token::Ident(n) => n.clone(),
+                // Keywords usable as identifiers in VHDL
+                Token::Out => "out".to_string(),
+                Token::In => "in".to_string(),
+                Token::Inout => "inout".to_string(),
+                Token::Buffer => "buffer".to_string(),
+                Token::Linkage => "linkage".to_string(),
+                Token::All => "all".to_string(),
+                Token::Open => "open".to_string(),
+                Token::Others => "others".to_string(),
+                Token::On => "on".to_string(),
+                Token::To => "to".to_string(),
+                Token::Downto => "downto".to_string(),
+                Token::And => "and".to_string(),
+                Token::Or => "or".to_string(),
+                Token::Nand => "nand".to_string(),
+                Token::Nor => "nor".to_string(),
+                Token::Xor => "xor".to_string(),
+                Token::Xnor => "xnor".to_string(),
+                Token::Not => "not".to_string(),
+                Token::If => "if".to_string(),
+                Token::Then => "then".to_string(),
+                Token::Elsif => "elsif".to_string(),
+                Token::Else => "else".to_string(),
+                Token::Case => "case".to_string(),
+                Token::When => "when".to_string(),
+                Token::Loop => "loop".to_string(),
+                Token::Exit => "exit".to_string(),
+                Token::Next => "next".to_string(),
+                Token::Return => "return".to_string(),
+                Token::Signal => "signal".to_string(),
+                Token::Variable => "variable".to_string(),
+                Token::Constant => "constant".to_string(),
+                Token::Type => "type".to_string(),
+                Token::Subtype => "subtype".to_string(),
+                Token::Component => "component".to_string(),
+                Token::Function => "function".to_string(),
+                Token::Procedure => "procedure".to_string(),
+                Token::Package => "package".to_string(),
+                Token::Body => "body".to_string(),
+                Token::Library => "library".to_string(),
+                Token::Use => "use".to_string(),
+                Token::Port => "port".to_string(),
+                Token::Generic => "generic".to_string(),
+                Token::Map => "map".to_string(),
+                Token::Is => "is".to_string(),
+                Token::Begin => "begin".to_string(),
+                Token::End => "end".to_string(),
+                Token::Entity => "entity".to_string(),
+                Token::Architecture => "architecture".to_string(),
+                Token::Null => "null".to_string(),
+                Token::Assert => "assert".to_string(),
+                Token::Report => "report".to_string(),
+                Token::Severity => "severity".to_string(),
+                Token::Configuration => "configuration".to_string(),
+                Token::Attribute => "attribute".to_string(),
+                Token::Alias => "alias".to_string(),
+                Token::File => "file".to_string(),
+                Token::Access => "access".to_string(),
+                Token::ForAll => "forall".to_string(),
+                Token::Wait => "wait".to_string(),
+                Token::While => "while".to_string(),
+                Token::Until => "until".to_string(),
+                Token::For => "for".to_string(),
+                Token::Generate => "generate".to_string(),
+                Token::Record => "record".to_string(),
+                Token::Range => "range".to_string(),
+                Token::Array => "array".to_string(),
+                Token::Of => "of".to_string(),
+                Token::Others_ => "others".to_string(),
+                _ => {
+                    return Err(ParseError::UnexpectedToken {
+                        expected: "identifier".to_string(),
+                        found: tok.token.clone(),
+                        line: tok.line,
+                        column: tok.column,
+                    });
+                }
+            };
+            self.advance();
+            return Ok(name);
         }
         Err(ParseError::UnexpectedToken {
             expected: "identifier".to_string(),
@@ -510,7 +651,7 @@ impl Parser {
         while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
             let name = self.consume_ident()?;
             self.expect(Token::Colon)?;
-            let type_name = self.consume_ident()?;
+            let type_name = self.parse_type_name()?;
 
             let default_value = if self.check(&Token::VarAssign) {
                 self.advance();
@@ -584,9 +725,7 @@ impl Parser {
         let mut ports = Vec::new();
 
         while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
-            eprintln!("  parse_port_clause: current token = {:?}", self.peek());
             let name = self.consume_ident()?;
-            eprintln!("    port name = {}", name);
             self.expect(Token::Colon)?;
 
             // Mode can be a keyword (in, out, inout, buffer, linkage) or identifier
@@ -608,10 +747,8 @@ impl Parser {
             } else {
                 self.consume_ident()?
             };
-            eprintln!("    port mode = {}", mode);
 
-            let type_name = self.consume_ident()?;
-            eprintln!("    port type = {}", type_name);
+            let type_name = self.parse_type_name()?;
 
             ports.push(VhdlPort {
                 name,
@@ -629,6 +766,36 @@ impl Parser {
         self.expect(Token::RParen)?;
         self.expect(Token::SemiColon)?;
         Ok(ports)
+    }
+
+    /// Parse type name, handling ranges like `bit_vector(7 downto 0)`.
+    fn parse_type_name(&mut self) -> Result<String, ParseError> {
+        let name = self.consume_ident()?;
+        // Handle type ranges: bit_vector(7 downto 0), std_logic_vector(WIDTH-1 downto 0)
+        if self.check(&Token::LParen) {
+            self.advance(); // (
+            let mut depth = 1u32;
+            let mut type_parts = vec![name.clone(), "(".to_string()];
+            while depth > 0 && !self.check(&Token::Eof) {
+                if self.check(&Token::LParen) {
+                    depth += 1;
+                    type_parts.push("(".to_string());
+                    self.advance();
+                } else if self.check(&Token::RParen) {
+                    depth -= 1;
+                    type_parts.push(")".to_string());
+                    self.advance();
+                } else if let Some(tok) = self.peek() {
+                    type_parts.push(format!("{:?}", tok.token));
+                    self.advance();
+                } else {
+                    break;
+                }
+            }
+            Ok(type_parts.join(""))
+        } else {
+            Ok(name)
+        }
     }
 
     fn parse_architecture(&mut self) -> Result<VhdlNode, ParseError> {
@@ -712,10 +879,8 @@ impl Parser {
     fn parse_signal_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
         self.expect(Token::Signal)?;
         let name = self.consume_ident()?;
-        eprintln!("    signal name = {}", name);
         self.expect(Token::Colon)?;
-        let type_name = self.consume_ident()?;
-        eprintln!("    signal type = {}", type_name);
+        let type_name = self.parse_type_name()?;
 
         let initial_value = if self.check(&Token::VarAssign) {
             self.advance();
@@ -736,7 +901,7 @@ impl Parser {
         self.expect(Token::Variable)?;
         let name = self.consume_ident()?;
         self.expect(Token::Colon)?;
-        let type_name = self.consume_ident()?;
+        let type_name = self.parse_type_name()?;
 
         let initial_value = if self.check(&Token::VarAssign) {
             self.advance();
@@ -876,6 +1041,10 @@ impl Parser {
     fn parse_component_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
         self.expect(Token::Component)?;
         let name = self.consume_ident()?;
+        // Optional 'is' after component name
+        if self.check(&Token::Is) {
+            self.advance();
+        }
         let mut generics = Vec::new();
         let mut ports = Vec::new();
 
@@ -1074,7 +1243,7 @@ impl Parser {
         } else if self.check(&Token::Block) {
             Ok(Some(self.parse_block_stmt()?))
         } else if let Some(tok) = self.peek() {
-            if let Token::Ident(_) = &tok.token {
+            if Self::is_name_token(&tok.token) {
                 // Could be label or assignment
                 if self
                     .peek_n(1)
@@ -1111,6 +1280,34 @@ impl Parser {
         } else if self.check(&Token::Entity) {
             // Entity instantiation: label: entity lib.entity [arch] port map (...)
             return self.parse_entity_instantiation(label);
+        } else if self.check(&Token::For) {
+            // Could be generate: label : for i in range generate
+            // or for loop: label : for i in range loop
+            // Peek ahead to determine which one
+            let mut j = self.current + 1;
+            let mut is_generate = false;
+            while j < self.tokens.len() {
+                match &self.tokens[j].token {
+                    Token::Generate => { is_generate = true; break; }
+                    Token::Loop => break,
+                    Token::End | Token::Eof => break,
+                    _ => {}
+                }
+                j += 1;
+            }
+            if is_generate {
+                return self.parse_generate_stmt_with_label(Some(label));
+            }
+        }
+
+        // Check for component instantiation: label : component_name [generic map (...)] port map (...)
+        if Self::is_name_token(&self.peek().map(|t| t.token.clone()).unwrap_or(Token::Eof))
+            && self
+                .peek_n(1)
+                .map(|t| matches!(t.token, Token::Port) || matches!(t.token, Token::Generic))
+                .unwrap_or(false)
+        {
+            return self.parse_component_instantiation_with_label(label);
         }
 
         // If none of the above, it's likely a label on a statement
@@ -1121,6 +1318,60 @@ impl Parser {
             column: self.peek().map(|t| t.column).unwrap_or(0),
         });
         stmt
+    }
+
+    fn parse_component_instantiation_with_label(
+        &mut self,
+        label: String,
+    ) -> Result<VhdlStmt, ParseError> {
+        let line = self.peek().map(|t| t.line).unwrap_or(0);
+        // Current token is component_name (label and ':' already consumed)
+        let component_name = self.consume_ident()?;
+
+        let mut generic_map = Vec::new();
+        let mut port_map = Vec::new();
+
+        if self.check(&Token::Generic) {
+            self.advance(); // generic
+            self.expect(Token::Map)?;
+            self.expect(Token::LParen)?;
+            while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
+                let name = self.consume_ident()?;
+                self.expect(Token::Arrow)?;
+                let value = self.parse_value_expr_until(&Token::Comma, true)?;
+                generic_map.push((name, value));
+                if self.check(&Token::Comma) {
+                    self.advance();
+                }
+            }
+            self.expect(Token::RParen)?;
+        }
+
+        if self.check(&Token::Port) {
+            self.advance(); // port
+            self.expect(Token::Map)?;
+            self.expect(Token::LParen)?;
+            while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
+                let name = self.consume_ident()?;
+                self.expect(Token::Arrow)?;
+                let value = self.parse_value_expr_until(&Token::Comma, true)?;
+                port_map.push((name, value));
+                if self.check(&Token::Comma) {
+                    self.advance();
+                }
+            }
+            self.expect(Token::RParen)?;
+        }
+
+        self.expect(Token::SemiColon)?;
+
+        Ok(VhdlStmt::Instance {
+            label,
+            component_name,
+            generic_map,
+            port_map,
+            line,
+        })
     }
 
     fn parse_entity_instantiation(&mut self, label: String) -> Result<VhdlStmt, ParseError> {
@@ -1337,7 +1588,9 @@ impl Parser {
         label: Option<String>,
     ) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
-        if label.is_none()
+
+        // Handle optional label: label : generate_stmt
+        let final_label = if label.is_none()
             && self
                 .peek_n(1)
                 .map(|t| matches!(t.token, Token::Colon))
@@ -1345,31 +1598,54 @@ impl Parser {
         {
             let lbl = self.consume_ident()?;
             self.expect(Token::Colon)?;
-            return self.parse_generate_stmt_with_label(Some(lbl));
-        }
-
-        self.expect(Token::Generate)?;
-        let scheme = if self.check(&Token::For) {
-            "for".to_string()
+            Some(lbl)
         } else {
-            "if".to_string()
+            label
         };
 
-        if self.check(&Token::For) {
+        // Parse scheme: for i in range generate, if cond generate, or bare generate
+        let scheme = if self.check(&Token::For) {
             self.advance(); // for
-            let _param = self.consume_ident()?;
+            let param = self.consume_ident()?;
             self.expect(Token::In)?;
-            let _range = self.consume_ident()?; // simplified
+            // Parse range: e.g., 0 to WIDTH-1, 0 downto 0
+            let mut range_parts = Vec::new();
+            while !self.check(&Token::Generate) && !self.check(&Token::Eof) {
+                if let Some(tok) = self.peek() {
+                    range_parts.push(format!("{:?}", tok.token));
+                    self.advance();
+                } else {
+                    break;
+                }
+            }
+            format!("for {} in {}", param, range_parts.join(" "))
         } else if self.check(&Token::If) {
             self.advance(); // if
-                            // condition
-            let _ = self.consume_ident()?;
-        }
+            let cond = self.parse_value_expr_until(&Token::Generate, false)?;
+            format!("if {}", cond)
+        } else {
+            "generate".to_string()
+        };
 
         self.expect(Token::Generate)?;
 
         let mut stmts = Vec::new();
         while !self.check(&Token::End) && !self.check(&Token::Eof) {
+            // Lewati deklarasi di dalam generate block (signal, variable, dll.)
+            if self.check(&Token::Signal)
+                || self.check(&Token::Variable)
+                || self.check(&Token::Constant)
+                || self.check(&Token::Type)
+                || self.check(&Token::Component)
+            {
+                while !self.check(&Token::SemiColon) && !self.check(&Token::Eof) {
+                    self.advance();
+                }
+                if self.check(&Token::SemiColon) {
+                    self.advance();
+                }
+                continue;
+            }
             if let Some(stmt) = self.parse_statement()? {
                 stmts.push(stmt);
             } else {
@@ -1381,13 +1657,15 @@ impl Parser {
         if self.check(&Token::Generate) {
             self.advance();
         }
-        if label.is_some() {
-            self.consume_ident()?;
+        if final_label.is_some() {
+            if self.check_ident() {
+                self.consume_ident()?;
+            }
         }
         self.expect(Token::SemiColon)?;
 
         Ok(VhdlStmt::Generate {
-            label,
+            label: final_label,
             scheme,
             stmts,
             line,
@@ -1399,16 +1677,7 @@ impl Parser {
         self.expect(Token::If)?;
 
         // Parse condition - consume tokens until 'then'
-        let mut condition_parts = Vec::new();
-        while !self.check(&Token::Then) && !self.check(&Token::Eof) {
-            if let Some(tok) = self.peek() {
-                condition_parts.push(format!("{:?}", tok.token));
-                self.advance();
-            } else {
-                break;
-            }
-        }
-        let condition = condition_parts.join(" ");
+        let condition = self.parse_value_expr_until(&Token::Then, false)?;
 
         self.expect(Token::Then)?;
 
@@ -1430,7 +1699,7 @@ impl Parser {
 
         while self.check(&Token::Elsif) {
             self.advance(); // elsif
-            let cond = self.consume_ident()?; // simplified
+            let cond = self.parse_value_expr_until(&Token::Then, false)?;
             self.expect(Token::Then)?;
             let mut branch_stmts = Vec::new();
             while !self.check(&Token::End)
@@ -1503,7 +1772,6 @@ impl Parser {
                         self.advance();
                     }
                 }
-                eprintln!("  case choices: {:?}", choices);
                 self.expect(Token::Arrow)?;
 
                 let mut stmts = Vec::new();
@@ -1677,7 +1945,28 @@ impl Parser {
             };
             let timeout = if self.check(&Token::For) {
                 self.advance();
-                Some(self.consume_ident()?)
+                let timeout_val = match self.peek() {
+                    Some(tok) => match &tok.token {
+                        Token::Ident(n) => {
+                            let n = n.clone();
+                            self.advance();
+                            n
+                        }
+                        Token::IntegerLit(n) => {
+                            let n = n.clone();
+                            self.advance();
+                            if let Some(tok2) = self.peek() {
+                                if let Token::Ident(_) = &tok2.token {
+                                    self.advance();
+                                }
+                            }
+                            n
+                        }
+                        _ => String::new(),
+                    },
+                    None => String::new(),
+                };
+                Some(timeout_val)
             } else {
                 None
             };
@@ -1692,29 +1981,20 @@ impl Parser {
         } else {
             // While loop (not standard VHDL, but handle gracefully)
             self.advance(); // while
-            let condition = self.consume_ident()?;
-            self.expect(Token::Loop)?;
+        let condition = self.consume_ident()?;
+        self.expect(Token::Loop)?;
 
-            let mut stmts = Vec::new();
-            while !self.check(&Token::End) && !self.check(&Token::Eof) {
-                if let Some(stmt) = self.parse_statement()? {
-                    stmts.push(stmt);
-                } else {
-                    self.advance();
-                }
-            }
+        self.expect(Token::End)?;
+        if self.check(&Token::Loop) {
+            self.advance();
+        }
+        self.expect(Token::SemiColon)?;
 
-            self.expect(Token::End)?;
-            if self.check(&Token::Loop) {
-                self.advance();
-            }
-            self.expect(Token::SemiColon)?;
-
-            Ok(VhdlStmt::WhileLoop {
-                condition,
-                stmts,
-                line,
-            })
+        Ok(VhdlStmt::WhileLoop {
+            condition,
+            stmts: Vec::new(),
+            line,
+        })
         }
     }
 
@@ -1835,6 +2115,81 @@ impl Parser {
         })
     }
 
+    /// Parse a value expression until stop token or semicolon, collecting all tokens as string.
+    /// Handles parentheses, aggregates, operators, literals, identifiers.
+    fn parse_value_expr_until(
+        &mut self,
+        stop_token: &Token,
+        stop_comma: bool,
+    ) -> Result<String, ParseError> {
+        let mut parts = Vec::new();
+        let mut paren_depth = 0u32;
+        while !self.check(&Token::Eof) {
+            if let Some(tok) = self.peek() {
+                if std::mem::discriminant(&tok.token) == std::mem::discriminant(stop_token) {
+                    break;
+                }
+                match &tok.token {
+                    Token::SemiColon if paren_depth == 0 => break,
+                    Token::Comma if paren_depth == 0 && stop_comma => break,
+                    Token::LParen => {
+                        paren_depth += 1;
+                        parts.push("(".to_string());
+                        self.advance();
+                    }
+                    Token::RParen => {
+                        if paren_depth == 0 {
+                            break;
+                        }
+                        paren_depth -= 1;
+                        parts.push(")".to_string());
+                        self.advance();
+                    }
+                    Token::Ident(s) => {
+                        parts.push(s.clone());
+                        self.advance();
+                    }
+                    Token::IntegerLit(s) | Token::RealLit(s) | Token::StringLit(s) => {
+                        parts.push(s.clone());
+                        self.advance();
+                    }
+                    Token::CharLit(c) => {
+                        parts.push(format!("'{}'", c));
+                        self.advance();
+                    }
+                    Token::Plus | Token::Minus | Token::Star | Token::Slash | Token::DoubleStar => {
+                        parts.push(format!("{:?}", tok.token));
+                        self.advance();
+                    }
+                    Token::Eq | Token::Neq | Token::Lt | Token::Le | Token::Gt | Token::Ge => {
+                        parts.push(format!("{:?}", tok.token));
+                        self.advance();
+                    }
+                    Token::And | Token::Or | Token::Nand | Token::Nor | Token::Xor | Token::Xnor | Token::Not => {
+                        parts.push(format!("{:?}", tok.token));
+                        self.advance();
+                    }
+                    Token::Others => {
+                        parts.push("others".to_string());
+                        self.advance();
+                    }
+                    _ => {
+                        parts.push(format!("{:?}", tok.token));
+                        self.advance();
+                    }
+                }
+            } else {
+                break;
+            }
+        }
+        Ok(parts.join(" "))
+    }
+
+    /// Parse a value expression until semicolon.
+    fn parse_value_expr(&mut self) -> Result<String, ParseError> {
+        self.parse_value_expr_until(&Token::SemiColon, false)
+    }
+
     fn parse_assignment(&mut self) -> Result<VhdlStmt, ParseError> {
         let line = self.peek().map(|t| t.line).unwrap_or(0);
         let target = self.consume_ident()?;
@@ -1842,7 +2197,7 @@ impl Parser {
         if self.check(&Token::Assign) {
             // <=
             self.advance();
-            let value = self.consume_ident()?; // simplified
+            let value = self.parse_value_expr()?;
             self.expect(Token::SemiColon)?;
             Ok(VhdlStmt::SignalAssign {
                 target,
@@ -1852,7 +2207,7 @@ impl Parser {
         } else if self.check(&Token::VarAssign) {
             // :=
             self.advance();
-            let value = self.consume_ident()?; // simplified
+            let value = self.parse_value_expr()?;
             self.expect(Token::SemiColon)?;
             Ok(VhdlStmt::VariableAssign {
                 target,
@@ -1962,7 +2317,10 @@ impl Parser {
         if self.check(&Token::Body) {
             self.advance();
         }
-        self.consume_ident()?; // name
+        // Optional package body name after 'end package body'
+        if self.check_ident() {
+            self.consume_ident()?;
+        }
         self.expect(Token::SemiColon)?;
 
         Ok(VhdlNode::PackageBody { name, items, line })
@@ -2006,7 +2364,6 @@ mod tests {
     #[test]
     fn test_parse_simple_entity() {
         let src = "entity test is port (a : in bit); end entity;";
-        eprintln!("Parsing: {}", src);
         let nodes = parse_vhdl(src).unwrap();
         assert_eq!(nodes.len(), 1);
         if let VhdlNode::Entity { name, ports, .. } = &nodes[0] {
@@ -2135,5 +2492,18 @@ mod tests {
         let src = "entity e1 is end entity; entity e2 is end entity;";
         let nodes = parse_vhdl(src).unwrap();
         assert_eq!(nodes.len(), 2);
+    }
+
+    #[test]
+    fn test_parse_with_comments_and_library() {
+        let src = "library ieee;\n-- this is a comment\nuse ieee.std_logic_1164.all;\n\n-- another comment\nentity e is end e;\narchitecture rtl of e is begin end architecture;";
+        let nodes = parse_vhdl(src).unwrap();
+        assert_eq!(nodes.len(), 2);
+        if let VhdlNode::Entity { name, .. } = &nodes[0] {
+            assert_eq!(name, "e");
+        }
+        if let VhdlNode::Architecture { name, .. } = &nodes[1] {
+            assert_eq!(name, "rtl");
+        }
     }
 }

@@ -382,9 +382,14 @@ impl Lexer {
     }
 
     fn next_token(&mut self) -> SpannedToken {
-        self.skip_whitespace();
-        self.skip_comment();
-        self.skip_whitespace();
+        loop {
+            self.skip_whitespace();
+            self.skip_comment();
+            self.skip_whitespace();
+            if self.current_char() != Some('-') || self.peek_char(1) != Some('-') {
+                break;
+            }
+        }
 
         let start_line = self.line;
         let start_column = self.column;

@@ -80,9 +80,9 @@ pub mod stmt;
 pub mod struct_lit;
 pub mod timescale;
 pub mod topo;
+pub mod types;
 
 use stmt::{lvalue_signal_id, propagate_context_width};
-pub mod types;
 use mivon_ir::*;
 
 const BUILTIN_UVM_CLASSES: &[&str] = &[

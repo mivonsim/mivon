@@ -6,6 +6,7 @@
 pub mod parser;
 pub use parser::*;
 
+
 /// Satu sinyal port VHDL (stage 2: ekstraksi kasar dari klausa `port`).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct VhdlPort {
@@ -414,11 +415,15 @@ pub struct VhdlScan {
     pub variable_assigns: Vec<VhdlVariableAssign>,
 }
 
-/// Kesalahan scan tingkat rendah (stage 1).
+/// Kesalahan scan tingkat rendah (stage 1) dengan posisi baris dan kolom.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum VhdlScanError {
     /// Entitas/arsitektur tak ditutup oleh `end ... ;`.
-    Unterminated(String),
+    Unterminated {
+        name: String,
+        line: usize,
+        column: usize,
+    },
 }
 
 /// Token kasar hasil tokenisasi (komentar `--` sudah dibuang).
@@ -489,7 +494,11 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
             match w.to_ascii_lowercase().as_str() {
                 "entity" => {
                     if i + 1 >= n {
-                        return Err(VhdlScanError::Unterminated("entity".to_string()));
+                        return Err(VhdlScanError::Unterminated {
+                            name: "entity".to_string(),
+                            line: *ln,
+                            column: toks[i].1,
+                        });
                     }
                     if let Tok::Word(name) = &toks[i + 1].2 {
                         let entity_line = *ln;
@@ -509,7 +518,11 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                             k += 1;
                         }
                         if !found {
-                            return Err(VhdlScanError::Unterminated(ename));
+                            return Err(VhdlScanError::Unterminated {
+                                name: ename,
+                                line: entity_line,
+                                column: toks[i].1,
+                            });
                         }
                         let end_off = toks[k].1;
                         let body = if end_off > is_off {
@@ -525,13 +538,41 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                             generics,
                             ports,
                         });
-                        i = k;
+                        // Lewati seluruh `end [entity] [name] ;` agar kata
+                        // setelah `end` tidak dibaca sebagai deklarasi baru.
+                        let mut advance = k + 1;
+                        if advance < n {
+                            if let (_, _, Tok::Word(w2)) = &toks[advance] {
+                                if w2.eq_ignore_ascii_case("entity") {
+                                    advance += 1;
+                                    if advance < n {
+                                        if let (_, _, Tok::Word(_)) = &toks[advance] {
+                                            advance += 1;
+                                        }
+                                    }
+                                } else if matches!(&toks[advance].2, Tok::Word(_)) {
+                                    advance += 1;
+                                }
+                                if advance < n {
+                                    if let (_, _, Tok::Punct(';')) = &toks[advance] {
+                                        advance += 1;
+                                    }
+                                }
+                            } else if let (_, _, Tok::Punct(';')) = &toks[advance] {
+                                advance += 1;
+                            }
+                        }
+                        i = advance.saturating_sub(1);
                     }
                 }
                 "architecture" => {
                     // Perlu setidaknya: arch of entity (i+1..i+3).
                     if i + 3 >= n {
-                        return Err(VhdlScanError::Unterminated("architecture".to_string()));
+                        return Err(VhdlScanError::Unterminated {
+                            name: "architecture".to_string(),
+                            line: *ln,
+                            column: toks[i].1,
+                        });
                     }
                     if let (Tok::Word(an), Tok::Word(ofw), Tok::Word(en)) =
                         (&toks[i + 1].2, &toks[i + 2].2, &toks[i + 3].2)
@@ -600,7 +641,11 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                                 k += 1;
                             }
                             if !found {
-                                return Err(VhdlScanError::Unterminated(aname));
+                                return Err(VhdlScanError::Unterminated {
+                                    name: aname,
+                                    line: arch_line,
+                                    column: toks[i].1,
+                                });
                             }
                             let end_off = toks[k].1;
                             let body = if end_off > body_start {
@@ -624,7 +669,30 @@ pub fn scan(src: &str) -> Result<VhdlScan, VhdlScanError> {
                                 components,
                                 processes,
                             });
-                            i = k;
+                            // Lewati seluruh `end [architecture] [name] ;`
+                            let mut advance = k + 1;
+                            if advance < n {
+                                if let (_, _, Tok::Word(w2)) = &toks[advance] {
+                                    if w2.eq_ignore_ascii_case("architecture") {
+                                        advance += 1;
+                                        if advance < n {
+                                            if let (_, _, Tok::Word(_)) = &toks[advance] {
+                                                advance += 1;
+                                            }
+                                        }
+                                    } else if matches!(&toks[advance].2, Tok::Word(_)) {
+                                        advance += 1;
+                                    }
+                                    if advance < n {
+                                        if let (_, _, Tok::Punct(';')) = &toks[advance] {
+                                            advance += 1;
+                                        }
+                                    }
+                                } else if let (_, _, Tok::Punct(';')) = &toks[advance] {
+                                    advance += 1;
+                                }
+                            }
+                            i = advance.saturating_sub(1);
                         }
                     }
                 }
@@ -2203,7 +2271,7 @@ end rtl;
     #[test]
     fn scan_unterminated_entity_errors() {
         let r = scan("entity dangling is\n");
-        assert!(matches!(r, Err(VhdlScanError::Unterminated(_))));
+        assert!(matches!(r, Err(VhdlScanError::Unterminated { .. })));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! lalu menyerahkan hasil ke super::exit_tool. Tidak ada logika tool di
 //! sini — semua pekerjaan ada di crate mivon-tools.
 
-use mivon_core::diagnostics::DiagCode;
+use mivon_core::diagnostics::{Diagnostic, DiagCode, DiagLevel, SourceSnippet};
 use mivon_core::error::SimError;
 
 use super::exit_tool;
@@ -755,6 +755,7 @@ pub(crate) fn dispatch_mcdb(a: &crate::cli::McdbArgs) -> ! {
 /// mvhdl — VHDL front-end scanner (LANG-01): scan file VHDL, cetak entitas/arsitektur/port/generic.
 pub(crate) fn dispatch_mvhdl(a: &crate::cli::MvhdlArgs) -> ! {
     let result: Result<(), SimError> = (|| {
+        use mivon_vhdl::parser::parse_vhdl;
         use mivon_vhdl::scan;
         use std::fs::read_to_string;
         use std::path::Path;
@@ -765,34 +766,246 @@ pub(crate) fn dispatch_mvhdl(a: &crate::cli::MvhdlArgs) -> ! {
                 format!("read {input}: {e}", input = &a.input),
             )
         })?;
-        let scanned = scan(&src)
-            .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("vhdl scan: {e:?}")))?;
 
-        if a.json {
-            println!("{}", serde_json::to_string_pretty(&scanned).unwrap());
-        } else {
-            println!("VHDL scan: {}", &a.input);
-            println!("  Entities: {}", scanned.entities.len());
-            for e in &scanned.entities {
-                println!("    - {} (line {})", e.name, e.line);
-                for g in &e.generics {
-                    println!("      generic {}: {}", g.name, g.type_name);
-                }
-                for p in &e.ports {
-                    println!("      port {}: {} {}", p.name, p.mode, p.type_name);
+        if a.ast {
+            // Parser lengkap: hasil AST dari parse_vhdl.
+            // ParseError bawa line + column; pindahkan ke Diagnostic.source_snippet
+            // supaya TerminalEmitter render ┌─ file:line:col + baris sumber + caret ^.
+            let nodes = parse_vhdl(&src).map_err(|e| {
+                let (code, message, line, column) = match &e {
+                    mivon_vhdl::parser::ParseError::UnexpectedToken {
+                        expected,
+                        found,
+                        line,
+                        column,
+                    } => (
+                        DiagCode::UnexpectedToken,
+                        format!(
+                            "vhdl parse: unexpected token: expected {expected}, found {found}"
+                        ),
+                        *line,
+                        *column,
+                    ),
+                    mivon_vhdl::parser::ParseError::UnexpectedEof { line, column } => {
+                        (DiagCode::InvalidSyntax, "vhdl parse: unexpected end of file".to_string(), *line, *column)
+                    }
+                    mivon_vhdl::parser::ParseError::InvalidSyntax {
+                        message,
+                        line,
+                        column,
+                    } => (
+                        DiagCode::InvalidSyntax,
+                        format!("vhdl parse: {message}"),
+                        *line,
+                        *column,
+                    ),
+                };
+                let source_line = src
+                    .lines()
+                    .nth(line.saturating_sub(1))
+                    .unwrap_or("")
+                    .trim_end();
+                let diag =
+                    Diagnostic::new(DiagLevel::Error, code, message)
+                        .with_source_snippet(SourceSnippet::new(
+                            &a.input,
+                            line,
+                            column,
+                            source_line,
+                        ));
+                SimError::from_parse_diagnostic(diag)
+            })?;
+            println!("VHDL AST: {}", &a.input);
+            println!("  Nodes: {}", nodes.len());
+            for node in &nodes {
+                println!("    {:?}", node);
+            }
+        } else if a.ir {
+            // Elaborasi sederhana: AST → IR ringkasan (tanpa dependensi ke
+            // mivon-elaboration::vhdl yang masih dalam tahap refactor).
+            let nodes = parse_vhdl(&src).map_err(|e| {
+                let (code, message, line, column) = match &e {
+                    mivon_vhdl::parser::ParseError::UnexpectedToken {
+                        expected,
+                        found,
+                        line,
+                        column,
+                    } => (
+                        DiagCode::UnexpectedToken,
+                        format!(
+                            "vhdl parse: unexpected token: expected {expected}, found {found}"
+                        ),
+                        *line,
+                        *column,
+                    ),
+                    mivon_vhdl::parser::ParseError::UnexpectedEof { line, column } => {
+                        (DiagCode::InvalidSyntax, "vhdl parse: unexpected end of file".to_string(), *line, *column)
+                    }
+                    mivon_vhdl::parser::ParseError::InvalidSyntax {
+                        message,
+                        line,
+                        column,
+                    } => (
+                        DiagCode::InvalidSyntax,
+                        format!("vhdl parse: {message}"),
+                        *line,
+                        *column,
+                    ),
+                };
+                let source_line = src
+                    .lines()
+                    .nth(line.saturating_sub(1))
+                    .unwrap_or("")
+                    .trim_end();
+                let diag =
+                    Diagnostic::new(DiagLevel::Error, code, message)
+                        .with_source_snippet(SourceSnippet::new(
+                            &a.input,
+                            line,
+                            column,
+                            source_line,
+                        ));
+                SimError::from_parse_diagnostic(diag)
+            })?;
+
+            println!("VHDL IR: {}", &a.input);
+
+            // Hitung statistik IR sederhana dari AST.
+            let mut module_count = 0usize;
+            let mut total_signals = 0usize;
+            let mut total_ports = 0usize;
+            let mut total_processes = 0usize;
+            let mut total_instances = 0usize;
+            let mut total_generates = 0usize;
+
+            for node in &nodes {
+                match node {
+                    mivon_vhdl::parser::VhdlNode::Entity { name, generics, ports, .. } => {
+                        module_count += 1;
+                        total_ports += ports.len();
+                        println!("  Module: {} (entity)", name);
+                        println!("    Generics: {}", generics.len());
+                        println!("    Ports: {}", ports.len());
+                        for p in ports {
+                            println!("      port {}: {} {}", p.name, p.mode, p.type_name);
+                        }
+                    }
+                    mivon_vhdl::parser::VhdlNode::Architecture {
+                        name,
+                        entity_name,
+                        declarative_items,
+                        statements,
+                        ..
+                    } => {
+                        println!("  Architecture: {} of {}", name, entity_name);
+                        for item in declarative_items {
+                            match item {
+                                mivon_vhdl::parser::VhdlDeclItem::Signal(sig) => {
+                                    total_signals += 1;
+                                    println!(
+                                        "    signal {}: {}",
+                                        sig.name, sig.type_name
+                                    );
+                                }
+                                mivon_vhdl::parser::VhdlDeclItem::Component(comp) => {
+                                    println!(
+                                        "    component {}: {} port(s)",
+                                        comp.name,
+                                        comp.ports.len()
+                                    );
+                                }
+                                _ => {}
+                            }
+                        }
+                        for stmt in statements {
+                            match stmt {
+                                mivon_vhdl::parser::VhdlStmt::Process { label, .. } => {
+                                    total_processes += 1;
+                                    println!(
+                                        "    process {:?}",
+                                        label.as_deref().unwrap_or("<anon>")
+                                    );
+                                }
+                                mivon_vhdl::parser::VhdlStmt::Instance { label, .. } => {
+                                    total_instances += 1;
+                                    println!("    instance: {}", label);
+                                }
+                                mivon_vhdl::parser::VhdlStmt::Generate { label, .. } => {
+                                    total_generates += 1;
+                                    println!("    generate {:?}", label);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    mivon_vhdl::parser::VhdlNode::Package { name, items, .. } => {
+                        println!("  Package: {} ({} items)", name, items.len());
+                    }
+                    mivon_vhdl::parser::VhdlNode::Configuration { name, .. } => {
+                        println!("  Configuration: {}", name);
+                    }
+                    mivon_vhdl::parser::VhdlNode::PackageBody { name, .. } => {
+                        println!("  Package Body: {}", name);
+                    }
                 }
             }
-            println!("  Architectures: {}", scanned.architectures.len());
-            for a_ in &scanned.architectures {
-                println!("    - {} of {} (line {})", a_.name, a_.entity, a_.line);
-                for s in &a_.signals {
-                    println!("      signal {}: {}", s.name, s.type_name);
+            println!("  Summary: {} module(s), {} signal(s), {} port(s), {} process(es), {} instance(s), {} generate(s)",
+                module_count, total_signals, total_ports, total_processes, total_instances, total_generates);
+        } else {
+            // Scan kasar: hasil VhdlScan
+            let scanned = scan(&src).map_err(|e| {
+                let (code, message, line, column) = match &e {
+                    mivon_vhdl::VhdlScanError::Unterminated { name, line, column } => {
+                        (
+                            DiagCode::InvalidSyntax,
+                            format!("vhdl scan: unterminated {name}"),
+                            *line,
+                            *column,
+                        )
+                    }
+                };
+                let source_line = src
+                    .lines()
+                    .nth(line.saturating_sub(1))
+                    .unwrap_or("")
+                    .trim_end();
+                let diag =
+                    Diagnostic::new(DiagLevel::Error, code, message)
+                        .with_source_snippet(SourceSnippet::new(
+                            &a.input,
+                            line,
+                            column,
+                            source_line,
+                        ));
+                SimError::from_parse_diagnostic(diag)
+            })?;
+
+            if a.json {
+                println!("{}", serde_json::to_string_pretty(&scanned).unwrap());
+            } else {
+                println!("VHDL scan: {}", &a.input);
+                println!("  Entities: {}", scanned.entities.len());
+                for e in &scanned.entities {
+                    println!("    - {} (line {})", e.name, e.line);
+                    for g in &e.generics {
+                        println!("      generic {}: {}", g.name, g.type_name);
+                    }
+                    for p in &e.ports {
+                        println!("      port {}: {} {}", p.name, p.mode, p.type_name);
+                    }
                 }
-                for c in &a_.components {
-                    println!("      component {} (line {})", c.name, c.line);
-                }
-                for p in &a_.processes {
-                    println!("      process {:?} (line {})", p.label, p.line);
+                println!("  Architectures: {}", scanned.architectures.len());
+                for a_ in &scanned.architectures {
+                    println!("    - {} of {} (line {})", a_.name, a_.entity, a_.line);
+                    for s in &a_.signals {
+                        println!("      signal {}: {}", s.name, s.type_name);
+                    }
+                    for c in &a_.components {
+                        println!("      component {} (line {})", c.name, c.line);
+                    }
+                    for p in &a_.processes {
+                        println!("      process {:?} (line {})", p.label, p.line);
+                    }
                 }
             }
         }
