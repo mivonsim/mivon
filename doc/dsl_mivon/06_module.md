@@ -631,6 +631,108 @@ Parameter bisa berupa tipe (`type T = logic[8]`) atau nilai (`WIDTH : int = 8`).
 Parameter interface dapat digunakan dalam tipe sig dan port di dalam body
 interface (mis. `logic[WIDTH-1:0]`).
 
+## 6.11 Virtual Interface (IEEE 1800 §25.5)
+
+Virtual interface adalah referensi ke interface instance yang sudah ada.
+Digunakan untuk menghubungkan variabel virtual ke instance interface konkret
+dalam testbench:
+
+```mv
+interface axi_lite {
+    in  clk : bit
+    in  rst_n : bit
+    sig awaddr : logic[31:0]
+    sig awvalid : bit
+    sig awready : bit
+    modport master {
+        in  clk, rst_n
+        out awaddr, awvalid
+        in  awready
+    }
+}
+
+module dut {
+    in  clk, rst_n : bit
+    in  awaddr : logic[31:0]
+    in  awvalid : bit
+    out awready : bit
+
+    reg awready : bit
+
+    seq(clk, rst_n) {
+        if (!rst_n) {
+            awready <= 0
+        } else {
+            awready <= awvalid
+        }
+    }
+}
+
+module tb {
+    sig clk, rst_n : bit
+    sig awaddr : logic[31:0]
+    sig awvalid : bit
+    sig awready : bit
+
+    virtual interface vif : axi_lite [master]
+
+    inst dut u_dut (
+        .clk(clk),
+        .rst_n(rst_n),
+        .awaddr(awaddr),
+        .awvalid(awvalid),
+        .awready(awready)
+    )
+
+    initial {
+        clk = 0
+        rst_n = 0
+        #20
+        rst_n = 1
+        #10
+        awaddr = 16'h1234
+        awvalid = 1
+        #10
+        $display("VIRTUAL_IF_OK awaddr=%0h awvalid=%d awready=%d",
+            awaddr, awvalid, awready)
+        $finish
+    }
+
+    initial {
+        clk = 0
+        forever #5 clk = ~clk
+    }
+}
+```
+
+Emisi SV:
+
+```systemverilog
+interface axi_lite (...);
+    ...
+endinterface
+
+module dut (...);
+    ...
+endmodule
+
+module tb;
+    ...
+    virtual interface vif : axi_lite [master];
+
+    dut u_dut (...);
+    ...
+endmodule
+```
+
+Aturan:
+- `virtual interface nama : tipe_interface [modport];` — `tipe_interface`
+  adalah nama interface yang sudah dideklarasikan, `modport` opsional
+  untuk memilih subset port.
+- `virtual interface` hanya boleh diinisialisasi lewat assignment
+  (`vif = nama_interface_instance`) sebelum digunakan.
+- Tidak bisa diinstansiasi ulang — hanya satu rujukan ke interface instance.
+
 ## 6.11 Clocking Block (SV LRM §14)
 
 Clocking block digunakan untuk sinkronisasi testbench terhadap clock. Input

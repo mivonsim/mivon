@@ -34,6 +34,8 @@ pub enum Tok {
     Enum,
     Union,
     Interface,
+    /// IEEE 1800 §25.5: `virtual interface` — virtual interface declaration.
+    Virtual,
     Modport,
     In,
     Out,
@@ -272,6 +274,7 @@ fn keyword(s: &str) -> Option<Tok> {
         "enum" => Tok::Enum,
         "union" => Tok::Union,
         "interface" => Tok::Interface,
+        "virtual" => Tok::Virtual,
         "modport" => Tok::Modport,
         "in" => Tok::In,
         "out" => Tok::Out,

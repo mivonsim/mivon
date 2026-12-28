@@ -664,6 +664,7 @@ fn collect_file_refs(file: &ast::MvFile, out: &mut Vec<String>) {
                 MItem::Defparam { value, .. } => {
                     collect_expr_refs(value, out);
                 }
+                MItem::VirtualInterface { .. } => {}
                 MItem::Use { pkg, .. } => out.push(pkg.clone()),
                 MItem::Seq(_, body)
                 | MItem::Comb(body)
@@ -902,6 +903,7 @@ fn collect_mitem_refs(item: &crate::ast::MItem, out: &mut Vec<String>) {
         MItem::Defparam { value, .. } => {
             collect_expr_refs(value, out);
         }
+        MItem::VirtualInterface { .. } => {}
         MItem::ClockingBlock { .. } => {}
         MItem::Use { pkg, .. } => out.push(pkg.clone()),
         MItem::Timescale { .. } => {}

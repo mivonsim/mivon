@@ -979,6 +979,18 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
         } => {
             b.line(indent, &format!("defparam {} = {}", path, print_expr(value)));
         }
+        MItem::VirtualInterface {
+            iface_type, modport, vif_name, ..
+        } => {
+            let mp = modport
+                .as_ref()
+                .map(|m| format!(" [{m}]"))
+                .unwrap_or_default();
+            b.line(
+                indent,
+                &format!("virtual interface {} : {}{};", vif_name, iface_type, mp),
+            );
+        }
         MItem::Use { pkg, item } => b.line(indent, &format!("use {pkg}::{item}")),
         MItem::Timescale {
             unit, precision, ..

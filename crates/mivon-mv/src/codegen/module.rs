@@ -229,6 +229,22 @@ pub(crate) fn emit_module_kw(out: &mut String, m: &Module, kw: &str, iface_names
                     &format!("defparam {} = {};", path, emit_expr(value)),
                 );
             }
+            MItem::VirtualInterface {
+                iface_type, modport, vif_name, ..
+            } => {
+                let mp = modport
+                    .as_ref()
+                    .map(|m| format!(" [{m}]"))
+                    .unwrap_or_default();
+                line(
+                    out,
+                    1,
+                    &format!(
+                        "virtual interface {} : {}{};",
+                        vif_name, iface_type, mp
+                    ),
+                );
+            }
             MItem::Const {
                 name, ty, value, ..
             } => {
@@ -614,6 +630,22 @@ pub(crate) fn emit_module_item_at(
                 out,
                 indent,
                 &format!("defparam {} = {};", path, emit_expr(value)),
+            );
+        }
+        MItem::VirtualInterface {
+            iface_type, modport, vif_name, ..
+        } => {
+            let mp = modport
+                .as_ref()
+                .map(|m| format!(" [{m}]"))
+                .unwrap_or_default();
+            line(
+                out,
+                indent,
+                &format!(
+                    "virtual interface {} : {}{};",
+                    vif_name, iface_type, mp
+                ),
             );
         }
         MItem::Const {

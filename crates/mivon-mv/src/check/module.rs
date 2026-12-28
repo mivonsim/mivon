@@ -332,6 +332,9 @@ fn check_module_item<'a>(
         // `defparam path = value;` — parameter override (IEEE 1800 §13.4).
         // Divalidasi di atas (check_module_item_level).
         MItem::Defparam { .. } => Ok(()),
+        // `virtual interface vif : iface [modport];` — tidak ada semantik
+        // untuk divalidasi di sini.
+        MItem::VirtualInterface { .. } => Ok(()),
         MItem::Sig {
             names, ty, init, ..
         }

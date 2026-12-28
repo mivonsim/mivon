@@ -1037,6 +1037,16 @@ pub enum MItem {
         line: usize,
         col: usize,
     },
+    /// `virtual interface vif_name : iface_type [modport];` — virtual
+    /// interface (IEEE 1800 §25.5). Menghubungkan variabel virtual interface
+    /// ke instance interface aktual melalui modport.
+    VirtualInterface {
+        iface_type: String,
+        modport: Option<String>,
+        vif_name: String,
+        line: usize,
+        col: usize,
+    },
 }
 
 /// Item dalam clocking block: `input sig #delay`, `output sig #delay`,

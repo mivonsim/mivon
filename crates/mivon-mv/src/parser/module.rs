@@ -274,6 +274,29 @@ impl Parser {
 
     pub(crate) fn parse_module_item(&mut self) -> Result<MItem, MvError> {
         match self.peek().clone() {
+            Tok::Virtual => {
+                self.advance();
+                self.expect(&Tok::Interface)?;
+                let (l, c) = self.pos_line();
+                let iface_name = self.expect_ident()?;
+                self.expect(&Tok::Colon)?;
+                let iface_type = self.expect_ident()?;
+                let modport = if self.eat(&Tok::LBrack) {
+                    let m = self.expect_ident()?;
+                    self.expect(&Tok::RBrack)?;
+                    Some(m)
+                } else {
+                    None
+                };
+                self.expect(&Tok::Semi)?;
+                Ok(MItem::VirtualInterface {
+                    iface_type,
+                    modport,
+                    vif_name: iface_name,
+                    line: l,
+                    col: c,
+                })
+            }
             Tok::In | Tok::Out | Tok::Inout => {
                 let (l, c) = self.pos_line();
                 let dir = match self.peek().clone() {
