@@ -201,6 +201,7 @@ pub(crate) fn check_expr<'a>(
     }
     match e {
         Expr::Int(_) | Expr::Real(_) | Expr::Fill(_) | Expr::Str(_) => {}
+        Expr::StreamingConcat { .. } => {}
         Expr::Sized(Some(w), base, digits, l, c) => {
             // E2006: literal melebihi lebar
             if let Some(v) = sized_value(*base, digits) {
@@ -894,6 +895,7 @@ pub(crate) fn expr_width(e: &Expr, ctx: &Ctx, scope: &Scope, depth: usize) -> Op
     }
     match e {
         Expr::Int(v) => Some(bit_len(*v)),
+        Expr::StreamingConcat { .. } => None,
         Expr::Sized(Some(w), ..) => Some(*w),
         Expr::Sized(None, ..) => None,
         Expr::Real(_) | Expr::Fill(_) | Expr::Str(_) => None,

@@ -636,6 +636,36 @@ impl Parser {
                     }
                     self.advance();
                     let rhs = self.parse_expr(prec + 1)?;
+                    // Streaming concatenation: `{a, b} >> n` or `n << {a, b}`
+                    // (IEEE 1800 §11.10). Deteksi ketika satu sisi adalah
+                    // `Concat` dan yang lainnya integer literal.
+                    if matches!(op, BinaryOp::Shl | BinaryOp::Shr) {
+                        // Streaming concatenation: `{a, b} >> n` or `n << {a, b}`
+                        // requires the non-Concat side to be a constant literal.
+                        let stream_concat = if matches!(&lhs, Expr::Concat(_)) && matches!(&rhs, Expr::Value(_)) {
+                            Some((
+                                "<<".to_string(),
+                                Some(Box::new(rhs.clone())),
+                                match &lhs { Expr::Concat(slices) => slices.clone(), _ => unreachable!() },
+                            ))
+                        } else if matches!(&rhs, Expr::Concat(_)) && matches!(&lhs, Expr::Value(_)) {
+                            Some((
+                                ">>".to_string(),
+                                Some(Box::new(lhs.clone())),
+                                match &rhs { Expr::Concat(slices) => slices.clone(), _ => unreachable!() },
+                            ))
+                        } else {
+                            None
+                        };
+                        if let Some((op_str, slice_size, slices)) = stream_concat {
+                            lhs = Expr::StreamingConcat {
+                                op: op_str,
+                                slice_size,
+                                slices,
+                            };
+                            continue;
+                        }
+                    }
                     lhs = Expr::BinaryOp {
                         op,
                         lhs: Box::new(lhs),

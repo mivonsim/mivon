@@ -83,6 +83,13 @@ pub enum Expr {
     },
     /// Binary `a + b`, `a && b`, `a == b`, `a <= b` ...
     Binary(String, Box<Expr>, Box<Expr>),
+    /// Streaming concatenation `{a, b} >> n` / `n << {a, b}` (IEEE 1800 §11.10).
+    /// `op` = ">>" or "<<", `slice_size` = n (bit count), `slices` = [a, b].
+    StreamingConcat {
+        op: String,
+        slice_size: Box<Expr>,
+        slices: Vec<Expr>,
+    },
     /// Ternary `c ? a : b`
     Ternary(Box<Expr>, Box<Expr>, Box<Expr>),
     /// Call `$display(...)`, `clog2(...)`, `pkg::func(...)`.

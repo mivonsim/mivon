@@ -1316,7 +1316,7 @@ impl Lexer {
                             self.advance();
                             Token::ShlAssign
                         } else {
-                            Token::Shl
+                            Token::Sshl
                         }
                     } else if self.peek() == Some('=') {
                         self.advance();
@@ -1356,7 +1356,7 @@ impl Lexer {
                             self.advance();
                             Token::ShrAssign
                         } else {
-                            Token::Shr
+                            Token::Sshr
                         }
                     } else if self.peek() == Some('=') {
                         self.advance();

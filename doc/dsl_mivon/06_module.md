@@ -279,6 +279,8 @@ Aturan:
 | `sig += expr` (F36) | `sig += expr;` — compound `+= -= *= /= %= <<= >>= &= |= ^=` |
 | `sig <<<= expr` (F36) | `sig <<<= expr;` — streaming left-shift assign (IEEE 1800 §11.10) |
 | `sig >>>= expr` (F36) | `sig >>>= expr;` — streaming right-shift assign (IEEE 1800 §11.10) |
+| `{a, b} >> n` (F36) | `{a, b} >> n;` — streaming concatenation unpack (IEEE 1800 §11.10): n bits dari kanan stream {a, b} di-unpack ke {a, b} dari kanan |
+| `n << {a, b}` (F36) | `n << {a, b};` — streaming concatenation pack (IEEE 1800 §11.10): n bits dari stream di-pack ke {a, b} dari kiri |
 | `sig++` / `sig--` (F36) | `sig++;` / `sig--;` — postfix |
 | `++sig` / `--sig` (F37) | `++sig;` / `--sig;` — prefix |
 | `j = ++sig` (F37) | `j = ++sig;` — prefix di RHS: nilai `sig+1` |

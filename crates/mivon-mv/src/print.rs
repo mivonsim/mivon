@@ -167,6 +167,17 @@ pub fn print_expr(e: &Expr) -> String {
             }
         }
         Expr::Binary(op, l, r) => format!("{} {} {}", wrap(l), op, wrap(r)),
+        Expr::StreamingConcat { op, slice_size, slices } => {
+            let sl: Vec<String> = slices.iter().map(wrap).collect();
+            let ss = wrap(slice_size);
+            if op == ">>" {
+                // {a, b} >> n
+                format!("{{{}}} {}", sl.join(", "), ss)
+            } else {
+                // n << {a, b}
+                format!("{} {{{}}}", ss, sl.join(", "))
+            }
+        }
         Expr::Ternary(c, t, f) => format!("{} ? {} : {}", wrap(c), wrap(t), wrap(f)),
         Expr::Call(name, args, ..) => {
             let a: Vec<String> = args.iter().map(wrap).collect();
