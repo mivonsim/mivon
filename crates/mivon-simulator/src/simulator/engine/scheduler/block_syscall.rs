@@ -1155,6 +1155,13 @@ impl SimulationEngine {
                 }
                 Ok(true)
             }
+            "readmemh" | "readmemb" => {
+                // Handled in evaluate_syscall (lines 99-234) with proper error
+                // handling and read_hex_file/read_bin_file support (@addr,
+                // multi-value, # comments). Return Ok(false) so evaluate_syscall
+                // continues to the real handler instead of returning early.
+                Ok(false)
+            }
             "assign" => {
                 // $assign(sig, value) — procedural continuous assignment.
                 // Override nilai signal; write berikutnya ditekan sampai $deassign
