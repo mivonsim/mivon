@@ -1156,10 +1156,7 @@ impl SimulationEngine {
                 Ok(true)
             }
             "readmemh" | "readmemb" => {
-                // Handled in evaluate_syscall (lines 99-234) with proper error
-                // handling and read_hex_file/read_bin_file support (@addr,
-                // multi-value, # comments). Return Ok(false) so evaluate_syscall
-                // continues to the real handler instead of returning early.
+                // Handled in expr.rs as Expr::SysFunc (evaluated as expression).
                 Ok(false)
             }
             "assign" => {

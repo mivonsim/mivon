@@ -303,6 +303,77 @@ impl SimulationEngine {
                     Ok(LogicVec::from_u64(val, 32))
                 }
             }
+            "$readmemh" | "$readmemb" => {
+                // $readmemh("file", mem [, start [, end]]) / $readmemb — LRM 1800 §20.9.
+                // Membaca nilai heksadesimal/biner dari file ke memori.
+                if args.is_empty() {
+                    return Ok(LogicVec::from_u64(0, 32));
+                }
+                let fname = match args.first() {
+                    Some(IrExpr::String(s)) => s.clone(),
+                    _ => return Ok(LogicVec::from_u64(0, 32)),
+                };
+                let target = args.get(1).and_then(|a| {
+                    if let IrExpr::Signal(id, _) = a {
+                        Some(*id)
+                    } else {
+                        None
+                    }
+                });
+                let start_addr = args
+                    .get(2)
+                    .and_then(|a| self.evaluate_expr(a).ok().map(|v| v.to_u64() as usize))
+                    .unwrap_or(0);
+                let end_addr = args
+                    .get(3)
+                    .and_then(|a| self.evaluate_expr(a).ok().map(|v| v.to_u64() as usize));
+                let content = match std::fs::read_to_string(&fname) {
+                    Ok(c) => c,
+                    Err(_) => return Ok(LogicVec::from_u64(0, 32)),
+                };
+                let (sid, elem_w) = match target.and_then(|sid| {
+                    self.design.top.signals.get(sid).map(|si| (sid, si.elem_width.max(1)))
+                }) {
+                    Some((sid, width)) => (sid, width),
+                    None => return Ok(LogicVec::from_u64(0, 32)),
+                };
+                let mut packed = self.state.read_signal(sid).clone();
+                let mut count: usize = 0;
+                for line in content.lines() {
+                    let line = line.trim();
+                    if line.is_empty() || line.starts_with("//") {
+                        continue;
+                    }
+                    let val_str = line.split("//").next().unwrap_or("").trim();
+                    if val_str.is_empty() {
+                        continue;
+                    }
+                    let addr = start_addr + count;
+                    if let Some(end) = end_addr {
+                        if addr > end {
+                            break;
+                        }
+                    }
+                    let val = if name == "readmemb" {
+                        u64::from_str_radix(val_str, 2).unwrap_or(0)
+                    } else {
+                        u64::from_str_radix(val_str, 16).unwrap_or(0)
+                    };
+                    let base = addr * elem_w as usize;
+                    for b in 0..elem_w as usize {
+                        if base + b < packed.bits.len() {
+                            packed.bits[base + b] = if (val >> b) & 1 == 1 {
+                                LogicVal::One
+                            } else {
+                                LogicVal::Zero
+                            };
+                        }
+                    }
+                    count += 1;
+                }
+                self.state.write_signal(sid, packed);
+                Ok(LogicVec::from_u64(count as u64, 32))
+            }
             "$dist_uniform" | "$dist_normal" | "$dist_exponential" | "$dist_poisson"
             | "$dist_chi_square" | "$dist_t" | "$dist_erlang" => {
                 // Distribusi statistik Verilog (LRM 1364-2005 §17.9).
