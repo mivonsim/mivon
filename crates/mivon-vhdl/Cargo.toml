@@ -6,3 +6,4 @@ description = "VHDL front-end stub (LANG-01): entity/architecture scanner"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"

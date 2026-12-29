@@ -817,12 +817,75 @@ pub(crate) fn dispatch_mvhdl(a: &crate::cli::MvhdlArgs) -> ! {
             })?;
             println!("VHDL AST: {}", &a.input);
             println!("  Nodes: {}", nodes.len());
-            for node in &nodes {
-                println!("    {:?}", node);
+            if a.json {
+                let mut nodes_json = Vec::new();
+                for node in &nodes {
+                    match node {
+                        mivon_vhdl::parser::VhdlNode::Entity { name, generics, ports, line } => {
+                            nodes_json.push(serde_json::json!({
+                                "type": "entity",
+                                "name": name,
+                                "line": line,
+                                "generics": generics.iter().map(|g| serde_json::json!({
+                                    "name": g.name,
+                                    "type_name": g.type_name,
+                                    "default_value": g.default_value,
+                                })).collect::<Vec<_>>(),
+                                "ports": ports.iter().map(|p| serde_json::json!({
+                                    "name": p.name,
+                                    "mode": p.mode,
+                                    "type_name": p.type_name,
+                                })).collect::<Vec<_>>(),
+                            }));
+                        }
+                        mivon_vhdl::parser::VhdlNode::Architecture { name, entity_name, declarative_items, statements, line } => {
+                            nodes_json.push(serde_json::json!({
+                                "type": "architecture",
+                                "name": name,
+                                "entity_name": entity_name,
+                                "line": line,
+                                "declarative_items": declarative_items.len(),
+                                "statements": statements.len(),
+                            }));
+                        }
+                        mivon_vhdl::parser::VhdlNode::Package { name, items, line } => {
+                            nodes_json.push(serde_json::json!({
+                                "type": "package",
+                                "name": name,
+                                "line": line,
+                                "items": items.len(),
+                            }));
+                        }
+                        mivon_vhdl::parser::VhdlNode::PackageBody { name, items, line } => {
+                            nodes_json.push(serde_json::json!({
+                                "type": "package_body",
+                                "name": name,
+                                "line": line,
+                                "items": items.len(),
+                            }));
+                        }
+                        mivon_vhdl::parser::VhdlNode::Configuration { name, entity_name, line } => {
+                            nodes_json.push(serde_json::json!({
+                                "type": "configuration",
+                                "name": name,
+                                "entity_name": entity_name,
+                                "line": line,
+                            }));
+                        }
+                    }
+                }
+                let output = serde_json::json!({
+                    "file": a.input,
+                    "nodes": nodes_json,
+                });
+                println!("{}", serde_json::to_string_pretty(&output).unwrap());
+            } else {
+                for node in &nodes {
+                    println!("    {:?}", node);
+                }
             }
         } else if a.ir {
-            // Elaborasi sederhana: AST → IR ringkasan (tanpa dependensi ke
-            // mivon-elaboration::vhdl yang masih dalam tahap refactor).
+            // Elaborasi: AST → IR via VhdlElaborator (mivon-elaboration).
             let nodes = parse_vhdl(&src).map_err(|e| {
                 let (code, message, line, column) = match &e {
                     mivon_vhdl::parser::ParseError::UnexpectedToken {
@@ -868,89 +931,60 @@ pub(crate) fn dispatch_mvhdl(a: &crate::cli::MvhdlArgs) -> ! {
                 SimError::from_parse_diagnostic(diag)
             })?;
 
-            println!("VHDL IR: {}", &a.input);
-
-            // Hitung statistik IR sederhana dari AST.
-            let mut module_count = 0usize;
-            let mut total_signals = 0usize;
-            let mut total_ports = 0usize;
-            let mut total_processes = 0usize;
-            let mut total_instances = 0usize;
-            let mut total_generates = 0usize;
-
-            for node in &nodes {
-                match node {
-                    mivon_vhdl::parser::VhdlNode::Entity { name, generics, ports, .. } => {
-                        module_count += 1;
-                        total_ports += ports.len();
-                        println!("  Module: {} (entity)", name);
-                        println!("    Generics: {}", generics.len());
-                        println!("    Ports: {}", ports.len());
-                        for p in ports {
-                            println!("      port {}: {} {}", p.name, p.mode, p.type_name);
+            use mivon_elaboration::elaborator::vhdl::elaborate_vhdl as elaborate_vhdl_ir;
+            match elaborate_vhdl_ir(nodes) {
+                Ok(design) => {
+                    if a.json {
+                        // JSON output of IR design summary
+                        let mut modules_json = Vec::new();
+                        for (name, module) in &design.modules {
+                            modules_json.push(serde_json::json!({
+                                "name": name,
+                                "signals": module.signals.len(),
+                                "inputs": module.inputs.len(),
+                                "outputs": module.outputs.len(),
+                                "inouts": module.inouts.len(),
+                                "processes": module.processes.len(),
+                                "sub_instances": module.sub_instances.len(),
+                            }));
                         }
-                    }
-                    mivon_vhdl::parser::VhdlNode::Architecture {
-                        name,
-                        entity_name,
-                        declarative_items,
-                        statements,
-                        ..
-                    } => {
-                        println!("  Architecture: {} of {}", name, entity_name);
-                        for item in declarative_items {
-                            match item {
-                                mivon_vhdl::parser::VhdlDeclItem::Signal(sig) => {
-                                    total_signals += 1;
-                                    println!(
-                                        "    signal {}: {}",
-                                        sig.name, sig.type_name
-                                    );
-                                }
-                                mivon_vhdl::parser::VhdlDeclItem::Component(comp) => {
-                                    println!(
-                                        "    component {}: {} port(s)",
-                                        comp.name,
-                                        comp.ports.len()
-                                    );
-                                }
-                                _ => {}
+                        let output = serde_json::json!({
+                            "file": a.input,
+                            "modules": modules_json,
+                            "summary": {
+                                "module_count": design.modules.len(),
+                                "total_signals": design.modules.values().map(|m| m.signals.len()).sum::<usize>(),
+                                "total_processes": design.modules.values().map(|m| m.processes.len()).sum::<usize>(),
+                                "total_instances": design.modules.values().map(|m| m.sub_instances.len()).sum::<usize>(),
                             }
+                        });
+                        println!("{}", serde_json::to_string_pretty(&output).unwrap());
+                    } else {
+                        println!("VHDL IR: {}", &a.input);
+                        println!("  Modules: {}", design.modules.len());
+                        for (name, module) in &design.modules {
+                            println!("    Module: {}", name);
+                            println!("      Signals: {}", module.signals.len());
+                            println!("      Inputs: {}", module.inputs.len());
+                            println!("      Outputs: {}", module.outputs.len());
+                            println!("      Inouts: {}", module.inouts.len());
+                            println!("      Processes: {}", module.processes.len());
+                            println!("      Sub-instances: {}", module.sub_instances.len());
                         }
-                        for stmt in statements {
-                            match stmt {
-                                mivon_vhdl::parser::VhdlStmt::Process { label, .. } => {
-                                    total_processes += 1;
-                                    println!(
-                                        "    process {:?}",
-                                        label.as_deref().unwrap_or("<anon>")
-                                    );
-                                }
-                                mivon_vhdl::parser::VhdlStmt::Instance { label, .. } => {
-                                    total_instances += 1;
-                                    println!("    instance: {}", label);
-                                }
-                                mivon_vhdl::parser::VhdlStmt::Generate { label, .. } => {
-                                    total_generates += 1;
-                                    println!("    generate {:?}", label);
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                    mivon_vhdl::parser::VhdlNode::Package { name, items, .. } => {
-                        println!("  Package: {} ({} items)", name, items.len());
-                    }
-                    mivon_vhdl::parser::VhdlNode::Configuration { name, .. } => {
-                        println!("  Configuration: {}", name);
-                    }
-                    mivon_vhdl::parser::VhdlNode::PackageBody { name, .. } => {
-                        println!("  Package Body: {}", name);
+                        let total_signals: usize = design.modules.values().map(|m| m.signals.len()).sum();
+                        let total_processes: usize = design.modules.values().map(|m| m.processes.len()).sum();
+                        let total_instances: usize = design.modules.values().map(|m| m.sub_instances.len()).sum();
+                        println!("  Summary: {} module(s), {} signal(s), {} process(es), {} instance(s)",
+                            design.modules.len(), total_signals, total_processes, total_instances);
                     }
                 }
+                Err(diags) => {
+                    for d in &diags {
+                        eprintln!("Elaborate error: {:?}", d);
+                    }
+                    std::process::exit(1);
+                }
             }
-            println!("  Summary: {} module(s), {} signal(s), {} port(s), {} process(es), {} instance(s), {} generate(s)",
-                module_count, total_signals, total_ports, total_processes, total_instances, total_generates);
         } else {
             // Scan kasar: hasil VhdlScan
             let scanned = scan(&src).map_err(|e| {

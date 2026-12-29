@@ -108,12 +108,18 @@ impl VhdlElaborator {
 
         // Elaborate generics
         for generic in generics {
-            self.elaborate_generic(generic)?;
+            Self::elaborate_generic(&mut self.type_map, generic)?;
         }
 
         // Elaborate ports
         for port in ports {
-            self.elaborate_port(port, &mut module)?;
+            Self::elaborate_port(
+                &mut self.signal_map,
+                &mut self.type_map,
+                &mut self.next_signal_id,
+                port,
+                &mut module,
+            )?;
         }
 
         // Register the module
@@ -124,18 +130,27 @@ impl VhdlElaborator {
     }
 
     /// Elaborate a generic declaration.
-    fn elaborate_generic(&mut self, generic: &VhdlGeneric) -> Result<(), Diagnostic> {
+    fn elaborate_generic(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        generic: &VhdlGeneric,
+    ) -> Result<(), Diagnostic> {
         // For now, just register the type
-        let width = self.get_type_width(&generic.type_name)?;
-        self.type_map.insert(generic.name.clone(), (width, false));
+        let width = Self::get_type_width_static(type_map, &generic.type_name)?;
+        type_map.insert(generic.name.clone(), (width, false));
         Ok(())
     }
 
     /// Elaborate a port declaration.
-    fn elaborate_port(&mut self, port: &VhdlPort, module: &mut IrModule) -> Result<(), Diagnostic> {
+    fn elaborate_port(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
+        port: &VhdlPort,
+        module: &mut IrModule,
+    ) -> Result<(), Diagnostic> {
         let port_name = Symbol::intern(&port.name);
-        let width = self.get_type_width(&port.type_name)?;
-        let is_signed = false; // VHDL types are typically unsigned unless specified
+        let width = Self::get_type_width_static(type_map, &port.type_name)?;
+        let is_signed = false;
 
         let kind = match port.mode.as_str() {
             "in" => SignalKind::Input,
@@ -147,9 +162,9 @@ impl VhdlElaborator {
         };
 
         let kind_for_match = kind.clone();
-        
-        let signal_id = self.next_signal_id;
-        self.next_signal_id += 1;
+
+        let signal_id = *next_signal_id;
+        *next_signal_id += 1;
 
         let signal_info = SignalInfo {
             name: port_name,
@@ -191,7 +206,7 @@ impl VhdlElaborator {
             _ => {}
         }
 
-        self.signal_map.insert(port.name.clone(), signal_id);
+        signal_map.insert(port.name.clone(), signal_id);
         Ok(())
     }
 
@@ -221,51 +236,67 @@ impl VhdlElaborator {
 
         // Process declarative items
         for item in declarative_items {
-            // Get mutable module reference for each item
-            // We need to do this in a block to limit the borrow scope
-            let result = {
-                let module = self.design.modules.get_mut(&module_name).unwrap();
-                self.elaborate_decl_item(item, module)
-            };
-            result?;
+            let module = self.design.modules.get_mut(&module_name).unwrap();
+            Self::elaborate_decl_item(
+                &mut self.signal_map,
+                &mut self.type_map,
+                &mut self.next_signal_id,
+                item,
+                module,
+            )?;
         }
 
         // Process statements
         for stmt in statements {
-            let result = {
-                let module = self.design.modules.get_mut(&module_name).unwrap();
-                self.elaborate_statement(stmt, module)
-            };
-            result?;
+            let module = self.design.modules.get_mut(&module_name).unwrap();
+            Self::elaborate_statement(
+                &mut self.signal_map,
+                &mut self.type_map,
+                &mut self.next_signal_id,
+                stmt,
+                module,
+            )?;
         }
 
         Ok(())
     }
 
     /// Elaborate a declarative item.
-    fn elaborate_decl_item(&mut self, item: &VhdlDeclItem, module: &mut IrModule) -> Result<(), Diagnostic> {
+    fn elaborate_decl_item(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
+        item: &VhdlDeclItem,
+        module: &mut IrModule,
+    ) -> Result<(), Diagnostic> {
         match item {
-            VhdlDeclItem::Signal(sig) => self.elaborate_signal(sig, module),
-            VhdlDeclItem::Variable(var) => self.elaborate_variable(var, module),
-            VhdlDeclItem::Constant(c) => self.elaborate_constant(c),
-            VhdlDeclItem::TypeDecl(td) => self.elaborate_type_decl(td),
-            VhdlDeclItem::SubtypeDecl(sd) => self.elaborate_subtype_decl(sd),
-            VhdlDeclItem::Component(c) => self.elaborate_component(c),
-            VhdlDeclItem::Function(f) => self.elaborate_function(f),
-            VhdlDeclItem::Procedure(p) => self.elaborate_procedure(p),
-            VhdlDeclItem::Attribute(a) => self.elaborate_attribute(a),
-            VhdlDeclItem::Alias(a) => self.elaborate_alias(a),
-            VhdlDeclItem::FileDecl(f) => self.elaborate_file_decl(f),
+            VhdlDeclItem::Signal(sig) => Self::elaborate_signal(signal_map, type_map, next_signal_id, sig, module),
+            VhdlDeclItem::Variable(var) => Self::elaborate_variable(type_map, var),
+            VhdlDeclItem::Constant(c) => Self::elaborate_constant(type_map, c),
+            VhdlDeclItem::TypeDecl(td) => Self::elaborate_type_decl(type_map, td),
+            VhdlDeclItem::SubtypeDecl(sd) => Self::elaborate_subtype_decl(type_map, sd),
+            VhdlDeclItem::Component(c) => Self::elaborate_component(type_map, c),
+            VhdlDeclItem::Function(f) => Self::elaborate_function(type_map, f),
+            VhdlDeclItem::Procedure(p) => Self::elaborate_procedure(type_map, p),
+            VhdlDeclItem::Attribute(a) => Self::elaborate_attribute(a),
+            VhdlDeclItem::Alias(a) => Self::elaborate_alias(a),
+            VhdlDeclItem::FileDecl(f) => Self::elaborate_file_decl(f),
         }
     }
 
     /// Elaborate a signal declaration.
-    fn elaborate_signal(&mut self, sig: &VhdlSignal, module: &mut IrModule) -> Result<(), Diagnostic> {
+    fn elaborate_signal(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
+        sig: &VhdlSignal,
+        module: &mut IrModule,
+    ) -> Result<(), Diagnostic> {
         let name = Symbol::intern(&sig.name);
-        let width = self.get_type_width(&sig.type_name)?;
+        let width = Self::get_type_width_static(type_map, &sig.type_name)?;
         
-        let signal_id = self.next_signal_id;
-        self.next_signal_id += 1;
+        let signal_id = *next_signal_id;
+        *next_signal_id += 1;
 
         let signal_info = SignalInfo {
             name,
@@ -299,26 +330,35 @@ impl VhdlElaborator {
         };
 
         module.signals.push(signal_info);
-        self.signal_map.insert(sig.name.clone(), signal_id);
+        signal_map.insert(sig.name.clone(), signal_id);
         Ok(())
     }
 
     /// Elaborate a variable declaration.
-    fn elaborate_variable(&mut self, var: &VhdlVariable, _module: &mut IrModule) -> Result<(), Diagnostic> {
-        let width = self.get_type_width(&var.type_name)?;
-        self.type_map.insert(var.name.clone(), (width, false));
+    fn elaborate_variable(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        var: &VhdlVariable,
+    ) -> Result<(), Diagnostic> {
+        let width = Self::get_type_width_static(type_map, &var.type_name)?;
+        type_map.insert(var.name.clone(), (width, false));
         Ok(())
     }
 
     /// Elaborate a constant declaration.
-    fn elaborate_constant(&mut self, c: &VhdlConstant) -> Result<(), Diagnostic> {
-        let width = self.get_type_width(&c.type_name)?;
-        self.type_map.insert(c.name.clone(), (width, false));
+    fn elaborate_constant(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        c: &VhdlConstant,
+    ) -> Result<(), Diagnostic> {
+        let width = Self::get_type_width_static(type_map, &c.type_name)?;
+        type_map.insert(c.name.clone(), (width, false));
         Ok(())
     }
 
     /// Elaborate a type declaration.
-    fn elaborate_type_decl(&mut self, td: &VhdlTypeDecl) -> Result<(), Diagnostic> {
+    fn elaborate_type_decl(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        td: &VhdlTypeDecl,
+    ) -> Result<(), Diagnostic> {
         // For now, just register the type
         let width = match &td.type_def {
             VhdlTypeDef::ScalarRange { left, right, direction } => {
@@ -331,83 +371,101 @@ impl VhdlElaborator {
                 }
             }
             VhdlTypeDef::Enum(values) => {
-                // Enum width = bits needed to represent all values
                 (values.len() as f64).log2().ceil() as usize
             }
             VhdlTypeDef::Record(fields) => {
-                fields.iter().map(|f| self.get_type_width(&f.type_name).unwrap_or(0)).sum()
+                fields.iter().map(|f| Self::get_type_width_static(type_map, &f.type_name).unwrap_or(0)).sum()
             }
             VhdlTypeDef::Array { index_type, element_type } => {
-                let index_width = self.get_type_width(index_type).unwrap_or(1);
-                let elem_width = self.get_type_width(element_type).unwrap_or(1);
+                let index_width = Self::get_type_width_static(type_map, index_type).unwrap_or(1);
+                let elem_width = Self::get_type_width_static(type_map, element_type).unwrap_or(1);
                 index_width * elem_width
             }
-            VhdlTypeDef::Access(_) => 64, // pointer
-            VhdlTypeDef::File(_) => 0, // file type
+            VhdlTypeDef::Access(_) => 64,
+            VhdlTypeDef::File(_) => 0,
         };
-        self.type_map.insert(td.name.clone(), (width, false));
+        type_map.insert(td.name.clone(), (width, false));
         Ok(())
     }
 
     /// Elaborate a subtype declaration.
-    fn elaborate_subtype_decl(&mut self, sd: &VhdlSubtypeDecl) -> Result<(), Diagnostic> {
-        let base_width = self.get_type_width(&sd.base_type)?;
-        self.type_map.insert(sd.name.clone(), (base_width, false));
+    fn elaborate_subtype_decl(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        sd: &VhdlSubtypeDecl,
+    ) -> Result<(), Diagnostic> {
+        let base_width = Self::get_type_width_static(type_map, &sd.base_type)?;
+        type_map.insert(sd.name.clone(), (base_width, false));
         Ok(())
     }
 
     /// Elaborate a component declaration.
-    fn elaborate_component(&mut self, c: &VhdlComponent) -> Result<(), Diagnostic> {
+    fn elaborate_component(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        c: &VhdlComponent,
+    ) -> Result<(), Diagnostic> {
         // For now, just register the component
         // In a full implementation, this would create a submodule
         for port in &c.ports {
-            let _ = self.get_type_width(&port.type_name)?;
+            let _ = Self::get_type_width_static(type_map, &port.type_name)?;
         }
         for generic in &c.generics {
-            self.elaborate_generic(generic)?;
+            Self::elaborate_generic(type_map, generic)?;
         }
         Ok(())
     }
 
     /// Elaborate a function declaration.
-    fn elaborate_function(&mut self, f: &VhdlSubprogram) -> Result<(), Diagnostic> {
+    fn elaborate_function(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        f: &VhdlSubprogram,
+    ) -> Result<(), Diagnostic> {
         if let Some(ret_type) = &f.return_type {
-            let _ = self.get_type_width(ret_type)?;
+            let _ = Self::get_type_width_static(type_map, ret_type)?;
         }
         for param in &f.parameters {
-            let _ = self.get_type_width(&param.type_name)?;
+            let _ = Self::get_type_width_static(type_map, &param.type_name)?;
         }
         Ok(())
     }
 
     /// Elaborate a procedure declaration.
-    fn elaborate_procedure(&mut self, p: &VhdlSubprogram) -> Result<(), Diagnostic> {
+    fn elaborate_procedure(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        p: &VhdlSubprogram,
+    ) -> Result<(), Diagnostic> {
         for param in &p.parameters {
-            let _ = self.get_type_width(&param.type_name)?;
+            let _ = Self::get_type_width_static(type_map, &param.type_name)?;
         }
         Ok(())
     }
 
     /// Elaborate an attribute declaration.
-    fn elaborate_attribute(&mut self, a: &VhdlAttribute) -> Result<(), Diagnostic> {
+    fn elaborate_attribute(_a: &VhdlAttribute) -> Result<(), Diagnostic> {
         Ok(())
     }
 
     /// Elaborate an alias declaration.
-    fn elaborate_alias(&mut self, a: &VhdlAlias) -> Result<(), Diagnostic> {
+    fn elaborate_alias(_a: &VhdlAlias) -> Result<(), Diagnostic> {
         Ok(())
     }
 
     /// Elaborate a file declaration.
-    fn elaborate_file_decl(&mut self, f: &VhdlFileDecl) -> Result<(), Diagnostic> {
+    fn elaborate_file_decl(_f: &VhdlFileDecl) -> Result<(), Diagnostic> {
         Ok(())
     }
 
     /// Elaborate a package.
     fn elaborate_package(&mut self, name: &str, items: &[VhdlDeclItem], line: usize) -> Result<(), Diagnostic> {
         let pkg_name = Symbol::intern(name);
+        let mut dummy_module = IrModule::default();
         for item in items {
-            self.elaborate_decl_item(item, &mut IrModule::default())?;
+            Self::elaborate_decl_item(
+                &mut self.signal_map,
+                &mut self.type_map,
+                &mut self.next_signal_id,
+                item,
+                &mut dummy_module,
+            )?;
         }
         Ok(())
     }
@@ -415,8 +473,15 @@ impl VhdlElaborator {
     /// Elaborate a package body.
     fn elaborate_package_body(&mut self, name: &str, items: &[VhdlDeclItem], line: usize) -> Result<(), Diagnostic> {
         let pkg_name = Symbol::intern(name);
+        let mut dummy_module = IrModule::default();
         for item in items {
-            self.elaborate_decl_item(item, &mut IrModule::default())?;
+            Self::elaborate_decl_item(
+                &mut self.signal_map,
+                &mut self.type_map,
+                &mut self.next_signal_id,
+                item,
+                &mut dummy_module,
+            )?;
         }
         Ok(())
     }
@@ -427,45 +492,51 @@ impl VhdlElaborator {
     }
 
     /// Elaborate a statement.
-    fn elaborate_statement(&mut self, stmt: &VhdlStmt, module: &mut IrModule) -> Result<(), Diagnostic> {
+    fn elaborate_statement(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
+        stmt: &VhdlStmt,
+        module: &mut IrModule,
+    ) -> Result<(), Diagnostic> {
         match stmt {
             VhdlStmt::Process { label, sensitivity, declarative_items, stmts, line } => {
-                self.elaborate_process(label.as_deref(), sensitivity, declarative_items, stmts, module, *line)
+                Self::elaborate_process(signal_map, type_map, next_signal_id, label.as_deref(), sensitivity, declarative_items, stmts, module, *line)
             }
             VhdlStmt::SignalAssign { target, value, line } => {
-                self.elaborate_signal_assign(target, value, module, *line)
+                Self::elaborate_signal_assign(target, value, module, *line)
             }
             VhdlStmt::VariableAssign { target, value, line } => {
-                self.elaborate_variable_assign(target, value, module, *line)
+                Self::elaborate_variable_assign(target, value, module, *line)
             }
             VhdlStmt::If { condition, then_stmts, elsif_branches, else_stmts, line } => {
-                self.elaborate_if(condition, then_stmts, elsif_branches, else_stmts, module, *line)
+                Self::elaborate_if(condition, then_stmts, elsif_branches, else_stmts, module, *line)
             }
             VhdlStmt::Case { expression, alternatives, line } => {
-                self.elaborate_case(expression, alternatives, module, *line)
+                Self::elaborate_case(expression, alternatives, module, *line)
             }
             VhdlStmt::Loop { label, stmts, line } => {
-                self.elaborate_loop(label.as_deref(), stmts, module, *line)
+                Self::elaborate_loop(label.as_deref(), stmts, module, *line)
             }
             VhdlStmt::ForLoop { label, parameter, range, stmts, line } => {
-                self.elaborate_for_loop(label.as_deref(), parameter, range, stmts, module, *line)
+                Self::elaborate_for_loop(label.as_deref(), parameter, range, stmts, module, *line)
             }
             VhdlStmt::Wait { sensitivity, condition, timeout, line } => {
-                self.elaborate_wait(sensitivity.as_deref(), condition.as_deref(), timeout.as_deref(), module, *line)
+                Self::elaborate_wait(sensitivity.as_deref(), condition.as_deref(), timeout.as_deref(), module, *line)
             }
             VhdlStmt::Instance { label, component_name, generic_map, port_map, line } => {
-                self.elaborate_instance(label, component_name, generic_map, port_map, module, *line)
+                Self::elaborate_instance(label, component_name, generic_map, port_map, module, *line)
             }
             VhdlStmt::Null { line } => Ok(()),
             VhdlStmt::Assert { condition, report, severity, line } => {
-                self.elaborate_assert(condition, report.as_deref(), severity.as_deref(), module, *line)
+                Self::elaborate_assert(condition, report.as_deref(), severity.as_deref(), module, *line)
             }
             VhdlStmt::Report { message, severity, line } => Ok(()),
             VhdlStmt::Generate { label, scheme, stmts, line } => {
-                self.elaborate_generate(label.as_deref(), scheme, stmts, module, *line)
+                Self::elaborate_generate(label.as_deref(), scheme, stmts, module, *line)
             }
             VhdlStmt::Block { label, stmts, line } => {
-                self.elaborate_block(&label, stmts, module, *line)
+                Self::elaborate_block(&label, stmts, module, *line)
             }
             _ => Ok(()),
         }
@@ -473,7 +544,9 @@ impl VhdlElaborator {
 
     /// Elaborate a process.
     fn elaborate_process(
-        &mut self,
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
         label: Option<&str>,
         sensitivity: &[String],
         declarative_items: &[VhdlDeclItem],
@@ -485,14 +558,15 @@ impl VhdlElaborator {
 
         let mut sensitivity_list = Vec::new();
         for sig_name in sensitivity {
-            if let Some(&sig_id) = self.signal_map.get(sig_name) {
+            if let Some(&sig_id) = signal_map.get(sig_name) {
                 sensitivity_list.push(SignalSensitivity::whole(sig_id));
             }
         }
 
         let mut body = Vec::new();
         for stmt in stmts {
-            self.elaborate_statement(stmt, &mut IrModule::default())?; // TODO: accumulate into body
+            let mut dummy = IrModule::default();
+            Self::elaborate_statement(signal_map, type_map, next_signal_id, stmt, &mut dummy)?; // TODO: accumulate into body
         }
 
         let process = Process::Combinational {
@@ -507,7 +581,6 @@ impl VhdlElaborator {
 
     /// Elaborate a signal assignment.
     fn elaborate_signal_assign(
-        &mut self,
         target: &str,
         value: &str,
         module: &mut IrModule,
@@ -519,7 +592,6 @@ impl VhdlElaborator {
 
     /// Elaborate a variable assignment.
     fn elaborate_variable_assign(
-        &mut self,
         target: &str,
         value: &str,
         module: &mut IrModule,
@@ -530,7 +602,6 @@ impl VhdlElaborator {
 
     /// Elaborate an if statement.
     fn elaborate_if(
-        &mut self,
         condition: &str,
         then_stmts: &[VhdlStmt],
         elsif_branches: &[(String, Vec<VhdlStmt>)],
@@ -543,7 +614,6 @@ impl VhdlElaborator {
 
     /// Elaborate a case statement.
     fn elaborate_case(
-        &mut self,
         expression: &str,
         alternatives: &[VhdlCaseAlt],
         module: &mut IrModule,
@@ -554,7 +624,6 @@ impl VhdlElaborator {
 
     /// Elaborate a loop.
     fn elaborate_loop(
-        &mut self,
         label: Option<&str>,
         stmts: &[VhdlStmt],
         module: &mut IrModule,
@@ -565,7 +634,6 @@ impl VhdlElaborator {
 
     /// Elaborate a for loop.
     fn elaborate_for_loop(
-        &mut self,
         label: Option<&str>,
         parameter: &str,
         range: &str,
@@ -578,7 +646,6 @@ impl VhdlElaborator {
 
     /// Elaborate a wait statement.
     fn elaborate_wait(
-        &mut self,
         sensitivity: Option<&str>,
         condition: Option<&str>,
         timeout: Option<&str>,
@@ -590,7 +657,6 @@ impl VhdlElaborator {
 
     /// Elaborate a component/entity instantiation.
     fn elaborate_instance(
-        &mut self,
         label: &str,
         component_name: &str,
         generic_map: &[(String, String)],
@@ -603,7 +669,6 @@ impl VhdlElaborator {
 
     /// Elaborate an assert statement.
     fn elaborate_assert(
-        &mut self,
         condition: &str,
         report: Option<&str>,
         severity: Option<&str>,
@@ -615,31 +680,32 @@ impl VhdlElaborator {
 
     /// Elaborate a generate statement.
     fn elaborate_generate(
-        &mut self,
         label: Option<&str>,
         scheme: &str,
         stmts: &[VhdlStmt],
         module: &mut IrModule,
-        line: usize,
+        _line: usize,
     ) -> Result<(), Diagnostic> {
         Ok(())
     }
 
     /// Elaborate a block statement.
     fn elaborate_block(
-        &mut self,
         label: &str,
         stmts: &[VhdlStmt],
-        module: &mut IrModule,
-        line: usize,
+        _module: &mut IrModule,
+        _line: usize,
     ) -> Result<(), Diagnostic> {
         Ok(())
     }
 
-    /// Get the width of a type.
-    fn get_type_width(&mut self, type_name: &str) -> Result<usize, Diagnostic> {
+    /// Get the width of a type (static version, takes type_map explicitly).
+    fn get_type_width_static(
+        type_map: &mut HashMap<String, (usize, bool)>,
+        type_name: &str,
+    ) -> Result<usize, Diagnostic> {
         // Check if we already know this type
-        if let Some((width, _)) = self.type_map.get(type_name) {
+        if let Some((width, _)) = type_map.get(type_name) {
             return Ok(*width);
         }
 
@@ -652,21 +718,24 @@ impl VhdlElaborator {
             "natural" => 32,
             "positive" => 32,
             "character" => 8,
-            "string" => 8, // per character
-            "bit_vector" | "std_logic_vector" | "std_ulogic_vector" => 1, // will be overridden by range
+            "string" => 8,
+            "bit_vector" | "std_logic_vector" | "std_ulogic_vector" => 1,
             _ => {
-                // Check if it's a user-defined type
-                if let Some((width, _)) = self.type_map.get(type_name) {
+                if let Some((width, _)) = type_map.get(type_name) {
                     *width
                 } else {
-                    // Default width
                     32
                 }
             }
         };
 
-        self.type_map.insert(type_name.to_string(), (width, false));
+        type_map.insert(type_name.to_string(), (width, false));
         Ok(width)
+    }
+
+    /// Get the width of a type.
+    fn get_type_width(&mut self, type_name: &str) -> Result<usize, Diagnostic> {
+        Self::get_type_width_static(&mut self.type_map, type_name)
     }
 }
 
@@ -685,11 +754,12 @@ pub fn elaborate_vhdl(nodes: Vec<VhdlNode>) -> Result<IrDesign, Vec<Diagnostic>>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mivon_vhdl::parser::parse_vhdl;
 
     #[test]
     fn test_elaborate_simple_entity() {
         let src = "entity test is port (a : in bit); end entity;";
-        let nodes = crate::parser::parse_vhdl(src).unwrap();
+        let nodes = parse_vhdl(src).unwrap();
         let design = elaborate_vhdl(nodes).unwrap();
         assert!(design.modules.contains_key(&Symbol::intern("test")));
     }
@@ -697,7 +767,7 @@ mod tests {
     #[test]
     fn test_elaborate_entity_with_ports() {
         let src = "entity test is port (a : in bit; b : out bit); end entity;";
-        let nodes = crate::parser::parse_vhdl(src).unwrap();
+        let nodes = parse_vhdl(src).unwrap();
         let design = elaborate_vhdl(nodes).unwrap();
         let module = design.modules.get(&Symbol::intern("test")).unwrap();
         assert_eq!(module.inputs.len(), 1);
@@ -707,7 +777,7 @@ mod tests {
     #[test]
     fn test_elaborate_entity_with_generic() {
         let src = "entity test is generic (WIDTH : integer := 8); port (a : in bit); end entity;";
-        let nodes = crate::parser::parse_vhdl(src).unwrap();
+        let nodes = parse_vhdl(src).unwrap();
         let design = elaborate_vhdl(nodes).unwrap();
         let module = design.modules.get(&Symbol::intern("test")).unwrap();
         assert_eq!(module.signals.len(), 1);
@@ -715,8 +785,8 @@ mod tests {
 
     #[test]
     fn test_elaborate_architecture_with_signal() {
-        let src = "architecture rtl of test is signal a : bit; begin end architecture;";
-        let nodes = crate::parser::parse_vhdl(src).unwrap();
+        let src = "entity test is end entity; architecture rtl of test is signal a : bit; begin end architecture;";
+        let nodes = parse_vhdl(src).unwrap();
         let design = elaborate_vhdl(nodes).unwrap();
         // Should have processed the architecture
         assert!(design.modules.contains_key(&Symbol::intern("test")));

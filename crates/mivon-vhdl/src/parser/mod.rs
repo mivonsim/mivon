@@ -524,6 +524,7 @@ impl Parser {
                 Token::Until => "until".to_string(),
                 Token::For => "for".to_string(),
                 Token::Generate => "generate".to_string(),
+                Token::Process => "process".to_string(),
                 Token::Record => "record".to_string(),
                 Token::Range => "range".to_string(),
                 Token::Array => "array".to_string(),
@@ -725,7 +726,13 @@ impl Parser {
         let mut ports = Vec::new();
 
         while !self.check(&Token::RParen) && !self.check(&Token::Eof) {
-            let name = self.consume_ident()?;
+            // Support multiple names: port a, b : in std_logic;
+            let mut names = Vec::new();
+            names.push(self.consume_ident()?);
+            while self.check(&Token::Comma) {
+                self.advance();
+                names.push(self.consume_ident()?);
+            }
             self.expect(Token::Colon)?;
 
             // Mode can be a keyword (in, out, inout, buffer, linkage) or identifier
@@ -750,11 +757,13 @@ impl Parser {
 
             let type_name = self.parse_type_name()?;
 
-            ports.push(VhdlPort {
-                name,
-                mode,
-                type_name,
-            });
+            for name in names {
+                ports.push(VhdlPort {
+                    name,
+                    mode: mode.clone(),
+                    type_name: type_name.clone(),
+                });
+            }
 
             if self.check(&Token::SemiColon) {
                 self.advance();
@@ -878,7 +887,13 @@ impl Parser {
 
     fn parse_signal_decl(&mut self) -> Result<VhdlDeclItem, ParseError> {
         self.expect(Token::Signal)?;
-        let name = self.consume_ident()?;
+        // Support multiple names: signal a, b, c : type;
+        let mut names = Vec::new();
+        names.push(self.consume_ident()?);
+        while self.check(&Token::Comma) {
+            self.advance();
+            names.push(self.consume_ident()?);
+        }
         self.expect(Token::Colon)?;
         let type_name = self.parse_type_name()?;
 
@@ -890,6 +905,8 @@ impl Parser {
         };
 
         self.expect(Token::SemiColon)?;
+        // Store first name; VhdlSignal has single name field
+        let name = names.into_iter().next().unwrap_or_default();
         Ok(VhdlDeclItem::Signal(VhdlSignal {
             name,
             type_name,

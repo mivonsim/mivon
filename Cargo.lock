@@ -3969,6 +3969,7 @@ dependencies = [
  "mivon-ast",
  "mivon-core",
  "mivon-ir",
+ "mivon-vhdl",
  "rayon",
  "tokio",
 ]
@@ -4220,6 +4221,7 @@ name = "mivon-vhdl"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
