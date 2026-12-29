@@ -2589,6 +2589,12 @@ pub struct MvhdlArgs {
     /// Cetak IR hasil elaborasi (AST → IR)
     #[arg(long)]
     pub ir: bool,
+    /// Jalankan simulasi VHDL dengan waktu maksimum
+    #[arg(long)]
+    pub sim: bool,
+    /// Waktu maksimum simulasi (default: 1000)
+    #[arg(long, default_value = "1000")]
+    pub sim_time: u64,
 }
 
 /// msc — SystemC front-end scanner (LANG-02): modul, process, port, clock.

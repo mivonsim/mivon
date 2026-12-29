@@ -123,7 +123,9 @@ pub enum VhdlTypeDef {
     Enum(Vec<String>),
     Record(Vec<VhdlRecordField>),
     Array {
-        index_type: String,
+        index_left: String,
+        index_right: String,
+        index_direction: String,
         element_type: String,
     },
     Access(String),
@@ -899,7 +901,8 @@ impl Parser {
 
         let initial_value = if self.check(&Token::VarAssign) {
             self.advance();
-            Some(self.parse_literal_or_ident()?)
+            // Use parse_value_expr_until to handle aggregates like (others => '0')
+            Some(self.parse_value_expr_until(&Token::SemiColon, false)?)
         } else {
             None
         };
@@ -922,7 +925,7 @@ impl Parser {
 
         let initial_value = if self.check(&Token::VarAssign) {
             self.advance();
-            Some(self.consume_ident()?)
+            Some(self.parse_value_expr_until(&Token::SemiColon, false)?)
         } else {
             None
         };
@@ -989,12 +992,24 @@ impl Parser {
             VhdlTypeDef::Record(fields)
         } else if self.check(&Token::Array) {
             self.advance(); // array
-                            // Simplified: array (index_type) of element_type
-            let index_type = self.consume_ident()?;
+            // Support: array (0 to 7) of bit
+            self.expect(Token::LParen)?;
+            let index_left = self.consume_ident()?;
+            let index_direction = if self.check(&Token::To) {
+                self.advance();
+                "to".to_string()
+            } else {
+                self.expect(Token::Downto)?;
+                "downto".to_string()
+            };
+            let index_right = self.consume_ident()?;
+            self.expect(Token::RParen)?;
             self.expect(Token::Of)?;
             let element_type = self.consume_ident()?;
             VhdlTypeDef::Array {
-                index_type,
+                index_left,
+                index_right,
+                index_direction,
                 element_type,
             }
         } else if self.check(&Token::Access) {

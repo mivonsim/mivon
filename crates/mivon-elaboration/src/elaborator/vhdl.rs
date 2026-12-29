@@ -376,8 +376,9 @@ impl VhdlElaborator {
             VhdlTypeDef::Record(fields) => {
                 fields.iter().map(|f| Self::get_type_width_static(type_map, &f.type_name).unwrap_or(0)).sum()
             }
-            VhdlTypeDef::Array { index_type, element_type } => {
-                let index_width = Self::get_type_width_static(type_map, index_type).unwrap_or(1);
+            VhdlTypeDef::Array { index_left, index_right, index_direction, element_type } => {
+                let _index_range = (index_left.clone(), index_right.clone(), index_direction.clone());
+                let index_width = Self::get_type_width_static(type_map, index_left).unwrap_or(1);
                 let elem_width = Self::get_type_width_static(type_map, element_type).unwrap_or(1);
                 index_width * elem_width
             }

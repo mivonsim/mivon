@@ -1116,3 +1116,40 @@ foo = ["libfoo.so"]
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 }
+
+/// Compile VHDL source string into IR using mivon-vhdl parser + elaborator.
+pub fn compile_vhdl_str(source: &str) -> Result<mivon_ir::IrDesign, SimError> {
+    use mivon_elaboration::elaborator::vhdl::elaborate_vhdl as elaborate_vhdl_ir;
+    use mivon_vhdl::parser::parse_vhdl;
+
+    let nodes = parse_vhdl(source).map_err(|e| {
+        SimError::with_diag(
+            DiagCode::InvalidSyntax,
+            format!("vhdl parse: {e:?}"),
+        )
+    })?;
+    elaborate_vhdl_ir(nodes).map_err(|diags| {
+        SimError::with_diag(
+            DiagCode::InvalidSyntax,
+            format!("vhdl elaborate: {:?}", diags),
+        )
+    })
+}
+
+/// Compile VHDL source string and run simulation.
+pub fn simulate_vhdl_str(source: &str, max_time: u64) -> Result<(), SimError> {
+    let design = compile_vhdl_str(source)?;
+    run_simulation(design, max_time)
+}
+
+/// Compile VHDL source file and run simulation.
+pub fn simulate_vhdl_file(path: &str, max_time: u64) -> Result<(), SimError> {
+    use std::fs;
+    let source = fs::read_to_string(path).map_err(|e| {
+        SimError::with_diag(
+            DiagCode::IoError,
+            format!("cannot read '{}': {}", path, e),
+        )
+    })?;
+    simulate_vhdl_str(&source, max_time)
+}

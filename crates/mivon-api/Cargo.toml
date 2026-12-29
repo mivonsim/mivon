@@ -15,6 +15,7 @@ mivon-mv = { path = "../mivon-mv" }
 mivon-env = { path = "../mivon-env" }
 mivon-tools = { path = "../mivon-tools" }
 mivon-vm = { path = "../mivon-vm" }
+mivon-vhdl = { path = "../mivon-vhdl" }
 mivon-formal = { path = "../mivon-formal", optional = true }
 mivon-gui = { path = "../mivon-gui" }
 

@@ -985,6 +985,18 @@ pub(crate) fn dispatch_mvhdl(a: &crate::cli::MvhdlArgs) -> ! {
                     std::process::exit(1);
                 }
             }
+        } else if a.sim {
+            // Jalankan simulasi VHDL menggunakan mivon-api::simulate_vhdl_str
+            let result = mivon_api::simulate_vhdl_str(&src, a.sim_time);
+            match result {
+                Ok(()) => {
+                    println!("VHDL simulation completed successfully (max_time={})", a.sim_time);
+                }
+                Err(e) => {
+                    eprintln!("VHDL simulation error: {:?}", e);
+                    std::process::exit(1);
+                }
+            }
         } else {
             // Scan kasar: hasil VhdlScan
             let scanned = scan(&src).map_err(|e| {
