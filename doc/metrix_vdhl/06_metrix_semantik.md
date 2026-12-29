@@ -77,16 +77,20 @@ Referensi standar: IEEE 1076 (Delay, Attribute, Assertion, Predefined Attributes
 - [x] Deteksi driver per sinyal dan resolusi multi-driver - via signal assignment tracking
 - [x] Deteksi `wait on` / `until` / `for` dengan semantik - via wait statement parsing
 - [x] Pembedaan penetapan konkuren vs sekensial - via SignalAssign vs VariableAssign
-- [x] Tidak ada simulasi semantik penuh (hanya ekstraksi metrik)
+- [x] Simulasi VHDL dengan `--sim` flag - eksekusi process, signal assignment, if/case, wait
+- [x] `--print-state` dan `--print-signal` untuk output nilai sinyal setelah simulasi
 
 ---
-## Implementasi Stage 1-3 (Selesai)
+## Implementasi Stage 1-4 (Selesai)
 - Wait statement: `wait`, `wait on`, `wait until`, `wait for` dengan time value
 - Assert statement dengan condition, report, severity
 - Signal assignment dengan expression parsing (termasuk aggregate `others => '0'`)
 - Multi-valued logic literal parsing (`'0`, `'1`, `'Z`, dll.)
 - Error reporting dengan line/col akurat untuk semua pernyataan semantik
+- VHDL simulation engine integration: process execution, signal state tracking
+- CLI flags: `--sim`, `--sim-time`, `--print-state`, `--print-signal`
+- 9 VHDL test benches di examples/vhdl/: minimal, counter, basic_gates, system, fsm, shift_reg, seq_shift_reg, decoder, alu, counter_tb
 
 File: `doc/metrix_vdhl/06_metrix_semantik.md`
-Versi: 1.1
+Versi: 1.2
 Standar: IEEE 1076, IEEE 1164

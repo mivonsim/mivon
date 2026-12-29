@@ -76,7 +76,7 @@ pub enum VhdlDeclItem {
 /// Signal declaration
 #[derive(Debug, Clone, PartialEq)]
 pub struct VhdlSignal {
-    pub name: String,
+    pub names: Vec<String>,
     pub type_name: String,
     pub initial_value: Option<String>,
 }
@@ -901,17 +901,14 @@ impl Parser {
 
         let initial_value = if self.check(&Token::VarAssign) {
             self.advance();
-            // Use parse_value_expr_until to handle aggregates like (others => '0')
             Some(self.parse_value_expr_until(&Token::SemiColon, false)?)
         } else {
             None
         };
 
         self.expect(Token::SemiColon)?;
-        // Store first name; VhdlSignal has single name field
-        let name = names.into_iter().next().unwrap_or_default();
         Ok(VhdlDeclItem::Signal(VhdlSignal {
-            name,
+            names,
             type_name,
             initial_value,
         }))
@@ -2442,7 +2439,7 @@ mod tests {
         {
             assert_eq!(declarative_items.len(), 1);
             if let VhdlDeclItem::Signal(sig) = &declarative_items[0] {
-                assert_eq!(sig.name, "a");
+                assert_eq!(sig.names[0], "a");
                 assert_eq!(sig.type_name, "bit");
             }
         }

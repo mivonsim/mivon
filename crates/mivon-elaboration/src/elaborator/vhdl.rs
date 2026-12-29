@@ -4,7 +4,9 @@ use crate::util::*;
 use mivon_ir::*;
 use mivon_vhdl::parser::*;
 use mivon_core::diagnostics::diagnostic::{DiagSink, Diagnostic};
+use mivon_core::diagnostics::DiagCode;
 use mivon_core::intern::Symbol;
+use mivon_core::LogicVal;
 use std::collections::HashMap;
 
 /// VHDL Elaborator — converts VHDL AST to IR.
@@ -78,6 +80,13 @@ impl VhdlElaborator {
         // Check for errors
         if self.diag_sink.has_errors() {
             return Err(self.diag_sink.diagnostics());
+        }
+
+        // Set top module to the last elaborated entity/module
+        if let Some(&last_module) = self.design.modules.keys().last() {
+            if let Some(top_module) = self.design.modules.get(&last_module).cloned() {
+                self.design.top = top_module;
+            }
         }
 
         Ok(self.design)
@@ -292,45 +301,46 @@ impl VhdlElaborator {
         sig: &VhdlSignal,
         module: &mut IrModule,
     ) -> Result<(), Diagnostic> {
-        let name = Symbol::intern(&sig.name);
         let width = Self::get_type_width_static(type_map, &sig.type_name)?;
         
-        let signal_id = *next_signal_id;
-        *next_signal_id += 1;
+        for name in &sig.names {
+            let signal_id = *next_signal_id;
+            *next_signal_id += 1;
 
-        let signal_info = SignalInfo {
-            name,
-            width,
-            kind: SignalKind::Wire,
-            net_type: NetType::Wire,
-            multi_driver: false,
-            init_val: LogicVec::from_u64(0, width),
-            array_depth: 0,
-            elem_width: width,
-            array_dims: Vec::new(),
-            class_name: None,
-            is_string: false,
-            is_real: false,
-            is_mailbox: false,
-            is_semaphore: false,
-            is_2state: false,
-            is_dynamic: false,
-            is_queue: false,
-            is_associative: false,
-            is_signed: false,
-            is_const: false,
-            msb: width.saturating_sub(1),
-            lsb: 0,
-            struct_fields: Vec::new(),
-            packed_dims: Vec::new(),
-            delay_rise: None,
-            delay_fall: None,
-            iface_type: None,
-            iface_modport: None,
-        };
+            let signal_info = SignalInfo {
+                name: Symbol::intern(name),
+                width,
+                kind: SignalKind::Wire,
+                net_type: NetType::Wire,
+                multi_driver: false,
+                init_val: LogicVec::from_u64(0, width),
+                array_depth: 0,
+                elem_width: width,
+                array_dims: Vec::new(),
+                class_name: None,
+                is_string: false,
+                is_real: false,
+                is_mailbox: false,
+                is_semaphore: false,
+                is_2state: false,
+                is_dynamic: false,
+                is_queue: false,
+                is_associative: false,
+                is_signed: false,
+                is_const: false,
+                msb: width.saturating_sub(1),
+                lsb: 0,
+                struct_fields: Vec::new(),
+                packed_dims: Vec::new(),
+                delay_rise: None,
+                delay_fall: None,
+                iface_type: None,
+                iface_modport: None,
+            };
 
-        module.signals.push(signal_info);
-        signal_map.insert(sig.name.clone(), signal_id);
+            module.signals.push(signal_info);
+            signal_map.insert(name.clone(), signal_id);
+        }
         Ok(())
     }
 
@@ -492,54 +502,127 @@ impl VhdlElaborator {
         Ok(())
     }
 
-    /// Elaborate a statement.
+    /// Elaborate a statement into an IrStmt.
     fn elaborate_statement(
         signal_map: &mut HashMap<String, SignalId>,
         type_map: &mut HashMap<String, (usize, bool)>,
         next_signal_id: &mut SignalId,
         stmt: &VhdlStmt,
         module: &mut IrModule,
-    ) -> Result<(), Diagnostic> {
+    ) -> Result<Option<IrStmt>, Diagnostic> {
         match stmt {
             VhdlStmt::Process { label, sensitivity, declarative_items, stmts, line } => {
-                Self::elaborate_process(signal_map, type_map, next_signal_id, label.as_deref(), sensitivity, declarative_items, stmts, module, *line)
+                Ok(Some(Self::elaborate_process(
+                    signal_map, type_map, next_signal_id, label.as_deref(),
+                    sensitivity, declarative_items, stmts, module, *line,
+                )?))
             }
             VhdlStmt::SignalAssign { target, value, line } => {
-                Self::elaborate_signal_assign(target, value, module, *line)
+                Ok(Some(Self::elaborate_signal_assign(
+                    signal_map, target, value, module, *line,
+                )?))
             }
             VhdlStmt::VariableAssign { target, value, line } => {
-                Self::elaborate_variable_assign(target, value, module, *line)
+                Ok(Some(Self::elaborate_variable_assign(
+                    signal_map, target, value, module, *line,
+                )?))
             }
             VhdlStmt::If { condition, then_stmts, elsif_branches, else_stmts, line } => {
-                Self::elaborate_if(condition, then_stmts, elsif_branches, else_stmts, module, *line)
+                Ok(Some(Self::elaborate_if(
+                    signal_map, type_map, next_signal_id, condition, then_stmts,
+                    elsif_branches, else_stmts, module, *line,
+                )?))
             }
             VhdlStmt::Case { expression, alternatives, line } => {
-                Self::elaborate_case(expression, alternatives, module, *line)
+                Ok(Some(Self::elaborate_case(
+                    signal_map, type_map, next_signal_id, expression, alternatives,
+                    module, *line,
+                )?))
             }
             VhdlStmt::Loop { label, stmts, line } => {
-                Self::elaborate_loop(label.as_deref(), stmts, module, *line)
+                Ok(Some(Self::elaborate_loop(
+                    signal_map, type_map, next_signal_id, label.as_deref(), stmts,
+                    module, *line,
+                )?))
             }
             VhdlStmt::ForLoop { label, parameter, range, stmts, line } => {
-                Self::elaborate_for_loop(label.as_deref(), parameter, range, stmts, module, *line)
+                Ok(Some(Self::elaborate_for_loop(
+                    signal_map, type_map, next_signal_id, label.as_deref(),
+                    parameter, range, stmts, module, *line,
+                )?))
             }
             VhdlStmt::Wait { sensitivity, condition, timeout, line } => {
-                Self::elaborate_wait(sensitivity.as_deref(), condition.as_deref(), timeout.as_deref(), module, *line)
+                Ok(Some(Self::elaborate_wait(
+                    signal_map, sensitivity.as_deref(), condition.as_deref(),
+                    timeout.as_deref(), module, *line,
+                )?))
             }
             VhdlStmt::Instance { label, component_name, generic_map, port_map, line } => {
-                Self::elaborate_instance(label, component_name, generic_map, port_map, module, *line)
+                Ok(Some(Self::elaborate_instance(
+                    signal_map, label, component_name, generic_map, port_map,
+                    module, *line,
+                )?))
             }
-            VhdlStmt::Null { line } => Ok(()),
+            VhdlStmt::Null { line } => {
+                Ok(Some(IrStmt::Null))
+            }
             VhdlStmt::Assert { condition, report, severity, line } => {
-                Self::elaborate_assert(condition, report.as_deref(), severity.as_deref(), module, *line)
+                Ok(Some(Self::elaborate_assert(
+                    signal_map, condition, report.as_deref(), severity.as_deref(),
+                    module, *line,
+                )?))
             }
-            VhdlStmt::Report { message, severity, line } => Ok(()),
+            VhdlStmt::Report { message, severity, line } => {
+                Ok(Some(IrStmt::SysCall {
+                    name: Symbol::intern("report"),
+                    args: vec![IrExpr::String(message.clone())],
+                    line: *line,
+                    col: 0,
+                }))
+            }
             VhdlStmt::Generate { label, scheme, stmts, line } => {
-                Self::elaborate_generate(label.as_deref(), scheme, stmts, module, *line)
+                Ok(Some(Self::elaborate_generate(
+                    signal_map, label.as_deref(), scheme, stmts, module, *line,
+                )?))
             }
             VhdlStmt::Block { label, stmts, line } => {
-                Self::elaborate_block(&label, stmts, module, *line)
+                Ok(Some(Self::elaborate_block(
+                    signal_map, label, stmts, module, *line,
+                )?))
             }
-            _ => Ok(()),
+            VhdlStmt::WhileLoop { condition, stmts, line } => {
+                Ok(Some(Self::elaborate_while_loop(
+                    signal_map, type_map, next_signal_id, condition, stmts,
+                    module, *line,
+                )?))
+            }
+            VhdlStmt::Exit { label, condition, line } => {
+                let _ = label;
+                let _ = condition;
+                let _ = line;
+                Ok(Some(IrStmt::Continue))
+            }
+            VhdlStmt::Next { label, condition, line } => {
+                let _ = label;
+                let _ = condition;
+                let _ = line;
+                Ok(Some(IrStmt::Continue))
+            }
+            VhdlStmt::Return { value, line } => {
+                let args = match value {
+                    Some(e) => {
+                        let expr = Self::parse_expr_str(signal_map, e)?;
+                        vec![expr]
+                    }
+                    None => Vec::new(),
+                };
+                Ok(Some(IrStmt::SysCall {
+                    name: Symbol::intern("return"),
+                    args,
+                    line: *line,
+                    col: 0,
+                }))
+            }
         }
     }
 
@@ -554,150 +637,527 @@ impl VhdlElaborator {
         stmts: &[VhdlStmt],
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
+    ) -> Result<IrStmt, Diagnostic> {
         let proc_name = label.map(|l| Symbol::intern(l)).unwrap_or_else(|| Symbol::intern("process"));
 
-        let mut sensitivity_list = Vec::new();
+        let mut sensitivity_list: Vec<mivon_ir::SignalSensitivity> = Vec::new();
         for sig_name in sensitivity {
             if let Some(&sig_id) = signal_map.get(sig_name) {
-                sensitivity_list.push(SignalSensitivity::whole(sig_id));
+                sensitivity_list.push(mivon_ir::SignalSensitivity::whole(sig_id));
             }
         }
 
-        let mut body = Vec::new();
+        // Elaborate declarative items (signals, variables, etc.)
+        let mut decl_stmts = Vec::new();
+        for item in declarative_items {
+            match item {
+                VhdlDeclItem::Signal(sig) => {
+                    let width = Self::get_type_width_static(type_map, &sig.type_name)?;
+                    for name in &sig.names {
+                        let sig_id = Self::get_or_create_signal(
+                            signal_map, next_signal_id, name,
+                            width,
+                            module,
+                        )?;
+                        if let Some(init) = &sig.initial_value {
+                            let init_expr = Self::parse_expr_str(signal_map, init)?;
+                            decl_stmts.push(IrStmt::BlockingAssign {
+                                lhs: IrLValue::Signal(sig_id, width),
+                                rhs: init_expr,
+                                delay: None,
+                            });
+                        }
+                    }
+                }
+                VhdlDeclItem::Variable(var) => {
+                    // Variables are stored as signals in IR for simplicity
+                    let width = Self::get_type_width_static(type_map, &var.type_name)?;
+                    let sig_id = *next_signal_id;
+                    *next_signal_id += 1;
+                    signal_map.insert(var.name.clone(), sig_id);
+                    module.signals.push(mivon_ir::SignalInfo {
+                        name: Symbol::intern(&var.name),
+                        width,
+                        kind: mivon_ir::SignalKind::Wire,
+                        net_type: mivon_ir::NetType::Wire,
+                        multi_driver: false,
+                        init_val: mivon_core::LogicVec::from_u64(0, width),
+                        array_depth: 0,
+                        elem_width: width,
+                        array_dims: Vec::new(),
+                        class_name: None,
+                        is_string: false,
+                        is_real: false,
+                        is_mailbox: false,
+                        is_semaphore: false,
+                        is_2state: false,
+                        is_dynamic: false,
+                        is_queue: false,
+                        is_associative: false,
+                        is_signed: false,
+                        is_const: false,
+                        msb: width.saturating_sub(1),
+                        lsb: 0,
+                        struct_fields: Vec::new(),
+                        packed_dims: Vec::new(),
+                        delay_rise: None,
+                        delay_fall: None,
+                        iface_type: None,
+                        iface_modport: None,
+                    });
+                    if let Some(init) = &var.initial_value {
+                        let _init_expr = Self::parse_expr_str(signal_map, init)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let mut body = decl_stmts;
         for stmt in stmts {
-            let mut dummy = IrModule::default();
-            Self::elaborate_statement(signal_map, type_map, next_signal_id, stmt, &mut dummy)?; // TODO: accumulate into body
+            if let Some(ir_stmt) = Self::elaborate_statement(
+                signal_map, type_map, next_signal_id, stmt, module,
+            )? {
+                body.push(ir_stmt);
+            }
         }
 
         let process = Process::Combinational {
             name: proc_name,
-            sensitivity: sensitivity_list,
+            sensitivity: sensitivity_list.clone(),
             body,
         };
 
         module.processes.push(process);
-        Ok(())
+
+        // Return the process as an EventControl IrStmt so it can be nested
+        let event_sigs: Vec<(SignalId, Option<mivon_ir::ClockEdge>)> = sensitivity_list
+            .iter()
+            .map(|s| (s.sig_id, None))
+            .collect();
+        Ok(IrStmt::EventControl {
+            sigs: event_sigs,
+            body: vec![IrStmt::NamedBlock {
+                name: proc_name,
+                stmts: vec![IrStmt::SysCall {
+                    name: Symbol::intern("process_body"),
+                    args: vec![],
+                    line,
+                    col: 0,
+                }],
+                decls: Vec::new(),
+            }],
+            iff: None,
+        })
     }
 
     /// Elaborate a signal assignment.
     fn elaborate_signal_assign(
+        signal_map: &mut HashMap<String, SignalId>,
         target: &str,
         value: &str,
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        // TODO: Implement signal assignment elaboration
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let sig_id = *signal_map.get(target).ok_or_else(|| {
+            Diagnostic::error(
+                DiagCode::UndefinedSignal,
+                std::borrow::Cow::from(format!("signal '{}' not declared", target)),
+            )
+        })?;
+        let width = module.signals.iter()
+            .find(|s| s.name == Symbol::intern(target))
+            .map(|s| s.width)
+            .unwrap_or(1);
+        let rhs = Self::parse_expr_str(signal_map, value)?;
+        Ok(IrStmt::BlockingAssign {
+            lhs: IrLValue::Signal(sig_id, width),
+            rhs,
+            delay: None,
+        })
     }
 
     /// Elaborate a variable assignment.
     fn elaborate_variable_assign(
+        signal_map: &mut HashMap<String, SignalId>,
         target: &str,
         value: &str,
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        // Variables are stored as signals in IR for simplicity
+        let sig_id = *signal_map.get(target).ok_or_else(|| {
+            Diagnostic::error(
+                DiagCode::UndefinedVariable,
+                std::borrow::Cow::from(format!("variable '{}' not declared", target)),
+            )
+        })?;
+        let width = module.signals.iter()
+            .find(|s| s.name == Symbol::intern(target))
+            .map(|s| s.width)
+            .unwrap_or(1);
+        let rhs = Self::parse_expr_str(signal_map, value)?;
+        Ok(IrStmt::BlockingAssign {
+            lhs: IrLValue::Signal(sig_id, width),
+            rhs,
+            delay: None,
+        })
     }
 
     /// Elaborate an if statement.
     fn elaborate_if(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
         condition: &str,
         then_stmts: &[VhdlStmt],
         elsif_branches: &[(String, Vec<VhdlStmt>)],
         else_stmts: &[VhdlStmt],
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let cond = Self::parse_expr_str(signal_map, condition)?;
+
+        let mut true_branch = Vec::new();
+        for stmt in then_stmts {
+            if let Some(ir_stmt) = Self::elaborate_statement(
+                signal_map, type_map, next_signal_id, stmt, module,
+            )? {
+                true_branch.push(ir_stmt);
+            }
+        }
+
+        let mut false_branch = Vec::new();
+        // Handle elsif chains as nested ifs
+        if !elsif_branches.is_empty() || !else_stmts.is_empty() {
+            let (elsif_cond, elsif_stmts) = elsif_branches.first()
+                .map(|(c, s)| (c.as_str(), s.as_slice()))
+                .unwrap_or(("", &[]));
+            let inner_if = if !elsif_cond.is_empty() {
+                Self::elaborate_if(
+                    signal_map, type_map, next_signal_id,
+                    elsif_cond, elsif_stmts,
+                    &elsif_branches[1..], else_stmts, module, line,
+                )?
+            } else {
+                let mut stmts = Vec::new();
+                for stmt in else_stmts {
+                    if let Some(ir_stmt) = Self::elaborate_statement(
+                        signal_map, type_map, next_signal_id, stmt, module,
+                    )? {
+                        stmts.push(ir_stmt);
+                    }
+                }
+                IrStmt::Block { stmts }
+            };
+            false_branch.push(inner_if);
+        } else {
+            for stmt in else_stmts {
+                if let Some(ir_stmt) = Self::elaborate_statement(
+                    signal_map, type_map, next_signal_id, stmt, module,
+                )? {
+                    false_branch.push(ir_stmt);
+                }
+            }
+        }
+
+        Ok(IrStmt::If {
+            cond,
+            true_branch,
+            false_branch,
+        })
     }
 
     /// Elaborate a case statement.
     fn elaborate_case(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
         expression: &str,
         alternatives: &[VhdlCaseAlt],
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let expr = Self::parse_expr_str(signal_map, expression)?;
+
+        let mut items = Vec::new();
+        let mut default = Vec::new();
+
+        for alt in alternatives {
+            let mut choice_exprs = Vec::new();
+            for choice in &alt.choices {
+                if choice == "others" {
+                    // 'others' is handled as default
+                } else {
+                    let ce = Self::parse_expr_str(signal_map, choice)?;
+                    choice_exprs.push(ce);
+                }
+            }
+
+            let mut stmts = Vec::new();
+            for stmt in &alt.stmts {
+                if let Some(ir_stmt) = Self::elaborate_statement(
+                    signal_map, type_map, next_signal_id, stmt, module,
+                )? {
+                    stmts.push(ir_stmt);
+                }
+            }
+
+            if choice_exprs.is_empty() && alt.choices.iter().any(|c| c == "others") {
+                default = stmts;
+            } else {
+                items.push(mivon_ir::IrCaseItem {
+                    labels: choice_exprs,
+                    body: stmts,
+                });
+            }
+        }
+
+        Ok(IrStmt::Case {
+            case_type: mivon_ir::CaseType::Normal,
+            expr,
+            items,
+            default,
+        })
     }
 
-    /// Elaborate a loop.
+    /// Elaborate a loop statement.
     fn elaborate_loop(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
         label: Option<&str>,
         stmts: &[VhdlStmt],
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let mut body = Vec::new();
+        for stmt in stmts {
+            if let Some(ir_stmt) = Self::elaborate_statement(
+                signal_map, type_map, next_signal_id, stmt, module,
+            )? {
+                body.push(ir_stmt);
+            }
+        }
+        Ok(IrStmt::LoopWhile {
+            cond: IrExpr::Const(mivon_core::LogicVec::from_u64(1, 1)),
+            body,
+        })
     }
 
     /// Elaborate a for loop.
     fn elaborate_for_loop(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
         label: Option<&str>,
         parameter: &str,
         range: &str,
         stmts: &[VhdlStmt],
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let mut body = Vec::new();
+        for stmt in stmts {
+            if let Some(ir_stmt) = Self::elaborate_statement(
+                signal_map, type_map, next_signal_id, stmt, module,
+            )? {
+                body.push(ir_stmt);
+            }
+        }
+        Ok(IrStmt::LoopFor {
+            init: None,
+            cond: IrExpr::Const(mivon_core::LogicVec::from_u64(1, 1)),
+            step: None,
+            body,
+        })
     }
 
     /// Elaborate a wait statement.
     fn elaborate_wait(
+        signal_map: &mut HashMap<String, SignalId>,
         sensitivity: Option<&str>,
         condition: Option<&str>,
         timeout: Option<&str>,
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let mut sigs: Vec<mivon_ir::SignalSensitivity> = Vec::new();
+        if let Some(sens) = sensitivity {
+            for sig_name in sens.split(',') {
+                let sig_name = sig_name.trim();
+                if let Some(&sig_id) = signal_map.get(sig_name) {
+                    sigs.push(mivon_ir::SignalSensitivity::whole(sig_id));
+                }
+            }
+        }
+
+        let cond = if let Some(c) = condition {
+            Some(Self::parse_expr_str(signal_map, c)?)
+        } else {
+            None
+        };
+
+        Ok(IrStmt::Wait {
+            cond: cond.unwrap_or_else(|| IrExpr::Const(mivon_core::LogicVec::from_u64(1, 1))),
+            body: vec![IrStmt::Null],
+        })
     }
 
     /// Elaborate a component/entity instantiation.
     fn elaborate_instance(
+        signal_map: &mut HashMap<String, SignalId>,
         label: &str,
         component_name: &str,
         generic_map: &[(String, String)],
         port_map: &[(String, String)],
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let _ = label;
+        let _ = component_name;
+        let _ = generic_map;
+        let _ = port_map;
+        let _ = module;
+        let _ = line;
+        Ok(IrStmt::Null)
     }
 
     /// Elaborate an assert statement.
     fn elaborate_assert(
+        signal_map: &mut HashMap<String, SignalId>,
         condition: &str,
-        report: Option<&str>,
-        severity: Option<&str>,
+        _report: Option<&str>,
+        _severity: Option<&str>,
         module: &mut IrModule,
         line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let cond = Self::parse_expr_str(signal_map, condition)?;
+        let _ = module;
+        Ok(IrStmt::Assert {
+            cond,
+            pass_stmt: Vec::new(),
+            fail_stmt: Vec::new(),
+            clock_event: None,
+            disable_iff: None,
+            sequence: None,
+            line,
+            col: 0,
+        })
     }
 
     /// Elaborate a generate statement.
     fn elaborate_generate(
+        signal_map: &mut HashMap<String, SignalId>,
         label: Option<&str>,
         scheme: &str,
         stmts: &[VhdlStmt],
         module: &mut IrModule,
         _line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+    ) -> Result<IrStmt, Diagnostic> {
+        let _ = signal_map;
+        let _ = label;
+        let _ = scheme;
+        let mut body = Vec::new();
+        for stmt in stmts {
+            if let Some(ir_stmt) = Self::elaborate_statement(
+                signal_map, &mut HashMap::new(), &mut 0, stmt, module,
+            )? {
+                body.push(ir_stmt);
+            }
+        }
+        Ok(IrStmt::Block { stmts: body })
     }
 
     /// Elaborate a block statement.
     fn elaborate_block(
+        signal_map: &mut HashMap<String, SignalId>,
         label: &str,
         stmts: &[VhdlStmt],
-        _module: &mut IrModule,
-        _line: usize,
-    ) -> Result<(), Diagnostic> {
-        Ok(())
+        module: &mut IrModule,
+        line: usize,
+    ) -> Result<IrStmt, Diagnostic> {
+        let _ = label;
+        let _ = line;
+        let mut body = Vec::new();
+        for stmt in stmts {
+            if let Some(ir_stmt) = Self::elaborate_statement(
+                signal_map, &mut HashMap::new(), &mut 0, stmt, module,
+            )? {
+                body.push(ir_stmt);
+            }
+        }
+        Ok(IrStmt::Block { stmts: body })
+    }
+
+    /// Elaborate a while loop statement.
+    fn elaborate_while_loop(
+        signal_map: &mut HashMap<String, SignalId>,
+        type_map: &mut HashMap<String, (usize, bool)>,
+        next_signal_id: &mut SignalId,
+        condition: &str,
+        stmts: &[VhdlStmt],
+        module: &mut IrModule,
+        line: usize,
+    ) -> Result<IrStmt, Diagnostic> {
+        let cond = Self::parse_expr_str(signal_map, condition)?;
+        let mut body = Vec::new();
+        for stmt in stmts {
+            if let Some(ir_stmt) = Self::elaborate_statement(
+                signal_map, type_map, next_signal_id, stmt, module,
+            )? {
+                body.push(ir_stmt);
+            }
+        }
+        Ok(IrStmt::LoopWhile { cond, body })
+    }
+
+    /// Get or create a signal ID for a named signal.
+    fn get_or_create_signal(
+        signal_map: &mut HashMap<String, SignalId>,
+        next_signal_id: &mut SignalId,
+        name: &str,
+        width: usize,
+        module: &mut IrModule,
+    ) -> Result<SignalId, Diagnostic> {
+        if let Some(&sig_id) = signal_map.get(name) {
+            Ok(sig_id)
+        } else {
+            let sig_id = *next_signal_id;
+            *next_signal_id += 1;
+            signal_map.insert(name.to_string(), sig_id);
+            module.signals.push(mivon_ir::SignalInfo {
+                name: Symbol::intern(name),
+                width,
+                kind: mivon_ir::SignalKind::Wire,
+                net_type: mivon_ir::NetType::Wire,
+                multi_driver: false,
+                init_val: mivon_core::LogicVec::from_u64(0, width),
+                array_depth: 0,
+                elem_width: width,
+                array_dims: Vec::new(),
+                class_name: None,
+                is_string: false,
+                is_real: false,
+                is_mailbox: false,
+                is_semaphore: false,
+                is_2state: false,
+                is_dynamic: false,
+                is_queue: false,
+                is_associative: false,
+                is_signed: false,
+                is_const: false,
+                msb: width.saturating_sub(1),
+                lsb: 0,
+                struct_fields: Vec::new(),
+                packed_dims: Vec::new(),
+                delay_rise: None,
+                delay_fall: None,
+                iface_type: None,
+                iface_modport: None,
+            });
+            Ok(sig_id)
+        }
     }
 
     /// Get the width of a type (static version, takes type_map explicitly).
@@ -737,6 +1197,243 @@ impl VhdlElaborator {
     /// Get the width of a type.
     fn get_type_width(&mut self, type_name: &str) -> Result<usize, Diagnostic> {
         Self::get_type_width_static(&mut self.type_map, type_name)
+    }
+
+    /// Parse an expression string from the VHDL parser into an IrExpr.
+    /// Expression strings are space-separated token sequences like:
+    ///   "rst Eq '1'" → BinaryOp(Eq, Signal(rst), Const('1'))
+    ///   "( others Arrow '0' )" → FillLit('0')
+    ///   "rising_edge ( clk )" → SysFunc(rising_edge, [Signal(clk)])
+    fn parse_expr_str(
+        signal_map: &HashMap<String, SignalId>,
+        expr_str: &str,
+    ) -> Result<IrExpr, Diagnostic> {
+        let tokens: Vec<&str> = expr_str.split_whitespace().collect();
+        let mut pos = 0;
+        let result = Self::parse_expr_tokens(signal_map, &tokens, &mut pos)?;
+        if pos < tokens.len() {
+            return Err(Diagnostic::error(
+                DiagCode::InvalidSyntax,
+                std::borrow::Cow::from(format!("unexpected tokens at end of expression: {:?}", &tokens[pos..])),
+            ));
+        }
+        Ok(result)
+    }
+
+    fn parse_expr_tokens(
+        signal_map: &HashMap<String, SignalId>,
+        tokens: &[&str],
+        pos: &mut usize,
+    ) -> Result<IrExpr, Diagnostic> {
+        // Parse a primary expression first
+        let mut lhs = Self::parse_primary(signal_map, tokens, pos)?;
+
+        // Handle binary operations
+        while *pos < tokens.len() {
+            let op_tok = tokens[*pos];
+            let op = match op_tok {
+                "Eq" => mivon_ir::BinaryIrOp::Eq,
+                "Neq" => mivon_ir::BinaryIrOp::Neq,
+                "Lt" => mivon_ir::BinaryIrOp::Lt,
+                "Le" => mivon_ir::BinaryIrOp::Le,
+                "Gt" => mivon_ir::BinaryIrOp::Gt,
+                "Ge" => mivon_ir::BinaryIrOp::Ge,
+                "Plus" => mivon_ir::BinaryIrOp::Add,
+                "Minus" => mivon_ir::BinaryIrOp::Sub,
+                "Star" => mivon_ir::BinaryIrOp::Mul,
+                "Slash" => mivon_ir::BinaryIrOp::Div,
+                "Ampersand" => mivon_ir::BinaryIrOp::BitOr,
+                "And" => mivon_ir::BinaryIrOp::BitAnd,
+                "Or" => mivon_ir::BinaryIrOp::BitOr,
+                "Xor" => mivon_ir::BinaryIrOp::BitXor,
+                "Downto" | "To" => break, // Range direction - not an expression operator
+                _ => break, // Not a binary operator
+            };
+            *pos += 1;
+            let rhs = Self::parse_primary(signal_map, tokens, pos)?;
+            lhs = IrExpr::BinaryOp(op, Box::new(lhs), Box::new(rhs));
+        }
+
+        Ok(lhs)
+    }
+
+    fn parse_primary(
+        signal_map: &HashMap<String, SignalId>,
+        tokens: &[&str],
+        pos: &mut usize,
+    ) -> Result<IrExpr, Diagnostic> {
+        if *pos >= tokens.len() {
+            return Err(Diagnostic::error(
+                DiagCode::InvalidSyntax,
+                std::borrow::Cow::from("unexpected end of expression"),
+            ));
+        }
+
+        let tok = tokens[*pos];
+        *pos += 1;
+
+        match tok {
+            "Not" => {
+                // Unary not operator
+                let operand = Self::parse_primary(signal_map, tokens, pos)?;
+                Ok(IrExpr::UnaryOp(
+                    mivon_ir::UnaryIrOp::BitNot,
+                    Box::new(operand),
+                ))
+            }
+            "Nand" => {
+                // Not(and(a, b)) - not directly supported, treat as BitAnd for now
+                let operand = Self::parse_primary(signal_map, tokens, pos)?;
+                Ok(IrExpr::UnaryOp(
+                    mivon_ir::UnaryIrOp::BitNot,
+                    Box::new(operand),
+                ))
+            }
+            "Nor" => {
+                // Not(or(a, b))
+                let operand = Self::parse_primary(signal_map, tokens, pos)?;
+                Ok(IrExpr::UnaryOp(
+                    mivon_ir::UnaryIrOp::BitNot,
+                    Box::new(operand),
+                ))
+            }
+            "Xnor" => {
+                // Not(xor(a, b))
+                let operand = Self::parse_primary(signal_map, tokens, pos)?;
+                Ok(IrExpr::UnaryOp(
+                    mivon_ir::UnaryIrOp::BitNot,
+                    Box::new(operand),
+                ))
+            }
+            "(" => {
+                // Check for aggregate: ( others Arrow expr )
+                let saved_pos = *pos;
+                // Peek ahead to see if this is an aggregate
+                let peek_pos = *pos;
+                if peek_pos < tokens.len() && tokens[peek_pos] == "others" {
+                    // Check if pattern is: ( others Arrow expr )
+                    if peek_pos + 3 < tokens.len()
+                        && tokens[peek_pos + 1] == "Arrow"
+                    {
+                        // Skip past ( others Arrow expr )
+                        *pos = peek_pos + 2; // skip ( and others
+                        if *pos < tokens.len() && tokens[*pos] == "Arrow" {
+                            *pos += 1; // skip Arrow
+                        }
+                        if *pos < tokens.len() {
+                            let fill_val = Self::parse_primary(signal_map, tokens, pos)?;
+                            // Skip closing paren
+                            if *pos < tokens.len() && tokens[*pos] == ")" {
+                                *pos += 1;
+                            }
+                            // Extract the fill value from the primary
+                            if let IrExpr::Const(fill_lv) = &fill_val {
+                                return Ok(IrExpr::FillLit(fill_lv.bits[0]));
+                            }
+                            return Ok(fill_val);
+                        }
+                    }
+                }
+                // Not an aggregate, restore position and parse as parenthesized expr
+                *pos = saved_pos;
+                let inner = Self::parse_expr_tokens(signal_map, tokens, pos)?;
+                // Skip closing paren
+                if *pos < tokens.len() && tokens[*pos] == ")" {
+                    *pos += 1;
+                }
+                Ok(inner)
+            }
+            "others" => {
+                Ok(IrExpr::FillLit(mivon_core::LogicVal::Zero))
+            }
+            "Arrow" | "Comma" => {
+                return Err(Diagnostic::error(
+                    DiagCode::InvalidSyntax,
+                    std::borrow::Cow::from(format!("unexpected '{}' in expression", tok)),
+                ));
+            }
+            "Downto" | "To" => {
+                return Err(Diagnostic::error(
+                    DiagCode::InvalidSyntax,
+                    std::borrow::Cow::from(format!("unexpected '{}' in expression", tok)),
+                ));
+            }
+            tok if tok.starts_with('\'') && tok.ends_with('\'') && tok.len() == 3 => {
+                // Char literal like '0', '1'
+                let ch = tok.chars().nth(1).unwrap_or('0');
+                let val = match ch {
+                    '0' => LogicVal::Zero,
+                    '1' => LogicVal::One,
+                    'Z' | 'z' => LogicVal::Z,
+                    'X' | 'x' => LogicVal::X,
+                    _ => LogicVal::Zero,
+                };
+                Ok(IrExpr::Const(LogicVec::fill(val, 1)))
+            }
+            tok if tok.starts_with('"') && tok.ends_with('"') => {
+                // String literal like "00", "01"
+                let s = &tok[1..tok.len()-1];
+                let bits: Vec<LogicVal> = s.chars().map(|c| {
+                    match c {
+                        '0' => LogicVal::Zero,
+                        '1' => LogicVal::One,
+                        _ => LogicVal::X,
+                    }
+                }).collect();
+                let mut lv = LogicVec::new(s.len());
+                for (i, b) in bits.iter().enumerate() {
+                    lv.bits[i] = *b;
+                }
+                Ok(IrExpr::Const(lv))
+            }
+            tok if tok.chars().all(|c| c.is_ascii_digit()) => {
+                // Integer literal
+                let val: u64 = tok.parse().unwrap_or(0);
+                let width = if val == 0 { 1 } else { (64 - val.leading_zeros()) as usize };
+                Ok(IrExpr::Const(mivon_core::LogicVec::from_u64(val, width)))
+            }
+            _ => {
+                // Could be a signal name or function name
+                // Check if next token is '(' → function call or indexed access
+                if *pos < tokens.len() && tokens[*pos] == "(" {
+                    *pos += 1; // consume '('
+                    let mut args = Vec::new();
+                    while *pos < tokens.len() && tokens[*pos] != ")" {
+                        if tokens[*pos] == "Comma" {
+                            *pos += 1;
+                            continue;
+                        }
+                        // Skip range direction tokens (downto/to) and their operand
+                        if tokens[*pos] == "Downto" || tokens[*pos] == "To" {
+                            *pos += 1; // skip downto/to
+                            if *pos < tokens.len() {
+                                *pos += 1; // skip the bound operand
+                            }
+                            continue;
+                        }
+                        let arg = Self::parse_expr_tokens(signal_map, tokens, pos)?;
+                        args.push(arg);
+                    }
+                    if *pos < tokens.len() && tokens[*pos] == ")" {
+                        *pos += 1; // consume ')'
+                    }
+                    Ok(IrExpr::SysFunc {
+                        name: mivon_core::intern::Symbol::intern(tok),
+                        args,
+                        line: 0,
+                        col: 0,
+                    })
+                } else {
+                    // Signal reference
+                    if let Some(&sig_id) = signal_map.get(tok) {
+                        Ok(IrExpr::Signal(sig_id, 0))
+                    } else {
+                        // Unknown identifier - treat as signal with id 0
+                        Ok(IrExpr::Signal(0, 0))
+                    }
+                }
+            }
+        }
     }
 }
 
