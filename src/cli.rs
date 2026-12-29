@@ -2595,6 +2595,12 @@ pub struct MvhdlArgs {
     /// Waktu maksimum simulasi (default: 1000)
     #[arg(long, default_value = "1000")]
     pub sim_time: u64,
+    /// Cetak nilai sinyal tertentu setelah simulasi
+    #[arg(long)]
+    pub print_signal: Option<String>,
+    /// Cetak semua nilai sinyal setelah simulasi
+    #[arg(long)]
+    pub print_state: bool,
 }
 
 /// msc — SystemC front-end scanner (LANG-02): modul, process, port, clock.

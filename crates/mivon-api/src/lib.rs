@@ -1153,3 +1153,24 @@ pub fn simulate_vhdl_file(path: &str, max_time: u64) -> Result<(), SimError> {
     })?;
     simulate_vhdl_str(&source, max_time)
 }
+
+/// Simulate VHDL source and return final signal values.
+pub fn simulate_vhdl_signals(
+    source: &str,
+    max_time: u64,
+) -> Result<Vec<(String, mivon_ir::LogicVec)>, SimError> {
+    let design = compile_vhdl_str(source)?;
+    let mut engine = simulator::SimulationEngine::new(design, max_time);
+    engine.run()?;
+
+    // Build signal name -> SignalId mapping from top module signals
+    // SignalId is assumed to be sequential index into SimulationState.signals
+    let mut signals = Vec::new();
+    for (idx, sig_info) in engine.design.top.signals.iter().enumerate() {
+        if let Some(lv) = engine.state.signals.get(idx) {
+            let name = sig_info.name.to_string();
+            signals.push((name, lv.clone()));
+        }
+    }
+    Ok(signals)
+}

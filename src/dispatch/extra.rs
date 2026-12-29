@@ -986,15 +986,38 @@ pub(crate) fn dispatch_mvhdl(a: &crate::cli::MvhdlArgs) -> ! {
                 }
             }
         } else if a.sim {
-            // Jalankan simulasi VHDL menggunakan mivon-api::simulate_vhdl_str
-            let result = mivon_api::simulate_vhdl_str(&src, a.sim_time);
-            match result {
-                Ok(()) => {
-                    println!("VHDL simulation completed successfully (max_time={})", a.sim_time);
+            if a.print_signal.is_some() || a.print_state {
+                // Jalankan simulasi dan ambil nilai sinyal
+                let signals = mivon_api::simulate_vhdl_signals(&src, a.sim_time)?;
+                if a.print_state {
+                    println!("VHDL signal state after simulation (max_time={}):", a.sim_time);
+                    for (name, value) in &signals {
+                        println!("  {} = {:?}", name, value);
+                    }
                 }
-                Err(e) => {
-                    eprintln!("VHDL simulation error: {:?}", e);
-                    std::process::exit(1);
+                if let Some(sig_name) = &a.print_signal {
+                    let found = signals.iter().find(|(n, _)| n == sig_name);
+                    match found {
+                        Some((_, value)) => {
+                            println!("{} = {:?}", sig_name, value);
+                        }
+                        None => {
+                            eprintln!("Signal '{}' not found in design", sig_name);
+                            std::process::exit(1);
+                        }
+                    }
+                }
+            } else {
+                // Jalankan simulasi VHDL menggunakan mivon-api::simulate_vhdl_str
+                let result = mivon_api::simulate_vhdl_str(&src, a.sim_time);
+                match result {
+                    Ok(()) => {
+                        println!("VHDL simulation completed successfully (max_time={})", a.sim_time);
+                    }
+                    Err(e) => {
+                        eprintln!("VHDL simulation error: {:?}", e);
+                        std::process::exit(1);
+                    }
                 }
             }
         } else {
