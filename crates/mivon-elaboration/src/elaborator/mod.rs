@@ -81,6 +81,7 @@ pub mod struct_lit;
 pub mod timescale;
 pub mod topo;
 pub mod types;
+pub mod vdhl;
 pub mod vhdl;
 
 use stmt::{lvalue_signal_id, propagate_context_width};
