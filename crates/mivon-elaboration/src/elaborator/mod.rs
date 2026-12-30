@@ -72,6 +72,16 @@ fn format_sym(prefix: &[u8], n: usize) -> Symbol {
 pub mod always;
 pub mod classes;
 pub mod diag;
+pub mod elab_binary_unary;
+pub mod elab_const_fold;
+pub mod elab_expr_deep;
+pub mod elab_expr_rest;
+pub mod elab_imports;
+pub mod elab_instance;
+pub mod elab_package_func;
+pub mod elab_randomize;
+pub mod elab_substitute;
+pub mod elab_sysfunc;
 pub mod expr;
 pub mod lvalue;
 pub mod parallel_elab;
