@@ -73,6 +73,10 @@ mod elab_expr_e2e;
 #[cfg(test)]
 mod elab_stmt_e2e;
 
+/// E2E regresi engine simulasi inti (stage core).
+#[cfg(test)]
+mod core_run_e2e;
+
 /// E3001 fix — module not found handling yang graceful.
 #[cfg(test)]
 mod cva6_e3001_fix;
