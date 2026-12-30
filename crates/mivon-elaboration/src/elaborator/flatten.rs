@@ -503,7 +503,8 @@ impl Elaborator {
                         }
                         self.cur_type_param_struct_fields =
                             (*inst.type_param_struct_fields).clone();
-                        let ir = match self.elaborate_module_with_params_and_type(
+                        let ir = match super::elab_params::elaborate_module_with_params_and_type(
+                            self,
                             &ast_module,
                             known_mods,
                             &param_vals,

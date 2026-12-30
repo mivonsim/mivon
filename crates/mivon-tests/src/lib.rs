@@ -61,6 +61,10 @@ mod cva6_e3011_fix;
 #[cfg(test)]
 mod cva6_e3003_fix;
 
+/// E2E regresi elaborasi parameter (stage elab_params).
+#[cfg(test)]
+mod elab_params_e2e;
+
 /// E3001 fix — module not found handling yang graceful.
 #[cfg(test)]
 mod cva6_e3001_fix;
