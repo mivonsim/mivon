@@ -1,443 +1,517 @@
 use super::*;
-
 impl LanguageServer for LspBackend {
-            .collect();
-        if items.is_empty() {
-            return Ok(None);
+    /// Initialize the LSP server — advertises capabilities.
+    async fn initialize(&self, params: InitializeParams) -> JsonRpcResult<InitializeResult> {
+        // LSP-11 tahap 2: simpan root workspace utk indeks simbol dari disk
+        // (root_uri diutamakan, fallback workspace_folders pertama).
+        if let Ok(mut guard) = self.workspace_root.lock() {
+            *guard = workspace_index::workspace_root_from_params(&params);
         }
-        Ok(Some(CompletionResponse::Array(items)))
-    }
-
-    /// LSP-17: Completion resolve — add documentation/detail to a completion item.
-    async fn completion_resolve(&self, mut item: CompletionItem) -> JsonRpcResult<CompletionItem> {
-        // LSP-02 tahap 2c: isi detail bila handler lama (atau klien) belum ada.
-        item.detail = Self::resolve_detail(item.detail, item.kind, item.insert_text_format);
-        // Add documentation based on kind.
-        let doc =
-            match item.kind {
-                Some(CompletionItemKind::MODULE) => Some(lsp_types::Documentation::String(
-                    format!("SystemVerilog module `{}`", item.label),
+        Ok(InitializeResult {
+            capabilities: ServerCapabilities {
+                text_document_sync: Some(TextDocumentSyncCapability::Kind(
+                    TextDocumentSyncKind::INCREMENTAL,
                 )),
-                Some(CompletionItemKind::FUNCTION) => Some(lsp_types::Documentation::String(
-                    format!("SystemVerilog function `{}`", item.label),
+                definition_provider: Some(OneOf::Left(true)),
+                references_provider: Some(OneOf::Left(true)),
+                rename_provider: Some(OneOf::Right(RenameOptions {
+                    prepare_provider: Some(true),
+                    work_done_progress_options: Default::default(),
+                })),
+                hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
+                document_symbol_provider: Some(OneOf::Left(true)),
+                workspace_symbol_provider: Some(OneOf::Left(true)),
+                completion_provider: Some(lsp_types::CompletionOptions {
+                    resolve_provider: Some(true),
+                    trigger_characters: Some(vec![".".to_string(), "::".to_string()]),
+                    all_commit_characters: None,
+                    work_done_progress_options: Default::default(),
+                    completion_item: Default::default(),
+                }),
+                semantic_tokens_provider: Some(
+                    lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(
+                        SemanticTokensOptions {
+                            work_done_progress_options: Default::default(),
+                            legend: SemanticTokensLegend {
+                                token_types: vec![
+                                    lsp_types::SemanticTokenType::NAMESPACE,
+                                    lsp_types::SemanticTokenType::TYPE,
+                                    lsp_types::SemanticTokenType::CLASS,
+                                    lsp_types::SemanticTokenType::INTERFACE,
+                                    lsp_types::SemanticTokenType::FUNCTION,
+                                    lsp_types::SemanticTokenType::VARIABLE,
+                                    lsp_types::SemanticTokenType::PARAMETER,
+                                    lsp_types::SemanticTokenType::KEYWORD,
+                                ],
+                                token_modifiers: vec![
+                                    lsp_types::SemanticTokenModifier::DECLARATION,
+                                    lsp_types::SemanticTokenModifier::READONLY,
+                                ],
+                            },
+                            range: Some(true),
+                            full: Some(lsp_types::SemanticTokensFullOptions::Delta {
+                                delta: Some(true),
+                            }),
+                        },
+                    ),
+                ),
+                folding_range_provider: Some(lsp_types::FoldingRangeProviderCapability::Simple(
+                    true,
                 )),
-                Some(CompletionItemKind::CLASS) => Some(lsp_types::Documentation::String(format!(
-                    "SystemVerilog class `{}`",
-                    item.label
-                ))),
-                Some(CompletionItemKind::INTERFACE) => Some(lsp_types::Documentation::String(
-                    format!("SystemVerilog interface `{}`", item.label),
+                // LSP-09: Inlay hints (type hints)
+                inlay_hint_provider: Some(OneOf::Left(true)),
+                // LSP-13: Call hierarchy
+                call_hierarchy_provider: Some(lsp_types::CallHierarchyServerCapability::Simple(
+                    true,
                 )),
-                Some(CompletionItemKind::KEYWORD) => Some(lsp_types::Documentation::String(
-                    format!("SystemVerilog keyword `{}`", item.label),
-                )),
-                Some(CompletionItemKind::VARIABLE) => Some(lsp_types::Documentation::String(
-                    format!("Signal/variable `{}`", item.label),
-                )),
-                Some(CompletionItemKind::CONSTANT) => Some(lsp_types::Documentation::String(
-                    format!("Parameter `{}`", item.label),
-                )),
-                _ => None,
-            };
-        if doc.is_some() {
-            item.documentation = doc;
-        }
-        Ok(item)
-    }
-
-    /// LSP-16: Signature help — parameter hints saat typing function call.
-    async fn signature_help(
-        &self,
-        params: lsp_types::SignatureHelpParams,
-    ) -> JsonRpcResult<Option<lsp_types::SignatureHelp>> {
-        let uri = &params.text_document_position_params.text_document.uri;
-        let pos = params.text_document_position_params.position;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let Some(line_text) = text.lines().nth(pos.line as usize) else {
-            return Ok(None);
-        };
-        let Some((func_name, active_param)) = Self::signature_context(line_text, pos.character)
-        else {
-            return Ok(None);
-        };
-        let Some((label, params_list)) = Self::find_function_signature(&text, &func_name) else {
-            return Ok(None);
-        };
-        let parameters: Vec<lsp_types::ParameterInformation> = params_list
-            .iter()
-            .map(|p| lsp_types::ParameterInformation {
-                label: lsp_types::ParameterLabel::Simple(p.clone()),
-                documentation: None,
-            })
-            .collect();
-        Ok(Some(lsp_types::SignatureHelp {
-            signatures: vec![lsp_types::SignatureInformation {
-                label,
-                documentation: None,
-                parameters: Some(parameters),
-                active_parameter: None,
-            }],
-            active_signature: Some(0),
-            active_parameter: Some(active_param),
-        }))
-    }
-
-    /// Workspace symbol search (LSP-11 tahap 1+2): dokumen terbuka + indeks
-    /// file sumber di DISK (di bawah root workspace dari `initialize`).
-    async fn symbol(
-        &self,
-        params: WorkspaceSymbolParams,
-    ) -> JsonRpcResult<Option<Vec<SymbolInformation>>> {
-        let docs = self.collect_workspace_docs().await;
-        let hits = Self::search_workspace_symbols(&docs, &params.query);
-        // LSP-28: baris per dokumen dikumpulkan SEKALI (bukan per hit).
-        let lines_by_uri: std::collections::HashMap<&str, Vec<&str>> = docs
-            .iter()
-            .map(|(u, t)| (u.as_str(), t.lines().collect()))
-            .collect();
-        let mut out = Vec::new();
-        for h in hits {
-            let Ok(uri) = Url::parse(&h.uri) else {
-                continue;
-            };
-            let lines = lines_by_uri
-                .get(h.uri.as_str())
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]);
-            let range = Self::ws_symbol_range(lines, &h);
-            out.push(SymbolInformation {
-                name: h.name,
-                kind: DocSymbol {
-                    name: String::new(),
-                    kind: h.kind,
-                    line: 0,
-                    col: 0,
-                    children: Vec::new(),
-                    base: None,
-                    name_col: 0,
-                }
-                .lsp_kind(),
-                tags: None,
-                #[allow(deprecated)]
-                deprecated: None,
-                location: Location { uri, range },
-                container_name: None,
-            });
-        }
-        if out.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(out))
-    }
-
-    /// Folding range (LSP-15).
-    async fn folding_range(
-        &self,
-        params: FoldingRangeParams,
-    ) -> JsonRpcResult<Option<Vec<FoldingRange>>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let ranges = Self::compute_folding_ranges(&text)
-            .into_iter()
-            .map(|(start, end)| FoldingRange {
-                start_line: start,
-                start_character: None,
-                end_line: end,
-                end_character: None,
-                kind: Some(FoldingRangeKind::Region),
-                collapsed_text: None,
-            })
-            .collect();
-        Ok(Some(ranges))
-    }
-
-    /// Semantic tokens full (LSP-07 tahap 1+2c: simpan cache + result_id
-    /// untuk delta update).
-    async fn semantic_tokens_full(
-        &self,
-        params: SemanticTokensParams,
-    ) -> JsonRpcResult<Option<SemanticTokensResult>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let tokens = Self::compute_semantic_tokens(&text);
-        let rid = self
-            .semantic_seq
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-            .to_string();
-        if let Ok(mut cache) = self.semantic_cache.lock() {
-            cache.insert(uri.as_str().to_string(), (rid.clone(), tokens.clone()));
-        }
-        Ok(Some(SemanticTokensResult::Tokens(SemanticTokens {
-            result_id: Some(rid),
-            data: tokens,
-        })))
-    }
-
-    /// Semantic tokens delta (LSP-07 tahap 2c): edit dari previous_result_id.
-    /// Id tak dikenal → full Tokens (bukan error, sesuai LSP).
-    async fn semantic_tokens_full_delta(
-        &self,
-        params: SemanticTokensDeltaParams,
-    ) -> JsonRpcResult<Option<SemanticTokensFullDeltaResult>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let tokens = Self::compute_semantic_tokens(&text);
-        let prev = self
-            .semantic_cache
-            .lock()
-            .ok()
-            .and_then(|c| c.get(uri.as_str()).cloned());
-        // Cache miss / id mismatch → full Tokens DENGAN result_id baru
-        // (agar client bisa delta berikutnya; cache ikut diperbarui).
-        let matched = matches!(
-            &prev,
-            Some((prev_id, _)) if *prev_id == params.previous_result_id
-        );
-        if !matched {
-            let rid = self
-                .semantic_seq
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-                .to_string();
-            if let Ok(mut cache) = self.semantic_cache.lock() {
-                cache.insert(uri.as_str().to_string(), (rid.clone(), tokens.clone()));
-            }
-            return Ok(Some(SemanticTokensFullDeltaResult::Tokens(
-                SemanticTokens {
-                    result_id: Some(rid),
-                    data: tokens,
-                },
-            )));
-        }
-        let prev_tokens = prev.map(|(_, t)| t).unwrap_or_default();
-        let edits = Self::semantic_tokens_delta(&prev_tokens, &tokens);
-        let rid = self
-            .semantic_seq
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-            .to_string();
-        if let Ok(mut cache) = self.semantic_cache.lock() {
-            cache.insert(uri.as_str().to_string(), (rid.clone(), tokens));
-        }
-        Ok(Some(SemanticTokensFullDeltaResult::TokensDelta(
-            SemanticTokensDelta {
-                result_id: Some(rid),
-                edits,
+                // LSP-20: Document formatting
+                document_formatting_provider: Some(OneOf::Left(true)),
+                // LSP-10: Code actions (quick-fix)
+                code_action_provider: Some(lsp_types::CodeActionProviderCapability::Simple(true)),
+                // LSP-08: Code lens
+                code_lens_provider: Some(lsp_types::CodeLensOptions {
+                    resolve_provider: Some(false),
+                }),
+                // LSP-16: Signature help
+                signature_help_provider: Some(lsp_types::SignatureHelpOptions {
+                    trigger_characters: Some(vec![("(").to_string()]),
+                    retrigger_characters: Some(vec![",".to_string()]),
+                    work_done_progress_options: Default::default(),
+                }),
+                // LSP-22: Color provider
+                color_provider: Some(lsp_types::ColorProviderCapability::Simple(true)),
+                // LSP-24: Selection range
+                selection_range_provider: Some(
+                    lsp_types::SelectionRangeProviderCapability::Simple(true),
+                ),
+                // LSP-23: Linked editing range
+                linked_editing_range_provider: Some(
+                    lsp_types::LinkedEditingRangeServerCapabilities::Simple(true),
+                ),
+                ..Default::default()
             },
-        )))
-    }
-
-    /// Semantic tokens range (LSP-07 tahap 2b).
-    async fn semantic_tokens_range(
-        &self,
-        params: SemanticTokensRangeParams,
-    ) -> JsonRpcResult<Option<SemanticTokensRangeResult>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let tokens =
-            Self::semantic_tokens_in_range(&text, params.range.start.line, params.range.end.line);
-        Ok(Some(SemanticTokensRangeResult::Tokens(SemanticTokens {
-            result_id: None,
-            data: tokens,
-        })))
-    }
-
-    /// LSP-20: Document formatting — format the entire document.
-    async fn formatting(
-        &self,
-        params: lsp_types::DocumentFormattingParams,
-    ) -> JsonRpcResult<Option<Vec<lsp_types::TextEdit>>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let indent_width = params.options.tab_size as usize;
-        let formatted = Self::format_source(&text, indent_width);
-        if formatted == text {
-            return Ok(None);
-        }
-        // Replace entire document.
-        let line_count = text.lines().count() as u32;
-        let last_line_len = text
-            .lines()
-            .last()
-            .map(|l| l.encode_utf16().count() as u32)
-            .unwrap_or(0);
-        Ok(Some(vec![lsp_types::TextEdit {
-            range: Range {
-                start: Position::new(0, 0),
-                end: Position::new(line_count, last_line_len),
-            },
-            new_text: formatted,
-        }]))
-    }
-
-    /// LSP-10: Code actions — quick-fix from diagnostic FixItHint.
-    async fn code_action(
-        &self,
-        params: CodeActionParams,
-    ) -> JsonRpcResult<Option<CodeActionResponse>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let mut actions: CodeActionResponse = Vec::new();
-        for diag in &params.context.diagnostics {
-            // Generate code actions from diagnostic message patterns.
-            if let Some(actions_for_diag) = Self::actions_from_diagnostic(&text, diag, uri) {
-                actions.extend(actions_for_diag);
-            }
-        }
-        if actions.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(actions))
-    }
-
-    /// LSP-08: Code lens — inline annotations above modules and functions.
-    async fn code_lens(&self, params: CodeLensParams) -> JsonRpcResult<Option<Vec<CodeLens>>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let lenses = Self::compute_code_lens(&text, uri);
-        if lenses.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(lenses))
-    }
-
-    /// LSP-24: Selection range — smart selection (word → statement → scope).
-    async fn selection_range(
-        &self,
-        params: SelectionRangeParams,
-    ) -> JsonRpcResult<Option<Vec<SelectionRange>>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let mut result = Vec::new();
-        for pos in &params.positions {
-            let range = compute_selection_range(&text, pos.line, pos.character);
-            result.push(range);
-        }
-        if result.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(result))
-    }
-
-    /// LSP-22: Color provider — detect hex color literals (#RRGGBB).
-    async fn document_color(
-        &self,
-        params: lsp_types::DocumentColorParams,
-    ) -> JsonRpcResult<Vec<ColorInformation>> {
-        let uri = &params.text_document.uri;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(Vec::new());
-        };
-        Ok(compute_document_colors(&text))
-    }
-
-    /// LSP-22: Color presentation — convert color to hex string.
-    async fn color_presentation(
-        &self,
-        params: ColorPresentationParams,
-    ) -> JsonRpcResult<Vec<ColorPresentation>> {
-        let r = (params.color.red * 255.0) as u8;
-        let g = (params.color.green * 255.0) as u8;
-        let b = (params.color.blue * 255.0) as u8;
-        let label = format!("#{:02X}{:02X}{:02X}", r, g, b);
-        Ok(vec![ColorPresentation {
-            label: label.clone(),
-            text_edit: Some(lsp_types::TextEdit {
-                range: params.range,
-                new_text: label,
+            server_info: Some(ServerInfo {
+                name: "mivon-lsp".to_string(),
+                version: Some("0.3.0".to_string()),
             }),
-            additional_text_edits: None,
-        }])
+        })
     }
 
-    /// LSP-23: Linked editing range — select matching words for simultaneous edit.
-    async fn linked_editing_range(
-        &self,
-        params: LinkedEditingRangeParams,
-    ) -> JsonRpcResult<Option<LinkedEditingRanges>> {
-        let uri = &params.text_document_position_params.text_document.uri;
-        let pos = params.text_document_position_params.position;
-        let Some(text) = self.document_text(uri) else {
-            return Ok(None);
-        };
-        let Some(line_text) = text.lines().nth(pos.line as usize) else {
-            return Ok(None);
-        };
-        // Extract word at cursor (pos.character = kolom UTF-16, LSP-29).
-        let bytes = line_text.as_bytes();
-        let ch = completions::utf16_index_to_byte(line_text, pos.character as usize);
-        let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
-        if ch >= bytes.len() || !is_ident(bytes[ch]) {
-            return Ok(None);
-        }
-        let mut start = ch;
-        while start > 0 && is_ident(bytes[start - 1]) {
-            start -= 1;
-        }
-        let mut end = ch;
-        while end < bytes.len() && is_ident(bytes[end]) {
-            end += 1;
-        }
-        if start >= end {
-            return Ok(None);
-        }
-        let word = &line_text[start..end];
-        if word.len() < 2 {
-            return Ok(None);
-        }
-        let ranges = Self::word_occurrence_ranges(&text, word);
-        if ranges.len() < 2 {
-            return Ok(None);
-        }
-        Ok(Some(LinkedEditingRanges {
-            ranges,
-            word_pattern: Some(format!("\\b{}\\b", word)),
-        }))
+    /// Called when the server is shut down.
+    async fn shutdown(&self) -> JsonRpcResult<()> {
+        Ok(())
     }
 
-    /// Text document didClose — clear diagnostics + evict caches
-    /// (LSP-07 tahap 2c: semantic_cache ikut dibuang agar tak basi).
-    async fn did_close(&self, params: lsp_types::DidCloseTextDocumentParams) {
-        let key = params.text_document.uri.as_str().to_string();
-        if let Ok(mut docs) = self.documents.lock() {
-            docs.remove(&key);
+    /// Text document didOpen — parse and emit diagnostics.
+    async fn did_open(&self, params: lsp_types::DidOpenTextDocumentParams) {
+        let uri = params.text_document.uri;
+        let source = &params.text_document.text;
+        if let Ok(mut map) = self.documents.lock() {
+            map.insert(uri.to_string(), source.clone());
         }
-        if let Ok(mut cache) = self.semantic_cache.lock() {
-            cache.remove(&key);
-        }
+        let diagnostics = Self::parse_diagnostics(source);
         self.client
             .send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
-                uri: params.text_document.uri,
-                diagnostics: vec![],
-                version: None,
+                uri,
+                diagnostics,
+                version: Some(1),
             })
             .await;
     }
 
-    // ── LSP-13: Call Hierarchy (core function — sync) ──
-    // NOTE: tower-lsp 0.20 tidak expose call_hierarchy_incoming/outgoing
-    // di trait LanguageServer. Capability didaftarkan di ServerCapabilities
-    // untuk client yang mendukung, tapi handler belum ter-wire.
-    // Core logic tersedia via compute_call_hierarchy() untuk testing.
+    /// Text document didChange — re-parse and emit diagnostics.
+    /// LSP-18: Incremental document sync — apply range-based text changes.
+    async fn did_change(&self, params: lsp_types::DidChangeTextDocumentParams) {
+        let uri = params.text_document.uri;
+        // Apply all incremental changes in order.
+        if let Ok(mut map) = self.documents.lock() {
+            let text = map.entry(uri.to_string()).or_default();
+            for change in params.content_changes {
+                if let Some(range) = change.range {
+                    // Incremental: apply range-based edit.
+                    apply_text_change(text, range, &change.text);
+                } else {
+                    // Fallback: full document replacement.
+                    *text = change.text;
+                }
+            }
+        }
+        // Re-parse with the updated document.
+        let source = self
+            .documents
+            .lock()
+            .ok()
+            .and_then(|m| m.get(uri.as_str()).cloned())
+            .unwrap_or_default();
+        let diagnostics = Self::parse_diagnostics(&source);
+        self.client
+            .send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
+                uri,
+                diagnostics,
+                version: Some(params.text_document.version),
+            })
+            .await;
+    }
 
-    // ── LSP-14: Type Hierarchy ──
-    // NOTE: SystemVerilog has no class inheritance tree exposed via LSP natively.
-    // This provides a simple supertype/subtype view for class extends chains.
-}
+    /// Text document didSave — re-parse and emit diagnostics.
+    async fn did_save(&self, params: lsp_types::DidSaveTextDocumentParams) {
+        if let Some(source) = &params.text {
+            let uri = params.text_document.uri;
+            let diagnostics = Self::parse_diagnostics(source);
+            self.client
+                .send_notification::<PublishDiagnostics>(PublishDiagnosticsParams {
+                    uri,
+                    diagnostics,
+                    version: None,
+                })
+                .await;
+        }
+    }
+
+    /// Go-to-definition (LSP-03 tahap 1+2): jalur cepat di dokumen aktif,
+    /// lalu — bila tidak ketemu — pencarian LINTAS FILE di seluruh workspace.
+    async fn goto_definition(
+        &self,
+        params: GotoDefinitionParams,
+    ) -> JsonRpcResult<Option<GotoDefinitionResponse>> {
+        let uri = &params.text_document_position_params.text_document.uri;
+        let pos = params.text_document_position_params.position;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        // LSP-03 tahap 2: definisi bisa berada di file lain. Jalur cepat:
+        // cari di dokumen aktif dulu (tanpa scan disk); hanya bila tidak
+        // ketemu baru sapu workspace (dokumen terbuka + indeks disk).
+        let found = match Self::find_definition(&text, pos.line, pos.character) {
+            Some((line, start, end)) => Some((uri.to_string(), line, start, end)),
+            None => {
+                let line_text = text.lines().nth(pos.line as usize).unwrap_or("");
+                let Some((word, _, _)) = Self::word_at_position(line_text, pos.character) else {
+                    return Ok(None);
+                };
+                // Review R195 NIT-3: kata non-identifier (`$display`, `42`,
+                // fragmen literal `8'd5`) tidak punya deklarasi — jangan
+                // bayar pemindaian workspace penuh.
+                if !Self::is_valid_identifier(&word) {
+                    return Ok(None);
+                }
+                let docs = workspace_index::ensure_doc(
+                    self.collect_workspace_docs().await,
+                    uri.as_str(),
+                    &text,
+                );
+                Self::find_definition_in_docs(&docs, &word, uri.as_str())
+            }
+        };
+        let Some((target, line, start, end)) = found else {
+            return Ok(None);
+        };
+        let Ok(target_uri) = Url::parse(&target) else {
+            return Ok(None);
+        };
+        Ok(Some(GotoDefinitionResponse::Scalar(Location {
+            uri: target_uri,
+            range: Range {
+                start: Position {
+                    line,
+                    character: start,
+                },
+                end: Position {
+                    line,
+                    character: end,
+                },
+            },
+        })))
+    }
+
+    /// Find-references (LSP-04 tahap 1): semua kemunculan identifier di
+    /// dokumen yang sama.
+    async fn references(&self, params: ReferenceParams) -> JsonRpcResult<Option<Vec<Location>>> {
+        let uri = &params.text_document_position.text_document.uri;
+        let pos = params.text_document_position.position;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        // LSP-04 tahap 2: referensi LINTAS FILE (dokumen terbuka + indeks
+        // disk). Kata dicari dulu di dokumen aktif (word-boundary sama
+        // seperti tahap 1), lalu disapu ke seluruh workspace.
+        let line_text = text.lines().nth(pos.line as usize).unwrap_or("");
+        let Some((word, _, _)) = Self::word_at_position(line_text, pos.character) else {
+            return Ok(None);
+        };
+        let docs =
+            workspace_index::ensure_doc(self.collect_workspace_docs().await, uri.as_str(), &text);
+        // LSP-04: hormati context.include_declaration (default klien = true).
+        let hits = Self::references_hits(
+            &docs,
+            &word,
+            params.context.include_declaration,
+            MAX_CROSS_FILE_REFERENCES,
+        );
+        let refs: Vec<Location> = hits
+            .into_iter()
+            .filter_map(|(u, line, start, end)| {
+                let uri = Url::parse(&u).ok()?;
+                Some(Location {
+                    uri,
+                    range: Range {
+                        start: Position {
+                            line,
+                            character: start,
+                        },
+                        end: Position {
+                            line,
+                            character: end,
+                        },
+                    },
+                })
+            })
+            .collect();
+        if refs.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(refs))
+    }
+
+    /// LSP-14 tahap 2a: siapkan item hierarki tipe untuk class di kursor.
+    /// Batasan: capability `typeHierarchyProvider` belum ada di lsp-types
+    /// 0.94 ServerCapabilities → belum diiklankan; handler siap dipakai
+    /// saat upgrade lsp-types.
+    async fn prepare_type_hierarchy(
+        &self,
+        params: TypeHierarchyPrepareParams,
+    ) -> JsonRpcResult<Option<Vec<TypeHierarchyItem>>> {
+        let uri = &params.text_document_position_params.text_document.uri;
+        let pos = params.text_document_position_params.position;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        let line_text = text.lines().nth(pos.line as usize).unwrap_or("");
+        let Some((word, _, _)) = Self::word_at_position(line_text, pos.character) else {
+            return Ok(None);
+        };
+        let syms = Self::document_symbols(&text);
+        let Some((line, col)) = Self::find_class_symbol(&syms, &word) else {
+            return Ok(None);
+        };
+        // LSP-28/29: kolom nama = byte → UTF-16.
+        let name_line = text.lines().nth(line as usize).unwrap_or("");
+        let col = byte_col_to_utf16(name_line, col);
+        let len = word.encode_utf16().count() as u32;
+        Ok(Some(vec![TypeHierarchyItem {
+            name: word,
+            kind: SymbolKind::CLASS,
+            tags: None,
+            detail: None,
+            uri: uri.clone(),
+            range: Range {
+                start: Position { line, character: 0 },
+                end: Position {
+                    line,
+                    character: col + len,
+                },
+            },
+            selection_range: Range {
+                start: Position {
+                    line,
+                    character: col,
+                },
+                end: Position {
+                    line,
+                    character: col + len,
+                },
+            },
+            data: None,
+        }]))
+    }
+
+    /// LSP-14 tahap 2a: supertypes dari item hierarki.
+    async fn supertypes(
+        &self,
+        params: TypeHierarchySupertypesParams,
+    ) -> JsonRpcResult<Option<Vec<TypeHierarchyItem>>> {
+        let Some(text) = self.document_text(&params.item.uri) else {
+            return Ok(None);
+        };
+        let syms = Self::document_symbols(&text);
+        let names = Self::type_supertypes(&syms, &params.item.name);
+        let items = Self::hierarchy_items(&params.item.uri, &text, &syms, &names);
+        if items.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(items))
+    }
+
+    /// LSP-14 tahap 2a: subtypes dari item hierarki.
+    async fn subtypes(
+        &self,
+        params: TypeHierarchySubtypesParams,
+    ) -> JsonRpcResult<Option<Vec<TypeHierarchyItem>>> {
+        let Some(text) = self.document_text(&params.item.uri) else {
+            return Ok(None);
+        };
+        let syms = Self::document_symbols(&text);
+        let names = Self::type_subtypes(&syms, &params.item.name);
+        let items = Self::hierarchy_items(&params.item.uri, &text, &syms, &names);
+        if items.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(items))
+    }
+
+    /// LSP-05 tahap 2a: prepare_rename — validasi kursor + kembalikan
+    /// range kata dan placeholder (nama saat ini).
+    async fn prepare_rename(
+        &self,
+        params: TextDocumentPositionParams,
+    ) -> JsonRpcResult<Option<PrepareRenameResponse>> {
+        let uri = &params.text_document.uri;
+        let pos = params.position;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        let Some((line, s, e)) = Self::prepare_rename_range(&text, pos.line, pos.character) else {
+            return Ok(None);
+        };
+        let placeholder = text
+            .lines()
+            .nth(line as usize)
+            // LSP-26: s/e adalah kolom UTF-16 (bentuk Range), jadi
+            // pemotongan placeholder memakai helper char→byte.
+            .map(|l| Self::char_range_slice(l, s, e))
+            .unwrap_or_default();
+        Ok(Some(PrepareRenameResponse::RangeWithPlaceholder {
+            range: Range {
+                start: Position { line, character: s },
+                end: Position { line, character: e },
+            },
+            placeholder,
+        }))
+    }
+
+    /// Rename (LSP-05 tahap 1+2): rename identifier di seluruh dokumen DAN
+    /// lintas file (dokumen terbuka + indeks disk).
+    async fn rename(&self, params: RenameParams) -> JsonRpcResult<Option<WorkspaceEdit>> {
+        let uri = &params.text_document_position.text_document.uri;
+        let pos = params.text_document_position.position;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        // Review R194 BUG-3: validasi (nama baru + kata lama) SEBELUM scan
+        // disk — input invalid / no-op tidak boleh membayar pemindaian
+        // workspace penuh.
+        if !Self::is_valid_identifier(&params.new_name) {
+            return Err(tower_lsp::jsonrpc::Error::invalid_params(format!(
+                "'{}' bukan identifier SystemVerilog yang valid",
+                params.new_name
+            )));
+        }
+        let line_text = text.lines().nth(pos.line as usize).unwrap_or("");
+        // Review R194 NIT-1/NIT-3: satu guard untuk kursor bukan identifier,
+        // keyword, literal angka, dan fragmen literal (`8'd5`).
+        let Some((word, _, _)) = Self::rename_word_at_position(line_text, pos.character) else {
+            return Err(tower_lsp::jsonrpc::Error::invalid_params(
+                "kursor tidak berada di atas identifier yang valid",
+            ));
+        };
+        if word == params.new_name {
+            return Ok(Some(WorkspaceEdit::new(Default::default())));
+        }
+        let docs =
+            workspace_index::ensure_doc(self.collect_workspace_docs().await, uri.as_str(), &text);
+        match Self::compute_rename_edits_multi(
+            &docs,
+            &word,
+            &params.new_name,
+            MAX_CROSS_FILE_REFERENCES,
+        ) {
+            Ok(hits) => {
+                let mut changes: std::collections::HashMap<
+                    lsp_types::Url,
+                    Vec<lsp_types::TextEdit>,
+                > = std::collections::HashMap::new();
+                for (u, line, start, end) in hits {
+                    let Ok(file_uri) = Url::parse(&u) else {
+                        continue;
+                    };
+                    let edit = lsp_types::TextEdit {
+                        range: Range {
+                            start: Position {
+                                line,
+                                character: start,
+                            },
+                            end: Position {
+                                line,
+                                character: end,
+                            },
+                        },
+                        new_text: params.new_name.clone(),
+                    };
+                    changes.entry(file_uri).or_default().push(edit);
+                }
+                Ok(Some(WorkspaceEdit::new(changes)))
+            }
+            Err(msg) => Err(tower_lsp::jsonrpc::Error::invalid_params(msg)),
+        }
+    }
+
+    /// Hover (LSP-06 tahap 1): konteks deklarasi identifier.
+    async fn hover(&self, params: lsp_types::HoverParams) -> JsonRpcResult<Option<Hover>> {
+        let uri = &params.text_document_position_params.text_document.uri;
+        let pos = params.text_document_position_params.position;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        match Self::hover_info(&text, pos.line, pos.character) {
+            Some(markdown) => Ok(Some(Hover {
+                contents: HoverContents::Scalar(MarkedString::LanguageString(LanguageString {
+                    language: "markdown".into(),
+                    value: markdown,
+                })),
+                range: None,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    /// Document symbol / outline (LSP-12 tahap 1).
+    async fn document_symbol(
+        &self,
+        params: lsp_types::DocumentSymbolParams,
+    ) -> JsonRpcResult<Option<lsp_types::DocumentSymbolResponse>> {
+        let uri = &params.text_document.uri;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        // LSP-28: kumpulkan baris SEKALI (to_lsp dipanggil per simbol).
+        let lines: Vec<&str> = text.lines().collect();
+        let symbols: Vec<DocumentSymbol> = Self::document_symbols(&text)
+            .into_iter()
+            .map(|s| s.to_lsp(&lines))
+            .collect();
+        Ok(Some(lsp_types::DocumentSymbolResponse::Nested(symbols)))
+    }
+
+    /// Autocomplete (LSP-02 tahap 1).
+    async fn completion(
+        &self,
+        params: CompletionParams,
+    ) -> JsonRpcResult<Option<CompletionResponse>> {
+        let uri = &params.text_document_position.text_document.uri;
+        let pos = params.text_document_position.position;
+        let Some(text) = self.document_text(uri) else {
+            return Ok(None);
+        };
+        let items: Vec<CompletionItem> = Self::compute_completions(&text, pos.line, pos.character)
+            .into_iter()
+            .map(|(label, kind)| {
+                let snippet = Self::snippet_for_keyword(&label);
+                let lsp_kind = DocSymbol::completion_kind(kind);
+                let detail = Self::completion_detail(lsp_kind, snippet.is_some());
+                CompletionItem {
+                    label,
+                    kind: Some(lsp_kind),
+                    detail,
+                    insert_text: snippet.map(|s| s.to_string()),
+    colors
 }
