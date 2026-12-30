@@ -1,4 +1,9 @@
 pub mod ast;
+pub mod eval_assign;
+pub mod eval_deep;
+pub mod eval_jit;
+pub mod eval_ops;
+pub mod eval_sysfunc;
 pub mod expr;
 pub mod lvalue;
 pub mod syscall;
