@@ -80,6 +80,7 @@ pub mod elab_imports;
 pub mod elab_instance;
 pub mod elab_package_func;
 pub mod elab_randomize;
+pub mod elab_stmt;
 pub mod elab_substitute;
 pub mod elab_sysfunc;
 pub mod expr;
