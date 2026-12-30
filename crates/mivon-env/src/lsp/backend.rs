@@ -9,6 +9,8 @@
 
 use std::collections::HashMap;
 
+use super::symbol::{DocSymbol, byte_col_to_utf16};
+
 use lsp_types::notification::PublishDiagnostics;
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse,
@@ -38,6 +40,7 @@ mod completions;
 mod folding;
 mod hierarchy;
 mod hover;
+mod symbol;
 mod outline;
 mod references;
 mod semantic;
@@ -118,108 +121,6 @@ const TYPE_DIR_KW: &[&str] = &[
     "virtual",
 ];
 
-/// Simbol dokumen versi lite (LSP-12) — dikonversi ke
-/// lsp_types::DocumentSymbol oleh handler.
-#[derive(Debug, Clone)]
-pub(crate) struct DocSymbol {
-    pub name: String,
-    pub kind: u8,
-    pub line: u32,
-    pub col: u32,
-    pub children: Vec<DocSymbol>,
-    /// LSP-14 tahap 2a: parent class (`class A extends B`) — None bila
-    /// tanpa extends / bukan class.
-    pub base: Option<String>,
-    /// LSP-14 tahap 2a: kolom NAMA (selection_range akurat). `col` adalah
-    /// kolom keyword untuk kind container dan SAMA dengan name_col untuk
-    /// function/task/parameter/variable. Sejak LSP-28 `col` tidak dipakai
-    /// untuk Range apa pun (semantic token, to_lsp, code lens, workspace
-    /// symbol memakai name_col); sisanya hanya pengurutan WsSymbolHit.
-    pub name_col: u32,
-}
-
-impl DocSymbol {
-    const KIND_MODULE: u8 = 0;
-    const KIND_INTERFACE: u8 = 1;
-    const KIND_PACKAGE: u8 = 2;
-    const KIND_CLASS: u8 = 3;
-    const KIND_FUNCTION: u8 = 4;
-    const KIND_CONSTANT: u8 = 5;
-    const KIND_VARIABLE: u8 = 6;
-    const KIND_KEYWORD: u8 = 7;
-
-    pub(crate) fn lsp_kind(&self) -> SymbolKind {
-        match self.kind {
-            DocSymbol::KIND_INTERFACE => SymbolKind::INTERFACE,
-            DocSymbol::KIND_PACKAGE => SymbolKind::PACKAGE,
-            DocSymbol::KIND_CLASS => SymbolKind::CLASS,
-            DocSymbol::KIND_FUNCTION => SymbolKind::FUNCTION,
-            DocSymbol::KIND_CONSTANT => SymbolKind::CONSTANT,
-            DocSymbol::KIND_VARIABLE => SymbolKind::VARIABLE,
-            DocSymbol::KIND_KEYWORD => SymbolKind::KEY,
-            _ => SymbolKind::MODULE,
-        }
-    }
-
-    /// Konversi kind internal → CompletionItemKind (LSP-02).
-    pub(crate) fn completion_kind(kind: u8) -> CompletionItemKind {
-        match kind {
-            DocSymbol::KIND_INTERFACE => CompletionItemKind::INTERFACE,
-            DocSymbol::KIND_PACKAGE => CompletionItemKind::MODULE,
-            DocSymbol::KIND_CLASS => CompletionItemKind::CLASS,
-            DocSymbol::KIND_FUNCTION => CompletionItemKind::FUNCTION,
-            DocSymbol::KIND_CONSTANT => CompletionItemKind::CONSTANT,
-            DocSymbol::KIND_VARIABLE => CompletionItemKind::VARIABLE,
-            DocSymbol::KIND_KEYWORD => CompletionItemKind::KEYWORD,
-            _ => CompletionItemKind::MODULE,
-        }
-    }
-
-    /// Konversi rekursif ke lsp_types::DocumentSymbol.
-    /// Range = satu baris deklarasi; selection_range = nama saja.
-    ///
-    /// LSP-28: selection_range memakai name_col (kolom byte) yang dikonversi
-    /// ke kolom UTF-16 — untuk kind container, col menunjuk KEYWORD sehingga
-    /// selection_range lama memilih "mod" pada "module top;". name_end dihitung
-    /// dari jumlah unit UTF-16 nama, bukan byte.
-    fn to_lsp(&self, lines: &[&str]) -> DocumentSymbol {
-        let line = lines.get(self.line as usize).copied().unwrap_or("");
-        let line_end = line.encode_utf16().count() as u32;
-        let name_start = LspBackend::byte_col_to_utf16(line, self.name_col);
-        let name_end = (name_start + self.name.encode_utf16().count() as u32)
-            .min(line_end)
-            .max(name_start);
-        DocumentSymbol {
-            name: self.name.clone(),
-            detail: None,
-            kind: self.lsp_kind(),
-            tags: None,
-            #[allow(deprecated)]
-            deprecated: None,
-            range: Range {
-                start: Position {
-                    line: self.line,
-                    character: 0,
-                },
-                end: Position {
-                    line: self.line,
-                    character: line_end,
-                },
-            },
-            selection_range: Range {
-                start: Position {
-                    line: self.line,
-                    character: name_start,
-                },
-                end: Position {
-                    line: self.line,
-                    character: name_end,
-                },
-            },
-            children: Some(self.children.iter().map(|c| c.to_lsp(lines)).collect()),
-        }
-    }
-}
 
 /// LSP backend for SystemVerilog language server.
 pub struct LspBackend {
@@ -738,7 +639,7 @@ impl LspBackend {
                 .get(line as usize)
                 .filter(|l| (byte_col as usize) <= l.len());
             let character = src_line
-                .map(|l| Self::byte_col_to_utf16(l, byte_col))
+                .map(|l| byte_col_to_utf16(l, byte_col))
                 .unwrap_or(byte_col);
             // Lebar caret = unit UTF-16 karakter di kolom itu (emoji = 2) agar
             // range tidak membelah surrogate pair.
@@ -799,13 +700,6 @@ impl LspBackend {
     /// offset byte dan bukan indeks karakter. Tokenizer internal
     /// (`line_tokens`/`definition_col`) bekerja dengan offset byte, jadi
     /// setiap Range yang dibangun dari token WAJIB lewat helper ini — kalau
-    /// tidak, range bergeser pada baris yang memuat UTF-8/emoji sebelum
-    /// identifier.
-    fn byte_col_to_utf16(line: &str, byte_col: u32) -> u32 {
-        let mut b = (byte_col as usize).min(line.len());
-        while b > 0 && !line.is_char_boundary(b) {
-            b -= 1;
-        }
         line[..b].encode_utf16().count() as u32
     }
 
@@ -891,7 +785,7 @@ impl LspBackend {
     /// UTF-16 (name_col byte; col untuk container menunjuk keyword).
     fn ws_symbol_range(lines: &[&str], hit: &WsSymbolHit) -> Range {
         let line = lines.get(hit.line as usize).copied().unwrap_or("");
-        let start = Self::byte_col_to_utf16(line, hit.name_col);
+        let start = byte_col_to_utf16(line, hit.name_col);
         Range::new(
             Position::new(hit.line, start),
             Position::new(hit.line, start + hit.name.encode_utf16().count() as u32),
@@ -902,7 +796,7 @@ impl LspBackend {
     /// name_col adalah offset byte; untuk kind container `col` menunjuk
     /// keyword, jadi JANGAN memakai col untuk selection/range nama.
     fn symbol_name_range(line: &str, sym: &DocSymbol) -> Range {
-        let start = Self::byte_col_to_utf16(line, sym.name_col);
+        let start = byte_col_to_utf16(line, sym.name_col);
         Range::new(
             Position::new(sym.line, start),
             Position::new(sym.line, start + sym.name.encode_utf16().count() as u32),
@@ -1401,8 +1295,8 @@ impl LspBackend {
         // UTF-16 agar Range prepareRename tidak bergeser pada baris UTF-8.
         Some((
             line,
-            Self::byte_col_to_utf16(line_text, s),
-            Self::byte_col_to_utf16(line_text, e),
+            byte_col_to_utf16(line_text, s),
+            byte_col_to_utf16(line_text, e),
         ))
     }
 
@@ -1512,8 +1406,8 @@ impl LspBackend {
                 // UTF-16 sebelum masuk Range.
                 return Some((
                     idx as u32,
-                    Self::byte_col_to_utf16(text, col as u32),
-                    Self::byte_col_to_utf16(text, (col + word.len()) as u32),
+                    byte_col_to_utf16(text, col as u32),
+                    byte_col_to_utf16(text, (col + word.len()) as u32),
                 ));
             }
         }
@@ -1551,8 +1445,8 @@ impl LspBackend {
                     return Some((
                         uri.clone(),
                         idx as u32,
-                        Self::byte_col_to_utf16(line, col as u32),
-                        Self::byte_col_to_utf16(line, (col + word.len()) as u32),
+                        byte_col_to_utf16(line, col as u32),
+                        byte_col_to_utf16(line, (col + word.len()) as u32),
                     ));
                 }
             }
@@ -1859,7 +1753,7 @@ impl LanguageServer for LspBackend {
         };
         // LSP-28/29: kolom nama = byte → UTF-16.
         let name_line = text.lines().nth(line as usize).unwrap_or("");
-        let col = Self::byte_col_to_utf16(name_line, col);
+        let col = byte_col_to_utf16(name_line, col);
         let len = word.encode_utf16().count() as u32;
         Ok(Some(vec![TypeHierarchyItem {
             name: word,
