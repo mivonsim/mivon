@@ -1714,6 +1714,134 @@ fn test_rex_rb_mov_r64_reg_to_reg() {
     );
 }
 
+/// Long mode entry lengkap melalui instruksi (roadmap x86-64 gap):
+/// mov cr4 (PAE) → mov cr3 (PML4 base) → wrmsr (EFER.LME) → mov cr0 (PG)
+/// → far jump ke code segment 64-bit (L-bit) → eksekusi instruksi 64-bit.
+/// Setiap penulisan CR3/CR0/CR4/EFER memicu invalidate_tlb; tes memvalidasi
+/// jalur invalidasi tidak menghentikan CPU dan terjemahan paging 4-level
+/// tetap benar setelah long mode aktif.
+#[test]
+fn test_long_mode_entry_full_sequence() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = pmode_cpu(&mut m);
+    // pmode: CR0.PE=1, tapi PG=0, PAE=0, LME=0 → belum long mode.
+    assert!(!cpu.long_mode_active());
+    assert!(!cpu.cs64);
+
+    // ── 4-level page table, identity-map first 4KB (lin 0 → phys 0) ──
+    // PML4 @ 0x1000 → PDPT @ 0x2000 → PD @ 0x3000 → PT @ 0x4000 → 0x0
+    m.write(0x1000, 8, 0x2000 | 3).unwrap(); // PML4[0] → PDPT
+    m.write(0x2000, 8, 0x3000 | 3).unwrap(); // PDPT[0] → PD
+    m.write(0x3000, 8, 0x4000 | 3).unwrap(); // PD[0]  → PT
+    m.write(0x4000, 8, 3).unwrap(); // PT[0]  → 0x0 (present, r/w)
+
+    // GDT dengan code segment 64-bit (L-bit) di selector 0x08 (mirror lm_cpu).
+    cpu.gdt_cache = vec![0u8; 16];
+    cpu.gdt_cache[13] = 0x9A; // access byte (present, ring 0, code, exec, read)
+    cpu.gdt_cache[14] = 0xAF; // limit high + flags: L-bit=1, G=1
+    cpu.cs = 0x08;
+
+    // ── 1. mov cr4, eax → set CR4.PAE ──
+    // mov eax, 0x20  (0xB8 + imm32)
+    m.write(0, 1, 0xB8).unwrap();
+    m.write(1, 4, 0x20).unwrap();
+    // mov cr4, eax  → 0x0F 0x22 0xE0 (modrm: mod=3, reg=4=cr4, rm=0=eax)
+    m.write(5, 1, 0x0F).unwrap();
+    m.write(6, 1, 0x22).unwrap();
+    m.write(7, 1, 0xE0).unwrap();
+    cpu.ip = 0;
+    cpu.step(&mut m).unwrap(); // mov eax
+    cpu.step(&mut m).unwrap(); // mov cr4 → invalidate_tlb (CR4.PAE)
+    assert!(!cpu.long_mode_active(), "PG belum aktif → belum long mode");
+    assert_eq!(cpu.cr[4], 0x20, "CR4.PAE diset");
+
+    // ── 2. mov cr3, eax → set PML4 base ──
+    // mov eax, 0x1000
+    m.write(8, 1, 0xB8).unwrap();
+    m.write(9, 4, 0x1000).unwrap();
+    // mov cr3, eax → 0x0F 0x22 0xD8 (modrm: reg=3=cr3, rm=0=eax)
+    m.write(13, 1, 0x0F).unwrap();
+    m.write(14, 1, 0x22).unwrap();
+    m.write(15, 1, 0xD8).unwrap();
+    cpu.ip = 8;
+    cpu.pf_valid = false; // Invalidate prefetch cache after writing code memory.
+    cpu.step(&mut m).unwrap(); // mov eax
+    cpu.step(&mut m).unwrap(); // mov cr3 → invalidate_tlb (CR3)
+    assert_eq!(cpu.cr[3], 0x1000, "CR3 = PML4 base");
+    assert!(
+        !cpu.long_mode_active(),
+        "PG/PAE belum aktif → belum long mode"
+    );
+
+    // ── 3. wrmsr → set EFER.LME ──
+    // mov ecx, 0xC0000080 (EFER)  → 0xB9 + imm32
+    m.write(16, 1, 0xB9).unwrap();
+    m.write(17, 4, 0xC000_0080).unwrap();
+    // mov eax, 0x100 (LME)  → 0xB8 + imm32
+    m.write(21, 1, 0xB8).unwrap();
+    m.write(22, 4, 0x100).unwrap();
+    // mov edx, 0  → 0xBA + imm32
+    m.write(26, 1, 0xBA).unwrap();
+    m.write(27, 4, 0).unwrap();
+    // wrmsr  → 0x0F 0x30
+    m.write(31, 1, 0x0F).unwrap();
+    m.write(32, 1, 0x30).unwrap();
+    cpu.ip = 16;
+    cpu.pf_valid = false; // Invalidate prefetch cache after writing code memory.
+    cpu.step(&mut m).unwrap(); // mov ecx
+    cpu.step(&mut m).unwrap(); // mov eax
+    cpu.step(&mut m).unwrap(); // mov edx
+    cpu.step(&mut m).unwrap(); // wrmsr → invalidate_tlb (EFER.LME)
+    assert_eq!(*cpu.msr.get(&0xC000_0080).unwrap(), 0x100, "EFER.LME diset");
+    assert!(!cpu.long_mode_active(), "PG masih mati → belum long mode");
+
+    // ── 4. mov cr0, eax → set CR0.PG ── long mode aktif, invalidate TLB ──
+    // mov eax, 0x8000_0001 (PE + PG)  → 0xB8 + imm32
+    m.write(33, 1, 0xB8).unwrap();
+    m.write(34, 4, 0x8000_0001).unwrap();
+    // mov cr0, eax → 0x0F 0x22 0xC0 (modrm: reg=0=cr0, rm=0=eax)
+    m.write(38, 1, 0x0F).unwrap();
+    m.write(39, 1, 0x22).unwrap();
+    m.write(40, 1, 0xC0).unwrap();
+    cpu.ip = 33;
+    cpu.pf_valid = false; // Invalidate prefetch cache after writing code memory.
+    cpu.step(&mut m).unwrap(); // mov eax
+    cpu.step(&mut m).unwrap(); // mov cr0 → PG aktif, long_mode_active, invalidate_tlb
+    assert!(cpu.long_mode_active(), "long mode aktif setelah CR0.PG");
+    assert_eq!(cpu.cr[0] & 0x8000_0000, 0x8000_0000, "CR0.PG diset");
+    assert_eq!(cpu.cr[0] & 1, 1, "CR0.PE tetap aktif");
+    assert!(!cpu.cs64, "cs64 belum di-set (belum far jump)");
+
+    // ── 5. Far jump ke code segment 64-bit (selector 0x08, offset 0x50) ──
+    // jmp 0x0008:0x0050  → 0xEA, off32=0x50, sel16=0x0008
+    m.write(41, 1, 0xEA).unwrap();
+    m.write(42, 4, 0x50).unwrap(); // off32 = 0x50
+    m.write(46, 2, 0x0008).unwrap(); // sel16 = 0x08
+    cpu.ip = 41;
+    cpu.pf_valid = false; // Invalidate prefetch cache after writing code memory.
+    cpu.step(&mut m).unwrap(); // far jump → cs64 = true (long_mode_active && gdt_l_bit)
+    assert!(cpu.cs64, "far jump ke CS 64-bit → cs64");
+    assert_eq!(cpu.cs, 0x0008);
+    assert_eq!(cpu.ip, 0x50);
+    assert!(cpu.long_mode_active());
+
+    // ── 6. Eksekusi instruksi 64-bit di long mode ──
+    // mov rax, imm64  → 0x48 0xB8 <imm8> (REX.W, di ip=0x50, fetch lewat paging)
+    let imm: u64 = 0xDEAD_BEEF_CAFE_1234;
+    for (i, &b) in [0x48u8, 0xB8].iter().enumerate() {
+        m.write((0x50 + i) as u64, 1, b as u64).unwrap();
+    }
+    for i in 0..8 {
+        m.write((0x52 + i) as u64, 1, (imm >> (i * 8)) as u64)
+            .unwrap();
+    }
+    cpu.ip = 0x50;
+    cpu.pf_valid = false; // Invalidate prefetch cache after writing code memory.
+    cpu.step(&mut m).unwrap(); // mov rax, imm64 (fetch melalui paging 4-level + TLB)
+    assert!(!cpu.halted, "halted di long mode: {}", cpu.halt_reason);
+    assert_eq!(cpu.r64(0), imm, "mov rax, imm64 di long mode via REX.W");
+}
+
 #[test]
 fn test_rex_w_add_r64() {
     let mut m = mem_sized(0x100_0000);

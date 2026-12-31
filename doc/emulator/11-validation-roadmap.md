@@ -171,6 +171,7 @@ cek leaf PTE).
 | 11 | x86 cs64 butuh GDT L-bit + EFER.LME (dua pemanggilan setelah CR0.PG dan far jump); tambah tes REX.W memory read mov rax,[rip+disp32] | cargo test -p mivon-vm --lib 250/0; cpu::x86 103/0 | 2026-12-17 |
 | 12 | Perbaiki jalur boot ISO RISC-V64: ganti `std::fs::read` (seluruh ISO) + `load_pe` dengan El Torito (`parse_eltorito`/`read_boot_image`) + deteksi PE32+ vs FAT16 ESP; perbaiki `repo_root()` di tes e2e ISO (telah menunjuk ke `/home` bukan root workspace → tes jadi no-op); tambah tes e2e kedua-dua ISO yang sebenarnya berjalan | `cargo test --test x86_amd64_iso_demo --test riscv64_iso_gap` 3/0 | 2026-12-31 |
 | 13 | Implementasi TLB cache baca x86-64 (crates/mivon-vm/src/cpu/x86/tlb.rs) + integrasi ke `translate` (baca saja, tulis lewat walk) + invalidasi pada penulisan CR3/mode paging (mov cr, wrmsr EFER); tes unit TLB + tes integrasi invalidasi CR3 | `cargo test -p mivon-vm --lib` 292/0 | 2026-12-31 |
+| 14 | Tes unit long mode entry lengkap (mov cr4 PAE → mov cr3 PML4 → wrmsr EFER.LME → mov cr0 PG → far jump ke CS 64-bit → eksekusi instruksi 64-bit lewat paging/TLB) + tes REX.R register extension (r8-r15 sumber/tujuan) | `cargo test -p mivon-vm --lib` 295/0 | 2026-12-31 |
 
 ### Yang sudah ada
 
@@ -275,7 +276,7 @@ Interpretasi:
 Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada"):
 - REX.W + RIP-relative addressing untuk operand memori di long mode (tes unit: read + write 64-bit) — ✅ teruji lewat `test_rex_w_rip_relative_read64` + `test_rex_w_rip_relative_write64` di `crates/mivon-vm/src/cpu/x86/tests.rs`.
 
-- Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level dari ISO, EFER.LME + CR4.PAE + CR0.PG.
+- Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level, EFER.LME + CR4.PAE + CR0.PG — ✅ (dasar) teruji lewat `test_long_mode_entry_full_sequence` di `crates/mivon-vm/src/cpu/x86/tests.rs` (mov cr4 PAE → mov cr3 PML4 → wrmsr EFER.LME → mov cr0 PG → far jump ke CS 64-bit → eksekusi instruksi 64-bit lewat paging/TLB).
 - JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.
 - APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot.
 - TLB / softmmu — paging lambat (walk per akses). TLB cache baca 64 entri + invalidasi CR3/mode paging telah diimplementasi dan diuji (unit + integrasi), mengurangi berulangnya walk untuk akses berulang ke halaman yang sama.
