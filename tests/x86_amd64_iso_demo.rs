@@ -12,11 +12,10 @@ fn bin() -> &'static str {
 }
 
 fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|p| p.parent())
-        .unwrap()
-        .to_path_buf()
+    // CARGO_MANIFEST_DIR sudah = root workspace (/home/whale-d/mivon) untuk
+    // integration test di tests/. Jangan naik dua level (→ /home), itulah
+    // sebabnya ISO tak pernah ditemukan dan tes jadi no-op (skip tanpa assert).
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
 fn amd64_iso() -> Option<PathBuf> {

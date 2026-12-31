@@ -169,6 +169,7 @@ cek leaf PTE).
 | 10 | Refactor riscv32.rs (1316 LOC) → 7 sub-modul (mod, csr, decode, execute, | `cpu::riscv32` 16/0; workspace 0 failed; | 2026-12-15 |
 |   | step, snapshot, tests) — aturan 1 file = 1 tanggung jawab; commit `54cb33f` | | |
 | 11 | x86 cs64 butuh GDT L-bit + EFER.LME (dua pemanggilan setelah CR0.PG dan far jump); tambah tes REX.W memory read mov rax,[rip+disp32] | cargo test -p mivon-vm --lib 250/0; cpu::x86 103/0 | 2026-12-17 |
+| 12 | Perbaiki jalur boot ISO RISC-V64: ganti `std::fs::read` (seluruh ISO) + `load_pe` dengan El Torito (`parse_eltorito`/`read_boot_image`) + deteksi PE32+ vs FAT16 ESP; perbaiki `repo_root()` di tes e2e ISO (telah menunjuk ke `/home` bukan root workspace → tes jadi no-op); tambah tes e2e kedua-dua ISO yang sebenarnya berjalan | `cargo test --test x86_amd64_iso_demo --test riscv64_iso_gap` 3/0 | 2026-12-31 |
 
 ### Yang sudah ada
 
@@ -258,6 +259,9 @@ Hasil (2026-12-15):
 | RAM 4 GiB, 5 juta instr (RISC-V64 ISO, E2E 2026-12-17) | **berjalan tanpa crash/fault** — max-steps tercapai, pc=0x0e70; PE32+ EFI stub dimuat, UEFI System Table + Boot Services diinstall, OpenSBI cold boot (sedeleg/sie/stvec) diterapkan, interpreter RISC-V64 jalankan 5 juta instr tanpa access fault, tapi kernel belum mencapai userspace (butuh UEFI runtime services lengkap + kernel paging setup - Phase 2) |
 | RAM 4 GiB, 5 juta instr (RISC-V64 ISO, E2E 2026-12-17 v2) | **berjalan tanpa crash/fault** — UEFI Runtime Services (AllocatePages/LoadImage/ExitBootServices) dengan trampoline code diimplementasi, kernel entry point transfer diimplementasi, interpreter RISC-V64 jalankan 5 juta instr tanpa crash/fault, tapi kernel belum mencapai userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
 | RAM 4 GiB, 10 juta instr (RISC-V64 ISO, E2E 2026-12-17 v3) | **berjalan tanpa crash/fault** — UEFI Runtime Services lengkap (AllocatePages/LoadImage/ExitBootServices) dengan PE section loading, interpreter RISC-V64 jalankan 5 juta instr tanpa crash/fault, tapi kernel belum mencapai userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
+| RAM 4 GiB, 5 ribu instr (RISC-V64 ISO, E2E 2026-12-31) | **tidak crash** — boot image diekstrak lewat El Torito (catalog LBA 808960), terdeteksi FAT16 ESP kosong (tanpa berkas EFI BOOTRISCV64.EFI), gap dicatat jelas, exit 0; diuji lewat `cargo test --test riscv64_iso_gap` |
+| RAM 4 GiB, 100 ribu instr (x86 amd64 ISO, E2E 2026-12-31) | **berjalan tanpa crash/fault** — GRUB dieksekusi, belum long mode; diuji lewat `cargo test --test x86_amd64_iso_demo` |
+| RAM 4 GiB, 500 ribu instr (x86 amd64 ISO, E2E 2026-12-31) | **berjalan tanpa crash/fault** — max-steps tercapai, GRUB dieksekusi, belum long mode; diuji lewat `cargo test --test x86_amd64_iso_demo` |
 
 Interpretasi:
 
@@ -265,6 +269,7 @@ Interpretasi:
 - Fault `0x424fffd8` dengan RAM 1GiB disebabkan alamat `[DS:0x424fffd8]` di luar RAM 1GiB (0x424fffd8 > 0x40000000) — **bukan bug mivon**, GRUB butuh RAM >1GiB. SABGAGAN faktor: alamat linear dihitung oleh instruksi yang dieksekusi, paging tidak aktif (paging=false pada fault).
 - Dengan RAM 4GiB: write ke alamat tinggi berhasil, CPU mengeksekusi boot image lebih dari 4,6 menit (500 juta step) tanpa crash/fault. Ini menurunkan kemungkinan bug decoding pada instruksi yang sering digunakan.
 - **Belum sampai kernel long mode**: boot image (GRUB) masih berjalan dalam protected mode 32-bit (paging=false). Masuk long mode membutuhkan GDT 64-bit (L-bit), page table 4-level, dan EFER.LME + CR4.PAE + CR0.PG yang diatur oleh boot loader/kernel, bukan oleh mivon secara otomatis.
+- **RISC-V64 ISO**: boot image via El Torito adalah FAT16 ESP kosong (LBA 808960), tidak ada berkas PE32+ EFI BOOTRISCV64.EFI di dalamnya → `load_pe` tidak bisa dijalankan. Gap Fase 2: butuh parser FAT16/32 + ekstraksi biner EFI + loader RISC-V64 EFI sebelum kernel bisa dimuat.
 
 Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada"):
 - REX.W + RIP-relative addressing untuk operand memori di long mode (tes unit: read + write 64-bit).

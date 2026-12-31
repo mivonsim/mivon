@@ -79,11 +79,36 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         .or(resolved.cpu.as_deref())
         .unwrap_or("");
 
-    // ── Boot ISO RISC-V64 (PE32+ EFI stub / vmlinux) ──
+    // ── Boot ISO RISC-V64 (El Torito → boot image → PE32+ EFI stub / vmlinux) ──
     if arch.contains("riscv64") || arch.contains("riscv") {
         if let Some(boot_path) = &a.boot_iso {
-            let bytes = std::fs::read(boot_path)
-                .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
+            let mut f = std::fs::File::open(boot_path)
+                .map_err(|e| SimError::with_diag(DiagCode::IoError, format!("{boot_path}: {e}")))?;
+            let eltorito = mivon_api::vm::iso::parse_eltorito(&mut f).map_err(|e| {
+                SimError::with_diag(DiagCode::InvalidSyntax, format!("{boot_path}: {e}"))
+            })?;
+            let bytes = mivon_api::vm::iso::read_boot_image(&mut f, &eltorito.entry, 0x10000)
+                .map_err(|e| SimError::with_diag(DiagCode::IoError, e))?;
+            // Boot image harus PE32+ RISC-V64 (EFI stub). Deteksi magic PE\0\0
+            // di mana saja (load_pe juga scan windows(4), lihat pe.rs:126-128),
+            // bukan cakupan offset 0 karena EFI stub standar dimulai "MZ" (DOS
+            // stub) di offset 0 dan "PE\0\0" di e_lfanew (biasanya 0x40).
+            // Ubuntu riscv64 ISO menyediakan FAT16 ESP kosong (tanpa berkas
+            // EFI BOOTRISCV64.EFI) → gap Fase 2 butuh parser FAT + loader EFI.
+            let has_pe = bytes.windows(4).any(|w| w == b"PE\x00\x00");
+            if !has_pe {
+                let bentuk = if bytes.len() >= 11 && &bytes[3..11] == b"mkfs.fat" {
+                    "FAT16 ESP (kosong)"
+                } else {
+                    "tidak dikenal"
+                };
+                eprintln!(
+                    "\nriscv64 ISO boot image (LBA {}) bukan PE32+ EFI stub (bentuk: {}). \
+                     Perlu parser FAT + ekstraksi biner EFI + loader RISC-V64 EFI (Phase 2 multi-arch).",
+                    eltorito.entry.image_lba, bentuk,
+                );
+                return Ok(());
+            }
             let (entry, _loaded) = load_pe(&bytes, &mut memmap)
                 .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
 
@@ -98,16 +123,17 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
                     .write(dtb_addr + i as u64, 1, *b as u64)
                     .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
             }
-            let mut efi_stub = [0u8; 96];
-            efi_stub[0..8].copy_from_slice(&0x5453595320494245u64.to_le_bytes()); // "EFI SYST"
-            efi_stub[12..16].copy_from_slice(&96u32.to_le_bytes()); // header size
-            for (i, b) in efi_stub.iter().enumerate() {
-                memmap
-                    .write(efi_st_addr + i as u64, 1, *b as u64)
-                    .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
-            }
-            cpu.reg_write(10, efi_st_addr);
-            cpu.reg_write(11, dtb_addr);
+            // Install EFI System Table (untuk EFI stub kernel).
+            let et = EfiSystemTable::install(&mut memmap, efi_st_addr)?;
+            let _st_addr = et.system_table_addr;
+            // OpenSBI cold boot stub (M-mode).
+            cpu.write_csr(0x102, 1 << 7); // sedeleg: delegate timer (bit 7) ke S-mode
+            cpu.write_csr(0x104, 1 << 7); // sie: enable S-mode timer interrupt
+            cpu.write_csr(0x105, entry); // stvec: trap vector = kernel entry
+            cpu.set_priv_mode(1); // run in S-mode
+            cpu.reg_write(10, efi_st_addr); // a0 = EFI System Table
+            cpu.reg_write(11, dtb_addr); // a1 = device tree pointer
+            cpu.set_kernel_entry_point(entry);
             cpu.set_pc(entry);
 
             let max_steps = a.max_steps.unwrap_or(50_000);
@@ -252,66 +278,6 @@ fn dispatch_emu_mode(a: &crate::cli::VmArgs) -> Result<(), SimError> {
         }
         print!("{}", out);
         return Ok(());
-    }
-
-    // ── Boot ISO RISC-V64 (PE32+ EFI stub / vmlinux) ──
-    // Fase awal multi-arch (Phase 2): muat vmlinux PE32+ dari file boot,
-    // setup DTB minimal, jalankan Rv64Cpu. Untuk ISO 9660 asli, ekstrak
-    // /casper/vmlinux terlebih dahulu (contoh: xorriso -extract /casper/vmlinux).
-    let arch = resolved
-        .architecture
-        .as_deref()
-        .or(resolved.cpu.as_deref())
-        .unwrap_or("");
-    if arch.contains("riscv64") || arch.contains("riscv") {
-        if let Some(boot_path) = &a.boot_iso {
-            let bytes = std::fs::read(boot_path)
-                .map_err(|e| SimError::with_diag(DiagCode::IoError, e.to_string()))?;
-            let (entry, _loaded) = load_pe(&bytes, &mut memmap)
-                .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e))?;
-
-            let mut cpu = Rv64Cpu::new();
-            let ram_base = resolved.ram_base.unwrap_or(0x8000_0000);
-            let ram_size = resolved.ram_size.unwrap_or(0x1_0000_0000);
-            // DTB untuk RISC-V Linux (memory, chosen, cpus)
-            let dtb_addr: u64 = 0x9000_1000;
-            let dtb = build_minimal_dtb_riscv64(ram_base, ram_size);
-            for (i, b) in dtb.iter().enumerate() {
-                memmap
-                    .write(dtb_addr + i as u64, 1, *b as u64)
-                    .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
-            }
-
-            // Install EFI System Table with Boot Services (untuk EFI stub kernel)
-            let efi_st_addr: u64 = 0x9000_0000;
-            let et = EfiSystemTable::install(&mut memmap, efi_st_addr)?;
-            let _st_addr = et.system_table_addr;
-
-            // ── OpenSBI cold boot stub (M-mode) ──
-            // OpenSBI sets up S-mode delegation and jumps to kernel entry in S-mode.
-            // a0 = hart id (0 for single hart), a1 = device tree pointer.
-            cpu.write_csr(0x102, 1 << 7); // sedeleg: delegate timer (bit 7) to S-mode
-            cpu.write_csr(0x104, 1 << 7); // sie: enable S-mode timer interrupt
-            cpu.write_csr(0x105, entry); // stvec: trap vector = kernel entry
-            cpu.set_priv_mode(1); // run in S-mode
-            cpu.reg_write(10, efi_st_addr); // a0 = EFI System Table
-            cpu.reg_write(11, dtb_addr); // a1 = device tree pointer
-            cpu.set_kernel_entry_point(entry); // Kernel entry untuk ExitBootServices
-            cpu.set_pc(entry);
-
-            let max_steps = a.max_steps.unwrap_or(50_000);
-            let mut machine = Machine::new(Box::new(cpu), memmap, max_steps);
-            let result = machine
-                .run()
-                .map_err(|e| SimError::with_diag(DiagCode::InvalidSyntax, e.to_string()))?;
-            let summary = if serial_stdio {
-                result.summary_without_console()
-            } else {
-                result.summary()
-            };
-            print!("{}", summary);
-            return Ok(());
-        }
     }
 
     // Top untuk open_elaborated

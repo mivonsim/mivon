@@ -123,7 +123,7 @@ Crate: `crates/mivon-machine` (Virtualization Manager slice pertama).
 | `vm create <name> [--arch] [--profile] [--config]` | ✅ |
 | `vm list [--json]` | ✅ |
 | `vm inspect <name> [--json]` | ✅ |
-| `vm start <name> [--load-elf] [--boot-iso] [--max-steps] [--serial] [--record-transactions]` | ✅ (RV32 ELF, x86 ISO) |
+| `vm start <name> [--load-elf] [--boot-iso] [--max-steps] [--serial] [--record-transactions]` | ✅ (RV32 ELF, x86 ISO; riscv64 El Torito deteksi boot image, gap FAT ESP dicatat) |
 | `vm stop <name>` / `vm reset <name>` | ✅ (status lifecycle) |
 | `vm snapshot <name> [--output] [--at-steps N]` | ✅ (`MIVSNAP1`) |
 | `vm restore <name> --input <path>` | ✅ |
@@ -146,7 +146,7 @@ Root direktori: `--root DIR` > `MIVON_MACHINES_DIR` > `./machines`.
 lalu `stopped` setelah selesai atau gagal. Media boot saat ini:
 
 - `--load-elf <elf>` — interpreter RV32 sampai `ebreak`/trap.
-- `--boot-iso <iso>` — x86 real-mode El Torito (atau `iso = "..."` di TOML).
+- `--boot-iso <iso>` — x86 real-mode El Torito; riscv64 diekstrak boot image via El Torito, deteksi PE32+ vs FAT16 ESP (gap Fase 2 dicatat, exit 0). (atau `iso = "..."` di TOML).
 
 `vm stop` bersifat idempoten dan menandai status `stopped`; ia belum
 menghentikan proses background (start masih foreground). `vm reset`
