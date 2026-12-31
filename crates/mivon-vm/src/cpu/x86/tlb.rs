@@ -42,6 +42,16 @@ impl Tlb {
         self.next = 0;
     }
 
+    /// Invalidate satu entri halaman (invlpg): hapus entri TLB yang cocok
+    /// `vpn` bila ada. Tidak ada efek bila halaman tidak di-cache.
+    pub(crate) fn invalidate_page(&mut self, vpn: u64) {
+        for e in &mut self.entries {
+            if e.valid && e.vpn == vpn {
+                e.valid = false;
+            }
+        }
+    }
+
     /// Cari terjemahan halaman untuk operasi baca. `Some(ppn)` bila hit dan
     /// present; `None` bila miss.
     pub(crate) fn lookup(&self, vpn: u64) -> Option<u64> {
@@ -88,6 +98,22 @@ mod tests {
         tlb.invalidate_all();
         assert_eq!(tlb.lookup(0x1000), None);
         assert_eq!(tlb.lookup(0x2000), None);
+    }
+
+    #[test]
+    fn tlb_invalidate_page_removes_only_target() {
+        let mut tlb = Tlb::new();
+        tlb.insert(0x1000, 0x2000);
+        tlb.insert(0x2000, 0x3000);
+        tlb.insert(0x3000, 0x4000);
+        // Hapus hanya VPN 0x2000.
+        tlb.invalidate_page(0x2000);
+        assert_eq!(tlb.lookup(0x1000), Some(0x2000), "VPN lain tetap ada");
+        assert_eq!(tlb.lookup(0x2000), None, "target di-invalidasi");
+        assert_eq!(tlb.lookup(0x3000), Some(0x4000), "VPN lain tetap ada");
+        // Invalidate VPN yang tidak ada → tidak ada efek.
+        tlb.invalidate_page(0x9999);
+        assert_eq!(tlb.lookup(0x1000), Some(0x2000));
     }
 
     #[test]

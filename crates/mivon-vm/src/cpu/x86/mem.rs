@@ -156,6 +156,12 @@ impl X86Cpu {
         self.tlb.borrow_mut().invalidate_all();
     }
 
+    /// Invalidate satu halaman TLB (invlpg): hapus entri yang cocok dengan
+    /// VPN `la >> 12`. Tidak ada efek bila halaman tidak di-cache.
+    pub(crate) fn invalidate_tlb_page(&mut self, la: u64) {
+        self.tlb.borrow_mut().invalidate_page(la >> 12);
+    }
+
     fn translate_pae(&self, la: u64, write: bool, mem: &dyn MemoryPort) -> Result<u64, CpuFault> {
         let la32 = la as u32 as u64;
         let pdpt = self.cr[3] & 0xFFFF_FFE0;

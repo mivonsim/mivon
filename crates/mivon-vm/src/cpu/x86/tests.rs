@@ -1842,6 +1842,77 @@ fn test_long_mode_entry_full_sequence() {
     assert_eq!(cpu.r64(0), imm, "mov rax, imm64 di long mode via REX.W");
 }
 
+/// `invlpg [m]` invalidate satu halaman TLB: setelah PTE untuk halaman
+/// diubah dan `invlpg` dipanggil, translasi halaman tersebut harus diwalk
+/// ulang (bukan dari TLB lama).
+#[test]
+fn test_invlpg_invalidates_single_page() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = lm_cpu(&mut m);
+    // Data 0x77 di lin 0x0 (halaman 0, PT[0] = 3 → phys 0).
+    m.write(0x0, 1, 0x77).unwrap();
+    // Data 0x42 di lin 0x8000 (halaman 8). Map PT[8] @ 0x4040 → 0x8000.
+    m.write(0x8000, 1, 0x42).unwrap();
+    m.write(0x4040, 8, 0x8000 | 3).unwrap();
+    // Instruksi ditempatkan di 0x100 (terpisah dari data di 0x0 / 0x8000).
+    cpu.ip = 0x100;
+    cpu.pf_valid = false;
+
+    // ── 1. Baca [rax] di 0x0 → isi TLB VPN 0 ──
+    // mov rax, [rax] → 0x48 0x8B 0x00 (REX.W, modrm mod=00 reg=0/rax rm=0/rax)
+    cpu.r64_set(0, 0x0); // rax = alamat target 0x0 (dan juga destination)
+    m.write(0x100, 1, 0x48).unwrap();
+    m.write(0x101, 1, 0x8B).unwrap();
+    m.write(0x102, 1, 0x00).unwrap();
+    cpu.step(&mut m).unwrap();
+    assert!(!cpu.halted, "halted saat baca [rax]: {}", cpu.halt_reason);
+    assert_eq!(
+        cpu.r64(0),
+        0x77,
+        "baca [0x0] = 0x77 (rax=0x77, rax juga alamat)"
+    );
+
+    // ── 2. Ubah PTE 0x0 langsung via mem.write (simulasi guest update PTE) ──
+    // PT[0] @ 0x4000 berisi 3 (present). Jadikan non-present (0).
+    m.write(0x4000, 8, 0).unwrap();
+
+    // ── 3. invlpg [rax] → invalidate TLB halaman 0 ──
+    // invlpg [rax] → 0x0F 0x01 0x38 (modrm mod=00 reg=111/7/invlpg rm=000/rax)
+    m.write(0x103, 1, 0x0F).unwrap();
+    m.write(0x104, 1, 0x01).unwrap();
+    m.write(0x105, 1, 0x38).unwrap();
+    cpu.ip = 0x103;
+    cpu.pf_valid = false;
+    cpu.step(&mut m).unwrap(); // invlpg
+    assert!(!cpu.halted, "halted setelah invlpg: {}", cpu.halt_reason);
+
+    // ── 4. Baca [rax] lagi di ip=0x8100 → TLB miss (invlpg sudah hapus entri),
+    //     walk ulang menemukan PTE non-present → #PF ──
+    // mov rax, [rax] → 0x48 0x8B 0x00 (3 byte, di ip=0x8100..0x8103)
+    m.write(0x8100, 1, 0x48).unwrap();
+    m.write(0x8101, 1, 0x8B).unwrap();
+    m.write(0x8102, 1, 0x00).unwrap();
+    cpu.ip = 0x8100;
+    cpu.pf_valid = false;
+    cpu.step(&mut m); // mov rax,[rax] → #PF karena PTE non-present + TLB di-invalidasi
+    assert!(cpu.halted, "harus halted setelah #PF: {}", cpu.halt_reason);
+    assert!(
+        cpu.halt_reason.contains("#PF"),
+        "alasan halt harus #PF: {}",
+        cpu.halt_reason
+    );
+    assert_eq!(
+        cpu.pf_addr.get(),
+        None,
+        "pf_addr di-reset oleh step() handler"
+    );
+    assert!(
+        cpu.halt_reason.contains("0x77"),
+        "#PF harus pada alamat data 0x77, dapat: {}",
+        cpu.halt_reason
+    );
+}
+
 #[test]
 fn test_rex_w_add_r64() {
     let mut m = mem_sized(0x100_0000);

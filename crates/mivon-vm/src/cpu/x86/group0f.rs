@@ -399,7 +399,10 @@ impl X86Cpu {
                             self.idt_base = base;
                         }
                         7 => {
-                            let _ = ea; // invlpg: no-op
+                            // invlpg: invalidate satu halaman TLB untuk alamat
+                            // linear efektif (invlpg mnemonic). mod harus reg,
+                            // rm atau mem — ea.lin sudah berisi linear address.
+                            self.invalidate_tlb_page(ea.lin);
                         }
                         _ => {
                             return Err(
