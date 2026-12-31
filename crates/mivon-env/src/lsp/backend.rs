@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use super::symbol::{DocSymbol, byte_col_to_utf16};
+pub(crate) use symbol::{DocSymbol, byte_col_to_utf16};
 
 use lsp_types::notification::PublishDiagnostics;
 use lsp_types::{
@@ -37,15 +37,20 @@ use tower_lsp::jsonrpc::Result as JsonRpcResult;
 use tower_lsp::{Client, LanguageServer, LspService, Server};
 
 mod completions;
+mod diag;
+mod format;
 mod folding;
+mod helpers;
+pub(crate) use helpers::caret_width_utf16;
+pub(crate) use helpers::apply_text_change;
+pub(crate) use helpers::position_to_offset;
+pub(crate) use helpers::compute_selection_range;
+pub(crate) use helpers::compute_document_colors;
 mod hierarchy;
 mod hover;
-mod symbol;
-mod format;
-mod diag;
-mod word;
 mod language_server;
-mod helpers;
+mod symbol;
+mod word;
 mod outline;
 mod references;
 mod semantic;
@@ -487,8 +492,6 @@ impl LspBackend {
         None
     }
 }
-
-#[tower_lsp::async_trait]
 
 /// Run the LSP server with stdio transport.
 pub async fn run_lsp_server() {

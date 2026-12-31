@@ -2,6 +2,7 @@ use lsp_types::{CompletionItemKind, DocumentSymbol, Position, Range, SymbolKind}
 
 /// Simbol dokumen yang dihitung dari AST/teks untuk workspace symbol +
 /// go-to-definition (LSP-03/LSP-11).
+#[derive(Debug)]
 pub(crate) struct DocSymbol {
     pub name: String,
     pub kind: u8,
@@ -20,14 +21,14 @@ pub(crate) struct DocSymbol {
 }
 
 impl DocSymbol {
-    const KIND_MODULE: u8 = 0;
-    const KIND_INTERFACE: u8 = 1;
-    const KIND_PACKAGE: u8 = 2;
-    const KIND_CLASS: u8 = 3;
-    const KIND_FUNCTION: u8 = 4;
-    const KIND_CONSTANT: u8 = 5;
-    const KIND_VARIABLE: u8 = 6;
-    const KIND_KEYWORD: u8 = 7;
+    pub(crate) const KIND_MODULE: u8 = 0;
+    pub(crate) const KIND_INTERFACE: u8 = 1;
+    pub(crate) const KIND_PACKAGE: u8 = 2;
+    pub(crate) const KIND_CLASS: u8 = 3;
+    pub(crate) const KIND_FUNCTION: u8 = 4;
+    pub(crate) const KIND_CONSTANT: u8 = 5;
+    pub(crate) const KIND_VARIABLE: u8 = 6;
+    pub(crate) const KIND_KEYWORD: u8 = 7;
 
     pub(crate) fn lsp_kind(&self) -> SymbolKind {
         match self.kind {

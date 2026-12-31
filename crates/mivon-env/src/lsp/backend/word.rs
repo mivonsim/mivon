@@ -4,7 +4,7 @@ use super::symbol::{DocSymbol, byte_col_to_utf16};
 impl LspBackend {
     /// Ekstrak identifier pada posisi kursor (LSP-03).
     /// Identifier SV: [A-Za-z0-9_$]. Mengembalikan (word, start_col, end_col).
-    fn word_at_position(line_text: &str, character: u32) -> Option<(String, u32, u32)> {
+    pub(crate) fn word_at_position(line_text: &str, character: u32) -> Option<(String, u32, u32)> {
         let bytes = line_text.as_bytes();
         // Kolom dari klien = code unit UTF-16, bukan offset byte (LSP-29).
         // Konversi dulu: memakainya langsung menggeser/memotong identifier
@@ -37,6 +37,8 @@ impl LspBackend {
     /// offset byte dan bukan indeks karakter. Tokenizer internal
     /// (`line_tokens`/`definition_col`) bekerja dengan offset byte, jadi
     /// setiap Range yang dibangun dari token WAJIB lewat helper ini — kalau
+    /// kolom UTF-16 dibutuhkan, gunakan fungsi ini.
+    fn byte_offset_to_utf16_col(line: &str, b: usize) -> u32 {
         line[..b].encode_utf16().count() as u32
     }
 
@@ -44,7 +46,7 @@ impl LspBackend {
     /// Slicing `&str` butuh offset byte, jadi konversi dulu; memakai kolom
     /// langsung sebagai offset bisa jatuh di tengah karakter multi-byte dan
     /// panic (`byte index is not a char boundary`).
-    fn char_range_slice(line: &str, start: u32, end: u32) -> String {
+    pub(crate) fn char_range_slice(line: &str, start: u32, end: u32) -> String {
         let (a, b) = Self::char_range_bounds(line, start, end);
         line[a..b].to_string()
     }
@@ -53,7 +55,7 @@ impl LspBackend {
     /// `line_text`. Murni + kolom UTF-16: kursor dikonversi ke offset byte
     /// sebelum memindai tanda kurung (memakai kolom sebagai byte membuat nama
     /// fungsi tidak ditemukan pada baris ber-UTF-8).
-    fn signature_context(line_text: &str, character: u32) -> Option<(String, u32)> {
+    pub(crate) fn signature_context(line_text: &str, character: u32) -> Option<(String, u32)> {
         let bytes = line_text.as_bytes();
         let cursor = completions::utf16_index_to_byte(line_text, character as usize);
         let mut paren_depth = 0i32;
@@ -91,7 +93,7 @@ impl LspBackend {
 
     /// LSP-28: Range SEMUA kemunculan kata (word boundary) dalam kolom
     /// UTF-16. Pencarian memakai offset byte (str::find) lalu dikonversi.
-    fn word_occurrence_ranges(text: &str, word: &str) -> Vec<Range> {
+    pub(crate) fn word_occurrence_ranges(text: &str, word: &str) -> Vec<Range> {
         let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
         let mut ranges = Vec::new();
         for (line_idx, line) in text.lines().enumerate() {
@@ -120,7 +122,7 @@ impl LspBackend {
 
     /// LSP-28: Range nama hasil pencarian workspace symbol dalam kolom
     /// UTF-16 (name_col byte; col untuk container menunjuk keyword).
-    fn ws_symbol_range(lines: &[&str], hit: &WsSymbolHit) -> Range {
+    pub(crate) fn ws_symbol_range(lines: &[&str], hit: &WsSymbolHit) -> Range {
         let line = lines.get(hit.line as usize).copied().unwrap_or("");
         let start = byte_col_to_utf16(line, hit.name_col);
         Range::new(
@@ -132,7 +134,7 @@ impl LspBackend {
     /// Range nama simbol dalam kolom UTF-16 — LSP-28/LSP-29.
     /// name_col adalah offset byte; untuk kind container `col` menunjuk
     /// keyword, jadi JANGAN memakai col untuk selection/range nama.
-    fn symbol_name_range(line: &str, sym: &DocSymbol) -> Range {
+    pub(crate) fn symbol_name_range(line: &str, sym: &DocSymbol) -> Range {
         let start = byte_col_to_utf16(line, sym.name_col);
         Range::new(
             Position::new(sym.line, start),
@@ -141,7 +143,7 @@ impl LspBackend {
     }
 
     /// Batas offset byte (start, end) untuk sepasang kolom UTF-16 — LSP-26.
-    fn char_range_bounds(line: &str, start: u32, end: u32) -> (usize, usize) {
+    pub(crate) fn char_range_bounds(line: &str, start: u32, end: u32) -> (usize, usize) {
         let a = completions::utf16_index_to_byte(line, start as usize);
         let b = completions::utf16_index_to_byte(line, end as usize).max(a);
         (a, b)
@@ -149,7 +151,7 @@ impl LspBackend {
 
     /// Tokenize satu baris menjadi (word, col) — ident [A-Za-z0-9_$] atau
     /// simbol tunggal. Untuk deteksi pola deklarasi.
-    fn line_tokens(line: &str) -> Vec<(String, usize)> {
+    pub(crate) fn line_tokens(line: &str) -> Vec<(String, usize)> {
         let mut out = Vec::new();
         let bytes = line.as_bytes();
         let mut i = 0;
@@ -185,7 +187,7 @@ impl LspBackend {
     ///   3. Baris diawali direction/type keyword (input/output/inout/reg/
     ///      wire/logic/bit/int/... ) dan memuat `<word>` sebagai token
     ///      berikutnya yang relevan — port/signal declaration.
-    fn definition_col(line: &str, word: &str) -> Option<usize> {
+    pub(crate) fn definition_col(line: &str, word: &str) -> Option<usize> {
         const SCOPE_KW: &[&str] = &[
             "module",
             "macromodule",
@@ -307,7 +309,7 @@ impl LspBackend {
     /// Anggota typedef ber-body kurung kurawal (`typedef enum {IDLE, RUN} t;`,
     /// `typedef struct packed { logic f; } s_t;`): identifier di depth 1
     /// dalam kurawal adalah deklarasi anggota; nama tipe setelah '}' juga.
-    fn braced_typedef_scan(toks: &[(String, usize)], word: &str) -> Option<usize> {
+    pub(crate) fn braced_typedef_scan(toks: &[(String, usize)], word: &str) -> Option<usize> {
         let open = toks.iter().position(|(w, _)| w == "{")?;
         let mut depth = 0i32;
         let mut nest = 0i32; // '(' / '[' di dalam kurawal (argumen fungsi)
@@ -395,7 +397,7 @@ impl LspBackend {
     /// identifier lain sebelum '=', ',', ';', ')' — penanda bahwa token
     /// `idx` adalah nama TIPE, bukan deklarator. Menangani
     /// `my_t [3:0] f;` dan `pkg::my_t f;` (review LSP-04 ronde 8 F-2).
-    fn followed_by_ident(toks: &[(String, usize)], idx: usize) -> bool {
+    pub(crate) fn followed_by_ident(toks: &[(String, usize)], idx: usize) -> bool {
         let mut i = idx + 1;
         while i < toks.len() {
             match toks[i].0.as_str() {
@@ -437,7 +439,7 @@ impl LspBackend {
     /// Scan token untuk menemukan `word` sebagai NAMA deklarator: hanya
     /// identifier pada depth bracket 0 dan sebelum '=' (RHS = pemakaian).
     /// Koma depth 0 memulai deklarator baru; ';' mereset status nilai.
-    fn declarator_scan(toks: &[(String, usize)], word: &str) -> Option<usize> {
+    pub(crate) fn declarator_scan(toks: &[(String, usize)], word: &str) -> Option<usize> {
         let mut depth = 0i32;
         let mut in_value = false;
         // Setelah ';' depth 0, hanya deklarasi baru yang DIAWALI keyword
@@ -509,7 +511,7 @@ impl LspBackend {
     /// Daftar port pada header module/interface: lewati `#(...)` (hanya
     /// parameter list SEBELUM '(' pertama) lalu ambil isi `( ... )`
     /// pasangan berikutnya.
-    fn port_list(toks: &[(String, usize)]) -> Option<&[(String, usize)]> {
+    pub(crate) fn port_list(toks: &[(String, usize)]) -> Option<&[(String, usize)]> {
         let first_paren = toks.iter().position(|(w, _)| w == "(")?;
         let mut from = 0usize;
         if let Some(hash) = toks.iter().position(|(w, _)| w == "#") {

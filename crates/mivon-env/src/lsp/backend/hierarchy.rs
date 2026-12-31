@@ -97,7 +97,7 @@ impl LspBackend {
             };
             // name_col adalah offset byte → kolom UTF-16 (LSP-29).
             let line_text = lines.get(line as usize).copied().unwrap_or("");
-            let col = Self::byte_col_to_utf16(line_text, col);
+            let col = byte_col_to_utf16(line_text, col);
             let len = n.encode_utf16().count() as u32;
             out.push(TypeHierarchyItem {
                 name: n.clone(),

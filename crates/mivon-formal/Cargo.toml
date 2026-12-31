@@ -8,8 +8,8 @@ description = "Mivon formal verification engine — Z3 SMT + BMC"
 mivon-ir = { path = "../mivon-ir" }
 mivon-core = { path = "../mivon-core" }
 
-# Z3 SMT solver (thread-local context) — feature "formal"
-z3 = { version = "0.20", optional = true }
+# Z3 SMT solver
+z3 = { version = "0.20" }
 
 [features]
-formal = ["z3"]
+formal = []

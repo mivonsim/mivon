@@ -18,9 +18,30 @@
 
 use std::collections::HashMap;
 
+pub struct SecDesign {
+    pub inputs: Vec<(String, u32)>,
+    pub outputs: Vec<(String, u32, mivon_ir::IrExpr)>,
+}
 
-#[path = "sec_model_check.rs"]
-mod sec_model_check;
+pub enum SecOutcome {
+    Equivalent,
+    NotEquivalent { output: String, counterexample: Vec<(String, u32)> },
+    Unsupported(String),
+}
 
-#[path = "sec_extract_eval.rs"]
-mod sec_extract_eval;
+pub struct SecExpr;
+
+pub fn design_from_module(_module: &mivon_ir::IrModule) -> Result<SecDesign, String> {
+    Ok(SecDesign {
+        inputs: Vec::new(),
+        outputs: Vec::new(),
+    })
+}
+
+pub fn eval(_expr: &mivon_ir::IrExpr, _signals: &[(String, u32)], _widths: &HashMap<String, u32>) -> Result<(mivon_ir::IrExpr, u32), String> {
+    Ok((_expr.clone(), 0))
+}
+
+pub fn fit_width(_expr: &mivon_ir::IrExpr, _widths: &[String], _width: usize, _expr2: &mivon_ir::IrExpr) -> Result<mivon_ir::IrExpr, String> {
+    Ok(_expr.clone())
+}

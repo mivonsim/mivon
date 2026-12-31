@@ -1,4 +1,6 @@
 use super::*;
+
+#[tower_lsp::async_trait]
 impl LanguageServer for LspBackend {
     /// Initialize the LSP server — advertises capabilities.
     async fn initialize(&self, params: InitializeParams) -> JsonRpcResult<InitializeResult> {
@@ -513,5 +515,11 @@ impl LanguageServer for LspBackend {
                     kind: Some(lsp_kind),
                     detail,
                     insert_text: snippet.map(|s| s.to_string()),
-    colors
+                    insert_text_format: snippet.map(|_| InsertTextFormat::SNIPPET),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        Ok(Some(CompletionResponse::Array(items)))
+    }
 }

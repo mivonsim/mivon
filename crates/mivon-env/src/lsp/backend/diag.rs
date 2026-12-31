@@ -2,7 +2,7 @@ use super::*;
 use super::symbol::byte_col_to_utf16;
 
 impl LspBackend {
-    fn actions_from_diagnostic(
+    pub(crate) fn actions_from_diagnostic(
         _text: &str,
         diag: &Diagnostic,
         uri: &lsp_types::Url,
@@ -116,7 +116,7 @@ impl LspBackend {
     }
 
     /// Parse SystemVerilog source text and return diagnostics.
-    fn parse_diagnostics(source: &str) -> Vec<Diagnostic> {
+    pub(crate) fn parse_diagnostics(source: &str) -> Vec<Diagnostic> {
         let mut diagnostics = Vec::new();
 
         // 1. Preprocess

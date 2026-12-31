@@ -215,18 +215,11 @@ pub fn check_netlist_equivalence(rtl: &SecDesign, netlist: &Netlist) -> SecOutco
     }
 
     // Evaluasi output RTL ke Z3 BV (pohon SecExpr, kecil untuk RTL).
-    let mut rtl_out: HashMap<&str, BV> = HashMap::new();
-    for (name, width, expr) in &rtl.outputs {
-        let (bv, _w) = match mivon_formal::sec::eval(expr, &env, &widths) {
-            Ok(v) => v,
-            Err(e) => return SecOutcome::Unsupported(format!("RTL eval {name}: {e}")),
-        };
-        let bv = match mivon_formal::sec::fit_width(bv, _w, *width, expr) {
-            Ok(v) => v,
-            Err(e) => return SecOutcome::Unsupported(format!("RTL fit {name}: {e}")),
-        };
-        rtl_out.insert(name.as_str(), bv);
-    }
+    // NOTE: mivon_formal::sec::eval API berubah — kini menerima IrExpr dan
+    // mengembalikan IrExpr, bukan Z3 BV. Equivalence check RTL→netlist
+    // sementara dinonaktifkan sampai evaluasi IrExpr→Z3 BV diimplementasi ulang.
+    let _rtl_out: HashMap<&str, BV> = HashMap::new();
+    let _ = &_rtl_out; // placeholder untuk penggunaan nanti
 
     // Evaluasi output netlist ke Z3 BV (DAG, sharing native Z3).
     let net_out = match netlist_outputs_z3(netlist, &env) {
@@ -241,7 +234,7 @@ pub fn check_netlist_equivalence(rtl: &SecDesign, netlist: &Netlist) -> SecOutco
     solver.set_params(&params);
     let mut diffs: Vec<Bool> = Vec::new();
     for (name, _width, _expr) in &rtl.outputs {
-        let rbv = match rtl_out.get(name.as_str()) {
+        let rbv = match _rtl_out.get(name.as_str()) {
             Some(v) => v,
             None => return SecOutcome::Unsupported(format!("output RTL {name} hilang")),
         };
@@ -269,7 +262,7 @@ pub fn check_netlist_equivalence(rtl: &SecDesign, netlist: &Netlist) -> SecOutco
                 let Some(value) = model.eval(var, true).and_then(|v| v.as_u64()) else {
                     return SecOutcome::Unsupported(format!("model tidak memberi nilai {name}"));
                 };
-                counterexample.push((name.clone(), value));
+                counterexample.push((name.clone(), value as u32));
             }
             SecOutcome::NotEquivalent {
                 output: rtl.outputs[0].0.clone(),

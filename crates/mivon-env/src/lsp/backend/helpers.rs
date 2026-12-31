@@ -1,11 +1,7 @@
 use super::*;
-use super::caret_width_utf16;
-use super::symbol::byte_col_to_utf16;
-
-                    insert_text_format: snippet.map(|_| InsertTextFormat::SNIPPET),
 
 /// Apply an incremental text change to a document string (LSP-18).
-fn apply_text_change(text: &mut String, range: Range, new_text: &str) {
+pub(crate) fn apply_text_change(text: &mut String, range: Range, new_text: &str) {
     // Convert (line, character) to byte offset.
     let start_offset = position_to_offset(text, range.start);
     let end_offset = position_to_offset(text, range.end);
@@ -33,7 +29,7 @@ pub(crate) fn caret_width_utf16(line: &str, byte_col: u32) -> u32 {
         .unwrap_or(1)
 }
 
-fn position_to_offset(text: &str, pos: Position) -> usize {
+pub(crate) fn position_to_offset(text: &str, pos: Position) -> usize {
     let mut line_start = 0usize;
     for (i, raw) in text.split_inclusive('\n').enumerate() {
         if i == pos.line as usize {
@@ -53,7 +49,7 @@ fn position_to_offset(text: &str, pos: Position) -> usize {
 }
 
 /// LSP-24: Compute selection range — nested ranges from word → line → scope.
-fn compute_selection_range(text: &str, line: u32, character: u32) -> SelectionRange {
+pub(crate) fn compute_selection_range(text: &str, line: u32, character: u32) -> SelectionRange {
     let lines: Vec<&str> = text.lines().collect();
     let line_idx = line as usize;
 
@@ -199,7 +195,7 @@ fn find_enclosing_scope(lines: &[&str], target_line: usize) -> Option<Range> {
 }
 
 /// LSP-22: Compute document colors from hex color literals.
-fn compute_document_colors(text: &str) -> Vec<ColorInformation> {
+pub(crate) fn compute_document_colors(text: &str) -> Vec<ColorInformation> {
     let mut colors = Vec::new();
     for (line_idx, line) in text.lines().enumerate() {
         // Skip comments.
@@ -236,3 +232,5 @@ fn compute_document_colors(text: &str) -> Vec<ColorInformation> {
             }
         }
     }
+    colors
+}

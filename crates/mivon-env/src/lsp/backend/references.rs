@@ -30,8 +30,8 @@ impl LspBackend {
                     // sebelum masuk Range LSP.
                     out.push((
                         idx as u32,
-                        Self::byte_col_to_utf16(text, col as u32),
-                        Self::byte_col_to_utf16(text, (col + w.len()) as u32),
+                        byte_col_to_utf16(text, col as u32),
+                        byte_col_to_utf16(text, (col + w.len()) as u32),
                     ));
                 }
             }
@@ -95,8 +95,8 @@ impl LspBackend {
                 out.push((
                     uri.to_string(),
                     idx as u32,
-                    Self::byte_col_to_utf16(line, col as u32),
-                    Self::byte_col_to_utf16(line, (col + w.len()) as u32),
+                    byte_col_to_utf16(line, col as u32),
+                    byte_col_to_utf16(line, (col + w.len()) as u32),
                 ));
                 if out.len() >= max {
                     return false;
@@ -156,8 +156,8 @@ impl LspBackend {
                     out.push((
                         uri.to_string(),
                         idx as u32,
-                        Self::byte_col_to_utf16(line, col as u32),
-                        Self::byte_col_to_utf16(line, (col + w.len()) as u32),
+                        byte_col_to_utf16(line, col as u32),
+                        byte_col_to_utf16(line, (col + w.len()) as u32),
                     ));
                     if out.len() >= max {
                         return false;

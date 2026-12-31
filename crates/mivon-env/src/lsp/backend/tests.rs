@@ -1022,17 +1022,17 @@ endmodule
 
     #[test]
     fn byte_col_to_utf16_counts_utf16_units() {
-        assert_eq!(LspBackend::byte_col_to_utf16("abc", 2), 2);
-        assert_eq!(LspBackend::byte_col_to_utf16("éab", 2), 1);
+        assert_eq!(byte_col_to_utf16("abc", 2), 2);
+        assert_eq!(byte_col_to_utf16("éab", 2), 1);
         // LSP-29: emoji non-BMP = 4 byte UTF-8 tapi 2 unit UTF-16.
-        assert_eq!(LspBackend::byte_col_to_utf16("😀ab", 4), 2);
-        assert_eq!(LspBackend::byte_col_to_utf16("😀ab", 5), 3);
+        assert_eq!(byte_col_to_utf16("😀ab", 4), 2);
+        assert_eq!(byte_col_to_utf16("😀ab", 5), 3);
         // Offset di tengah karakter multi-byte → mundur ke batas sebelumnya.
-        assert_eq!(LspBackend::byte_col_to_utf16("éab", 1), 0);
-        assert_eq!(LspBackend::byte_col_to_utf16("😀ab", 2), 0);
+        assert_eq!(byte_col_to_utf16("éab", 1), 0);
+        assert_eq!(byte_col_to_utf16("😀ab", 2), 0);
         // Di-clamp ke akhir baris.
-        assert_eq!(LspBackend::byte_col_to_utf16("éab", 99), 3);
-        assert_eq!(LspBackend::byte_col_to_utf16("", 5), 0);
+        assert_eq!(byte_col_to_utf16("éab", 99), 3);
+        assert_eq!(byte_col_to_utf16("", 5), 0);
     }
 
     #[test]

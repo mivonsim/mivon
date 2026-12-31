@@ -50,7 +50,7 @@ impl LspBackend {
                 // kolom UTF-16, dan panjang nama dalam unit UTF-16 (LSP-29).
                 raw.push((
                     s.line,
-                    LspBackend::byte_col_to_utf16(line, s.name_col),
+                    byte_col_to_utf16(line, s.name_col),
                     s.name.encode_utf16().count() as u32,
                     idx,
                     mods,
@@ -104,7 +104,7 @@ impl LspBackend {
                     // LSP-28: col dari line_tokens adalah offset byte.
                     raw.push((
                         idx as u32,
-                        Self::byte_col_to_utf16(line, col as u32),
+                        byte_col_to_utf16(line, col as u32),
                         w.len() as u32,
                         7,
                         0,

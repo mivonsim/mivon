@@ -3,7 +3,7 @@ use super::*;
 impl LspBackend {
     /// LSP-20: Format SystemVerilog source text.
     /// Uses lexer-based token grouping and indent/dedent logic.
-    fn format_source(src: &str, indent_width: usize) -> String {
+    pub(crate) fn format_source(src: &str, indent_width: usize) -> String {
         use mivon_parser::lexer::Token;
 
         // 1. Tokenize.
@@ -226,6 +226,4 @@ impl LspBackend {
         }
         parts.join(" ")
     }
-
-    /// LSP-10: Generate code actions from a diagnostic.
 }

@@ -1,6 +1,8 @@
 use super::*;
+use super::sec_model_check::SecExpr;
+use super::sec_model_check::*;
 
-trait ProcessName {
+pub trait ProcessName {
     fn name(&self) -> String;
 }
 
@@ -18,22 +20,22 @@ impl ProcessName for mivon_ir::Process {
 }
 
 /// Konteks ekstraksi: persamaan sinyal (miliknya) + tabel nama/lebar + daftar input.
-struct Extract {
-    eq: HashMap<usize, mivon_ir::IrExpr>,
-    names: Vec<String>,
-    widths: Vec<u32>,
-    inputs: Vec<usize>,
+pub struct Extract {
+    pub eq: HashMap<usize, mivon_ir::IrExpr>,
+    pub names: Vec<String>,
+    pub widths: Vec<u32>,
+    pub inputs: Vec<usize>,
 }
 
 impl Extract {
-    fn name(&self, id: usize) -> Result<&str, String> {
+    pub fn name(&self, id: usize) -> Result<&str, String> {
         self.names
             .get(id)
             .map(String::as_str)
             .ok_or_else(|| format!("SignalId {id} di luar tabel sinyal"))
     }
 
-    fn width(&self, id: usize) -> u32 {
+    pub fn width(&self, id: usize) -> u32 {
         self.widths.get(id).copied().unwrap_or(0)
     }
 
@@ -43,7 +45,7 @@ impl Extract {
     /// proses kombinasional adalah fixed point persamaan. Prasyaratnya
     /// sensitivity list lengkap (dicek `sensitivity_covers_reads`); kalau tidak,
     /// proses itu latch dan model persamaan simultan akan salah.
-    fn collect(&mut self, body: &[mivon_ir::IrStmt]) -> Result<(), String> {
+    pub fn collect(&mut self, body: &[mivon_ir::IrStmt]) -> Result<(), String> {
         use mivon_ir::{IrLValue, IrStmt};
 
         for stmt in body {
@@ -89,7 +91,7 @@ impl Extract {
     ///
     /// Hanya didukung bila semua cabang serta default meng-assign ke satu
     /// sinyal yang sama (mis. always_comb case yang meng-assign y).
-    fn collect_case(
+    pub fn collect_case(
         &mut self,
         case_expr: &mivon_ir::IrExpr,
         items: &[mivon_ir::IrCaseItem],
@@ -111,7 +113,7 @@ impl Extract {
     }
 
     /// Konversi `if cond { ... } else { ... }` ke `cond ? true_val : false_val`.
-    fn collect_if(
+    pub fn collect_if(
         &mut self,
         cond: &mivon_ir::IrExpr,
         true_branch: &[mivon_ir::IrStmt],
@@ -132,7 +134,7 @@ impl Extract {
     }
 
     /// Kondisi case = OR over label dari `(case_expr == label)`.
-    fn case_condition(
+    pub fn case_condition(
         &self,
         case_expr: &mivon_ir::IrExpr,
         labels: &[mivon_ir::IrExpr],
@@ -161,7 +163,7 @@ impl Extract {
     }
 
     /// Nilai RHS dari satu BlockingAssign ke sinyal; catat sinyal yang di-assign.
-    fn case_branch_value(
+    pub fn case_branch_value(
         &mut self,
         body: &[mivon_ir::IrStmt],
         assigned: &mut Option<usize>,
@@ -199,7 +201,7 @@ impl Extract {
     }
 
     /// Nilai default (bisa kosong → 0).
-    fn default_value(
+    pub fn default_value(
         &mut self,
         body: &[mivon_ir::IrStmt],
         assigned: &mut Option<usize>,
@@ -213,7 +215,7 @@ impl Extract {
     }
 
     /// Susun nested `cond ? val : ... : default` (fold kanan-ke-kiri).
-    fn build_nested_cond(
+    pub fn build_nested_cond(
         branches: Vec<(mivon_ir::IrExpr, mivon_ir::IrExpr)>,
         default: mivon_ir::IrExpr,
     ) -> mivon_ir::IrExpr {
@@ -226,7 +228,7 @@ impl Extract {
 
     /// Ekspresi SEC untuk sinyal: persamaan (jika ada) lalu substitusi
     /// rekursif, diakhiri resize ke lebar deklarasi sinyal itu.
-    fn resolve(&self, id: usize, stack: &mut Vec<usize>) -> Result<SecExpr, String> {
+    pub fn resolve(&self, id: usize, stack: &mut Vec<usize>) -> Result<SecExpr, String> {
         let name = self.name(id)?;
         let Some(rhs) = self.eq.get(&id) else {
             if self.inputs.contains(&id) {
@@ -262,7 +264,7 @@ impl Extract {
     }
 
     /// Ganti setiap `Input(nama)` yang punya persamaan dengan ekspresinya.
-    fn substitute(&self, expr: &SecExpr, stack: &mut Vec<usize>) -> Result<SecExpr, String> {
+    pub fn substitute(&self, expr: &SecExpr, stack: &mut Vec<usize>) -> Result<SecExpr, String> {
         let mut recur = |e: &SecExpr| self.substitute(e, stack);
         Ok(match expr {
             SecExpr::Input(name) => match self.names.iter().position(|n| n == name) {
