@@ -198,7 +198,7 @@ cek leaf PTE).
 
 | Area | Status | Dampak |
 | --- | --- | --- |
-| Decoding instruksi x86-64 (REX, operand 64-bit, RIP-relative, r8–r15) | ⏳ | Kernel amd64 belum bisa boot |
+| Decoding instruksi x86-64 (REX, operand 64-bit, RIP-relative, r8–r15) | ⏳ (dasar) | REX.W/operand 64-bit/RIP-relative/r8-r15 register diuji via unit test (mov r64, r/m64 dengan REX.R/REX.B); kernel amd64 belum bisa boot (butuh long mode entry lengkap + paging setup) |
 | JIT / compiled execution | ⏳ stub | Performa OS nyata belum memadai |
 | TLB / softmmu | ⏳ (dasar) | TLB cache baca 64 entri + invalidasi CR3/mode paging diimplementasi dan diuji; full softmmu belum |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |

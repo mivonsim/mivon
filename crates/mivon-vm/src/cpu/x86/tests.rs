@@ -1674,6 +1674,46 @@ fn test_rex_w_b_mov_r12() {
     assert_eq!(cpu.r64(12), 0xAA, "mov r12, rax via REX.W+B");
 }
 
+/// REX.R memperpanjang register Sumber (modrm.reg field) ke r8-r15:
+/// `mov rax, r13` = REX.W+R (0x4C), 0x89, modrm(mod=3, reg=5→r13 via REX.R,
+/// rm=0→rax).
+#[test]
+fn test_rex_r_mov_r64_reg_to_reg() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = rex_cpu(&mut m);
+    cpu.r64_set(13, 0xDEAD_BEEF_CAFE_1234); // r13
+                                            // [0x4C, 0x89, 0xE8] = mov rax, r13 (REX.W+R, mod=3, reg=5+8=13, rm=0)
+    for (i, &b) in [0x4Cu8, 0x89, 0xE8u8].iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    cpu.exec_one(&mut m).unwrap();
+    assert_eq!(
+        cpu.r64(0),
+        0xDEAD_BEEF_CAFE_1234,
+        "mov rax, r13 via REX.W+R (sumber diperpanjang ke r13)"
+    );
+}
+
+/// REX.R + REX.B memperpanjang register Tujuan (modrm.rm via REX.B) dan
+/// Sumber (modrm.reg via REX.R): `mov r14, r15` = REX.W+R+B (0x4F), 0x89,
+/// modrm(mod=3, reg=7+8=15, rm=6+8=14).
+#[test]
+fn test_rex_rb_mov_r64_reg_to_reg() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = rex_cpu(&mut m);
+    cpu.r64_set(15, 0x1234_5678_9ABC_DEF0); // r15
+                                            // [0x4F, 0x89, 0xFE] = mov r14, r15 (REX.W+R+B, mod=3, reg=15, rm=14)
+    for (i, &b) in [0x4Fu8, 0x89, 0xFEu8].iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    cpu.exec_one(&mut m).unwrap();
+    assert_eq!(
+        cpu.r64(14),
+        0x1234_5678_9ABC_DEF0,
+        "mov r14, r15 via REX.W+R+B (tujuan dan sumber diperpanjang)"
+    );
+}
+
 #[test]
 fn test_rex_w_add_r64() {
     let mut m = mem_sized(0x100_0000);
