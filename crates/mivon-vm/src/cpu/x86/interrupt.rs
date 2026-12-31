@@ -117,6 +117,14 @@ impl X86Cpu {
         if !self.pmode || !self.flag(FLAG_IF) {
             return Ok(false);
         }
+        // APIC 우선: timer/LINT0/ICR vektor (biasanya >= 0x20) sebelum PIC.
+        if let Some(vector) = self.apic.take_vector() {
+            if self.idt_gate(vector, mem).is_none() {
+                return Ok(false);
+            }
+            self.deliver_idt(vector, mem)?;
+            return Ok(true);
+        }
         let Some(vector) = self.pic.pending_vector() else {
             return Ok(false);
         };
@@ -351,6 +359,16 @@ impl X86Cpu {
             } else {
                 self.pic.lower(irq as u8);
             }
+        } else {
+            // irq >= 16 diarahkan ke Local APIC (timer/LINT0/ICR).
+            if irq == 0x20 {
+                // Timer interrupt via LVT timer.
+                self.apic.raise_timer();
+            } else if irq == 0x21 {
+                // LINT0 (ExtINT).
+                self.apic.raise_lint0();
+            }
+            // ICR vektor lain diabaikan (boot awal tidak pakai IPI).
         }
     }
 }

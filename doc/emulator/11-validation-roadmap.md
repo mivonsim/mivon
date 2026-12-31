@@ -173,6 +173,7 @@ cek leaf PTE).
 | 13 | Implementasi TLB cache baca x86-64 (crates/mivon-vm/src/cpu/x86/tlb.rs) + integrasi ke `translate` (baca saja, tulis lewat walk) + invalidasi pada penulisan CR3/mode paging (mov cr, wrmsr EFER); tes unit TLB + tes integrasi invalidasi CR3 | `cargo test -p mivon-vm --lib` 292/0 | 2026-12-31 |
 | 14 | Tes unit long mode entry lengkap (mov cr4 PAE → mov cr3 PML4 → wrmsr EFER.LME → mov cr0 PG → far jump ke CS 64-bit → eksekusi instruksi 64-bit lewat paging/TLB) + tes REX.R register extension (r8-r15 sumber/tujuan) | `cargo test -p mivon-vm --lib` 295/0 | 2026-12-31 |
 | 15 | Implementasi invlpg per-halaman (crates/mivon-vm/src/cpu/x86/tlb.rs `invalidate_page`, `mem.rs` `invalidate_tlb_page`, `group0f.rs` jalur invlpg) + tes integrasi `test_invlpg_invalidates_single_page` (TLB miss setelah PTE diubah → #PF pada alamat data yang benar) | `cargo test -p mivon-vm --lib` 297/0 | 2026-12-31 |
+| 16 | Implementasi Local APIC xAPIC mode (crates/mivon-vm/src/apic.rs baru): register IDR/TPR/EOI/LVT/TICR/TDCR/ICR, MMIO base 0xFEE00000, timer oneshot/periodic, LINT0 ExtINT, snapshot/restore. Integrasi ke `interrupt.rs` (try_deliver_irq cek APIC dulu, raise_interrupt irq>=16 ke APIC), `step.rs` (apic.tick per instruksi), `mod.rs` (field apic di X86Cpu). Tes unit + integrasi IDT delivery. | `cargo test -p mivon-vm --lib` 309/0 | 2026-12-31 |
 
 ### Yang sudah ada
 
@@ -203,7 +204,7 @@ cek leaf PTE).
 | Decoding instruksi x86-64 (REX, operand 64-bit, RIP-relative, r8–r15) | ⏳ (dasar) | REX.W/operand 64-bit/RIP-relative/r8-r15 register diuji via unit test (mov r64, r/m64 dengan REX.R/REX.B); kernel amd64 belum bisa boot (butuh long mode entry lengkap + paging setup) |
 | JIT / compiled execution | ⏳ stub | Performa OS nyata belum memadai |
 | TLB / softmmu | ⏳ (dasar) | TLB cache baca 64 entri + invalidasi CR3/mode paging (mov cr, wrmsr EFER) dan per-halaman (invlpg) diimplementasi dan diuji; full softmmu belum |
-| APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
+| APIC / IO-APIC / ACPI / UEFI | ⏳ (dasar) | Local APIC xAPIC mode (register, LVT, TPR, EOI, ICR, timer oneshot/periodic) diimplementasi dan diuji; full APIC/x2APIC + IO-APIC + ACPI belum |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
 | Interpreter RiscV64 (RV64IM+Zicsr + M ext + A ext + C ext + paging Sv39 + S-mode + CLINT + OpenSBI ECALL + SBI_SEND_IPI/BASE + FENCE.I + DTB lengkap + OpenSBI cold boot stub + UEFI System Table + Boot Services) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI (ECALL handler dari S-mode: console_putchar/set_timer/shutdown/SEND_IPI/BASE) + M ext + A ext + C ext (dengan C.NOP fix) + FENCE + FENCE.I + DTB lengkap (/memory, /chosen, /cpus/cpu@0) + OpenSBI cold boot (sedeleg/sie/stvec, S-mode priv mode, a0=hartid, a1=dtb) + UEFI System Table + Boot Services (AllocatePages/FreePages/GetMemoryMap/AllocatePool/FreePool/CreateEvent/SetTimer/WaitForEvent/SignalEvent/ExitBootServices), 28 tes lulus; boot ISO RISC-V64 via PE32+ EFI stub (vmlinux) berjalan 5.000.000+ instr, pc=0x0e70, tapi kernel belum boot ke userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
@@ -279,7 +280,7 @@ Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada")
 
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level, EFER.LME + CR4.PAE + CR0.PG — ✅ (dasar) teruji lewat `test_long_mode_entry_full_sequence` di `crates/mivon-vm/src/cpu/x86/tests.rs` (mov cr4 PAE → mov cr3 PML4 → wrmsr EFER.LME → mov cr0 PG → far jump ke CS 64-bit → eksekusi instruksi 64-bit lewat paging/TLB).
 - JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.
-- APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot.
+- APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot. Local APIC xAPIC mode (register, LVT, timer, EOI, ICR) telah diimplementasi dan diuji; IO-APIC + ACPI + x2APIC belum.
 - TLB / softmmu — paging lambat (walk per akses). TLB cache baca 64 entri + invalidasi CR3/mode paging dan per-halaman (invlpg) telah diimplementasi dan diuji (unit + integrasi), mengurangi berulangnya walk untuk akses berulang ke halaman yang sama.
 
 Target Phase 1 (Linux minimal boot sampai userspace pada machine RTL) **belum tercapai** untuk x86-64; benchmark berikutnya: boot kernel Linux minimal (vmlinux+initrd) < 30 s functional.

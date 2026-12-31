@@ -160,6 +160,12 @@ impl X86Cpu {
             self.pic.raise(0);
         }
 
+        // Local APIC timer: 1 cycle = 1 instruksi guest. Tick memajukan
+        // counter dan menetapkan timer_pending bila wrap dan tidak masked.
+        // Vektor diambil oleh try_deliver_irq di bawah.
+
+        self.apic.tick(1);
+
         self.try_deliver_irq(mem)?;
 
         Ok(CpuStep::InstructionExecuted { cycles: 1 })

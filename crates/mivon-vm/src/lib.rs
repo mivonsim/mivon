@@ -25,6 +25,7 @@
 //! - `trace`   — record/replay eksekusi machine (checkpoint).
 
 pub mod block;
+pub mod apic;
 pub mod bus;
 pub mod clint;
 pub mod config;

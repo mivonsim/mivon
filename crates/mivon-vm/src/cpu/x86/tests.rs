@@ -1913,6 +1913,140 @@ fn test_invlpg_invalidates_single_page() {
     );
 }
 
+/// APIC Local (xAPIC): timer interrupt via raise_interrupt(0x20) → try_deliver_irq
+/// → IDT gate. Bukti APIC bukan no-op: vektor >= 0x20 (di luar range PIC 0..15)
+/// dapat di-deliver ke IDT.
+#[test]
+fn test_apic_timer_interrupt_via_idt() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = pmode_cpu(&mut m);
+    // IDT base = 0x1000. Gate vektor 0x20 di offset 0x20*8 = 0x100.
+    // offset=0x8000, selector=0x08, type=0x8E (present, ring 0, interrupt gate).
+    cpu.idt_base = 0x1000;
+    cpu.idt_limit = 0xFFF;
+    let gate_offset: u32 = 0x8000;
+    let gate_bytes: [u8; 8] = [
+        (gate_offset & 0xFF) as u8,
+        ((gate_offset >> 8) & 0xFF) as u8,
+        0x08,
+        0x00, // selector
+        0x00, // reserved
+        0x8E, // type_attr: present, ring 0, interrupt gate (0xE)
+        ((gate_offset >> 16) & 0xFF) as u8,
+        ((gate_offset >> 24) & 0xFF) as u8,
+    ];
+    for (i, &b) in gate_bytes.iter().enumerate() {
+        m.write(0x1100 + i as u64, 1, b as u64).unwrap();
+    }
+    // Kode di offset 0x8000 (target IDT gate): hlt untuk mudah deteksi.
+    m.write(0x8000, 1, 0xF4).unwrap();
+
+    // LVT timer: unmasked, oneshot, vektor 0x20.
+    cpu.apic.write(crate::apic::LVT_TIMER, 0x20);
+
+    // raise_interrupt(0x20) → apic.timer_pending = true.
+    cpu.raise_interrupt(0x20, true);
+
+    // try_deliver_irq: APIC take_vector() = 0x20 → deliver IDT gate → ip = 0x8000.
+    cpu.try_deliver_irq(&mut m).unwrap();
+    assert!(
+        !cpu.halted,
+        "harus tidak halt saat deliver IDT: {}",
+        cpu.halt_reason
+    );
+    assert_eq!(
+        cpu.ip, 0x8000,
+        "IDT gate vektor 0x20 → ip harus 0x8000, dapat 0x{:x}",
+        cpu.ip
+    );
+    assert_eq!(cpu.cs, 0x08, "CS harus 0x08 setelah IDT gate");
+
+    // Langkah satu instruksi: hlt → halted.
+    cpu.step(&mut m).unwrap();
+    assert!(
+        cpu.halted,
+        "harus halted setelah hlt di target IDT: {}",
+        cpu.halt_reason
+    );
+}
+
+/// APIC timer tick menghasilkan vektor lewat try_deliver_irq (bukan raise_interrupt
+/// manual), menguji jalur tick → timer_pending → take_vector → IDT.
+#[test]
+fn test_apic_timer_tick_delivers_idt() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = pmode_cpu(&mut m);
+    cpu.idt_base = 0x1000;
+    cpu.idt_limit = 0xFFF;
+    let gate_bytes: [u8; 8] = [
+        0x00, 0x80, 0x08, 0x00, 0x00, 0x8E, 0x00, 0x00, // offset 0x8000, sel 0x08, type 0x8E
+    ];
+    for (i, &b) in gate_bytes.iter().enumerate() {
+        m.write(0x1100 + i as u64, 1, b as u64).unwrap();
+    }
+    m.write(0x8000, 1, 0xF4).unwrap(); // hlt
+
+    // LVT timer: unmasked, oneshot, vektor 0x20, TICR = 1.
+    cpu.apic.write(crate::apic::LVT_TIMER, 0x20);
+    cpu.apic.write(crate::apic::TICR, 1);
+
+    // Tick 1 cycle → timer wrap → timer_pending = true.
+    assert!(cpu.apic.tick(1));
+    assert!(
+        cpu.apic.timer_pending,
+        "timer_pending harus true setelah tick"
+    );
+
+    // try_deliver_irq: APIC take_vector() = 0x20 → deliver IDT gate.
+    cpu.try_deliver_irq(&mut m).unwrap();
+    assert!(!cpu.halted, "harus tidak halt: {}", cpu.halt_reason);
+    assert_eq!(cpu.ip, 0x8000, "timer vektor 0x20 → ip 0x8000");
+
+    // Langkah satu instruksi: hlt.
+    cpu.step(&mut m).unwrap();
+    assert!(cpu.halted, "harus halted setelah hlt: {}", cpu.halt_reason);
+}
+
+/// APIC timer masked: timer_pending tidak di-set, tidak ada vektor.
+#[test]
+fn test_apic_timer_masked_no_vector() {
+    let mut apic = crate::apic::Apic::new(0);
+    apic.write(crate::apic::LVT_TIMER, crate::apic::LVT_MASKED | 0x20);
+    apic.write(crate::apic::TICR, 1);
+    assert!(!apic.tick(1));
+    assert!(!apic.timer_pending);
+    assert_eq!(apic.take_vector(), None);
+}
+
+/// APIC ICR fixed edge-triggered → pending_vector.
+#[test]
+fn test_apic_icr_fixed_edge() {
+    let mut apic = crate::apic::Apic::new(0);
+    // ICR low: delivery_mode=fixed(0), level=edge(0), vector=0x30.
+    apic.write(crate::apic::ICR_LOW, 0x30);
+    assert_eq!(apic.take_vector(), Some(0x30));
+    assert_eq!(apic.take_vector(), None);
+}
+
+/// APIC snapshot/restore roundtrip.
+#[test]
+fn test_apic_snapshot_roundtrip() {
+    let mut apic = crate::apic::Apic::new(7);
+    apic.write(crate::apic::TPR, 0x2);
+    apic.write(crate::apic::LVT_TIMER, 0x21);
+    apic.write(crate::apic::TICR, 5);
+    apic.timer_counter = 2;
+    apic.timer_pending = true;
+    let blob = apic.snapshot_state();
+    let mut restored = crate::apic::Apic::new(0);
+    restored.restore_state(&blob).unwrap();
+    assert_eq!(restored.id(), 7);
+    assert_eq!(restored.read(crate::apic::TPR), 0x2);
+    assert_eq!(restored.read(crate::apic::LVT_TIMER), 0x21);
+    assert!(restored.timer_pending);
+    assert_eq!(restored.take_vector(), Some(0x21));
+}
+
 #[test]
 fn test_rex_w_add_r64() {
     let mut m = mem_sized(0x100_0000);
