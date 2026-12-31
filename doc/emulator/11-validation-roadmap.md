@@ -272,7 +272,7 @@ Interpretasi:
 - **RISC-V64 ISO**: boot image via El Torito adalah FAT16 ESP kosong (LBA 808960), tidak ada berkas PE32+ EFI BOOTRISCV64.EFI di dalamnya → `load_pe` tidak bisa dijalankan. Gap Fase 2: butuh parser FAT16/32 + ekstraksi biner EFI + loader RISC-V64 EFI sebelum kernel bisa dimuat.
 
 Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada"):
-- REX.W + RIP-relative addressing untuk operand memori di long mode (tes unit: read + write 64-bit).
+- REX.W + RIP-relative addressing untuk operand memori di long mode (tes unit: read + write 64-bit) — ✅ teruji lewat `test_rex_w_rip_relative_read64` + `test_rex_w_rip_relative_write64` di `crates/mivon-vm/src/cpu/x86/tests.rs`.
 
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level dari ISO, EFER.LME + CR4.PAE + CR0.PG.
 - JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.

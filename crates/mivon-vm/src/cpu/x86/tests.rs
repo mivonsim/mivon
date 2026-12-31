@@ -72,6 +72,55 @@ fn test_non_uart_port_does_not_emit() {
     assert!(cpu.uart.out.is_empty(), "port non-COM1 diabaikan");
 }
 
+/// REX.W 64-bit operand MEMORI lewat RIP-relative: `mov rax, [rip + disp32]`.
+/// Langsung menutupi roadmap x86-64 gap #1:
+/// "REX.W + RIP-relative addressing untuk operand memori di long mode
+/// (tes unit: read + write 64-bit)".
+#[test]
+fn test_rex_w_rip_relative_read64() {
+    let mut m = mem();
+    let mut cpu = rex_cpu(&mut m);
+    // Data 64-bit di lin 0x100 (identity-map 4KB pertama → phys 0x100).
+    let value: u64 = 0x1122_3344_5566_7788;
+    m.write(0x100, 8, value).unwrap();
+    // Instruksi di lin 0: 48 8b 05 <disp32> = mov rax, [rip + disp32].
+    // next_RIP setelah instruksi 7 byte = 7; disp32 = 0x100 - 7 = 0xF9.
+    let code = [0x48u8, 0x8b, 0x05, 0xF9, 0x00, 0x00, 0x00];
+    for (i, &b) in code.iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    cpu.step(&mut m).unwrap();
+    assert!(
+        !cpu.halted,
+        "tidak boleh halted, alasan={}",
+        cpu.halt_reason
+    );
+    assert_eq!(cpu.r64(0), value, "mov rax,[rip+disp32] harus baca 64-bit");
+}
+
+/// REX.W 64-bit operand MEMORI lewat RIP-relative: `mov [rip + disp32], rax`.
+#[test]
+fn test_rex_w_rip_relative_write64() {
+    let mut m = mem();
+    let mut cpu = rex_cpu(&mut m);
+    let value: u64 = 0xDEAD_BEEF_CAFE_1234;
+    cpu.r64_set(0, value); // rax = value
+                           // Instruksi di lin 0: 48 89 05 <disp32> = mov [rip + disp32], rax.
+                           // disp32 = 0x100 - 7 = 0xF9.
+    let code = [0x48u8, 0x89, 0x05, 0xF9, 0x00, 0x00, 0x00];
+    for (i, &b) in code.iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    cpu.step(&mut m).unwrap();
+    assert!(
+        !cpu.halted,
+        "tidak boleh halted, alasan={}",
+        cpu.halt_reason
+    );
+    let back = m.read(0x100, 8).expect("baca data kembali");
+    assert_eq!(back, value, "mov [rip+disp32], rax harus tulis 64-bit");
+}
+
 #[test]
 fn test_snapshot_restores_uart_state() {
     let mut cpu = X86Cpu::new();
