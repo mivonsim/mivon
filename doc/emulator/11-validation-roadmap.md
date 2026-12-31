@@ -170,6 +170,7 @@ cek leaf PTE).
 |   | step, snapshot, tests) — aturan 1 file = 1 tanggung jawab; commit `54cb33f` | | |
 | 11 | x86 cs64 butuh GDT L-bit + EFER.LME (dua pemanggilan setelah CR0.PG dan far jump); tambah tes REX.W memory read mov rax,[rip+disp32] | cargo test -p mivon-vm --lib 250/0; cpu::x86 103/0 | 2026-12-17 |
 | 12 | Perbaiki jalur boot ISO RISC-V64: ganti `std::fs::read` (seluruh ISO) + `load_pe` dengan El Torito (`parse_eltorito`/`read_boot_image`) + deteksi PE32+ vs FAT16 ESP; perbaiki `repo_root()` di tes e2e ISO (telah menunjuk ke `/home` bukan root workspace → tes jadi no-op); tambah tes e2e kedua-dua ISO yang sebenarnya berjalan | `cargo test --test x86_amd64_iso_demo --test riscv64_iso_gap` 3/0 | 2026-12-31 |
+| 13 | Implementasi TLB cache baca x86-64 (crates/mivon-vm/src/cpu/x86/tlb.rs) + integrasi ke `translate` (baca saja, tulis lewat walk) + invalidasi pada penulisan CR3/mode paging (mov cr, wrmsr EFER); tes unit TLB + tes integrasi invalidasi CR3 | `cargo test -p mivon-vm --lib` 292/0 | 2026-12-31 |
 
 ### Yang sudah ada
 
@@ -199,7 +200,7 @@ cek leaf PTE).
 | --- | --- | --- |
 | Decoding instruksi x86-64 (REX, operand 64-bit, RIP-relative, r8–r15) | ⏳ | Kernel amd64 belum bisa boot |
 | JIT / compiled execution | ⏳ stub | Performa OS nyata belum memadai |
-| TLB / softmmu | ⏳ | Paging lambat (walk per akses) |
+| TLB / softmmu | ⏳ (dasar) | TLB cache baca 64 entri + invalidasi CR3/mode paging diimplementasi dan diuji; full softmmu belum |
 | APIC / IO-APIC / ACPI / UEFI | ⏳ | Windows modern belum bisa boot |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
 | Interpreter RiscV64 (RV64IM+Zicsr + M ext + A ext + C ext + paging Sv39 + S-mode + CLINT + OpenSBI ECALL + SBI_SEND_IPI/BASE + FENCE.I + DTB lengkap + OpenSBI cold boot stub + UEFI System Table + Boot Services) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI (ECALL handler dari S-mode: console_putchar/set_timer/shutdown/SEND_IPI/BASE) + M ext + A ext + C ext (dengan C.NOP fix) + FENCE + FENCE.I + DTB lengkap (/memory, /chosen, /cpus/cpu@0) + OpenSBI cold boot (sedeleg/sie/stvec, S-mode priv mode, a0=hartid, a1=dtb) + UEFI System Table + Boot Services (AllocatePages/FreePages/GetMemoryMap/AllocatePool/FreePool/CreateEvent/SetTimer/WaitForEvent/SignalEvent/ExitBootServices), 28 tes lulus; boot ISO RISC-V64 via PE32+ EFI stub (vmlinux) berjalan 5.000.000+ instr, pc=0x0e70, tapi kernel belum boot ke userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
@@ -277,7 +278,7 @@ Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada")
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level dari ISO, EFER.LME + CR4.PAE + CR0.PG.
 - JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.
 - APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot.
-- TLB / softmmu — paging lambat (walk per akses).
+- TLB / softmmu — paging lambat (walk per akses). TLB cache baca 64 entri + invalidasi CR3/mode paging telah diimplementasi dan diuji (unit + integrasi), mengurangi berulangnya walk untuk akses berulang ke halaman yang sama.
 
 Target Phase 1 (Linux minimal boot sampai userspace pada machine RTL) **belum tercapai** untuk x86-64; benchmark berikutnya: boot kernel Linux minimal (vmlinux+initrd) < 30 s functional.
 

@@ -425,6 +425,11 @@ impl X86Cpu {
                 } else {
                     let v = self.r32(m.rm as usize);
                     self.cr[m.r as usize] = v as u64;
+                    // TLB harus di-invalidasi saat CR3 (ruang alamat) atau
+                    // mode paging (CR0.PG, CR4.PAE) berubah.
+                    if m.r == 0 || m.r == 3 || m.r == 4 {
+                        self.invalidate_tlb();
+                    }
                 }
             }
             0x06 => {
@@ -440,6 +445,10 @@ impl X86Cpu {
                         v
                     };
                     self.msr.insert(sel, v);
+                    // EFER.LME berubah → mode paging berubah → invalidasi TLB.
+                    if sel == 0xC000_0080 {
+                        self.invalidate_tlb();
+                    }
                 }
             }
             0x32 => {

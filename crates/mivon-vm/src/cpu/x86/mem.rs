@@ -97,41 +97,63 @@ impl X86Cpu {
         if !self.paging_enabled() {
             return Ok(la);
         }
-        if self.long_mode_active() {
-            return self.translate_long(la, write, mem);
+        // TLB cache untuk baca: cek sebelum walk paging. Tulis selalu melalui
+        // walk agar atribut writable/read-only dari halaman tetap terperiksa.
+        if !write {
+            let vpn = la >> 12;
+            let tlb = self.tlb.borrow();
+            if let Some(ppn) = tlb.lookup(vpn) {
+                return Ok((ppn << 12) | (la & 0xFFF));
+            }
         }
-        if self.cr[4] & 0x20 != 0 {
-            return self.translate_pae(la, write, mem);
-        }
-        let la32 = la as u32 as u64;
-        let pd = self.cr[3] & 0xFFFF_F000;
-        let pde_a = pd + (((la32 >> 22) & 0x3FF) as u64) * 4;
-        let pde = mem
-            .read(pde_a, 4)
-            .map_err(|e| self.fault(format!("paging PDE 0x{pde_a:x}: {e}")))?
-            as u32;
-        if pde & 1 == 0 {
-            return Err(self.page_fault(la, write, false));
-        }
-        if pde & 0x80 != 0 {
-            if write && self.cr[0] & 0x1_0000 != 0 && pde & 0x02 == 0 {
+        // Walk paging (sumber kebenaran; untuk semua tulis dan miss baca).
+        let phys = if self.long_mode_active() {
+            self.translate_long(la, write, mem)
+        } else if self.cr[4] & 0x20 != 0 {
+            self.translate_pae(la, write, mem)
+        } else {
+            let la32 = la as u32 as u64;
+            let pd = self.cr[3] & 0xFFFF_F000;
+            let pde_a = pd + (((la32 >> 22) & 0x3FF) as u64) * 4;
+            let pde = mem
+                .read(pde_a, 4)
+                .map_err(|e| self.fault(format!("paging PDE 0x{pde_a:x}: {e}")))?
+                as u32;
+            if pde & 1 == 0 {
+                return Err(self.page_fault(la, write, false));
+            }
+            if pde & 0x80 != 0 {
+                if write && self.cr[0] & 0x1_0000 != 0 && pde & 0x02 == 0 {
+                    return Err(self.page_fault(la, write, true));
+                }
+                return Ok((pde & 0xFFC0_0000) as u64 + (la32 & 0x003F_FFFF) as u64);
+            }
+            let pt = (pde & 0xFFFF_F000) as u64;
+            let pte_a = pt + (((la32 >> 12) & 0x3FF) as u64) * 4;
+            let pte = mem
+                .read(pte_a, 4)
+                .map_err(|e| self.fault(format!("paging PTE 0x{pte_a:x}: {e}")))?
+                as u32;
+            if pte & 1 == 0 {
+                return Err(self.page_fault(la, write, false));
+            }
+            if write && self.cr[0] & 0x1_0000 != 0 && (pde & 0x02 == 0 || pte & 0x02 == 0) {
                 return Err(self.page_fault(la, write, true));
             }
-            return Ok((pde & 0xFFC0_0000) as u64 + (la32 & 0x003F_FFFF) as u64);
+            Ok((pte & 0xFFFF_F000) as u64 + (la32 & 0xFFF))
+        }?;
+        // Simpan ke TLB hanya untuk baca (present); tidak di-cache untuk tulis.
+        if !write {
+            self.tlb.borrow_mut().insert(la >> 12, phys >> 12);
         }
-        let pt = (pde & 0xFFFF_F000) as u64;
-        let pte_a = pt + (((la32 >> 12) & 0x3FF) as u64) * 4;
-        let pte = mem
-            .read(pte_a, 4)
-            .map_err(|e| self.fault(format!("paging PTE 0x{pte_a:x}: {e}")))?
-            as u32;
-        if pte & 1 == 0 {
-            return Err(self.page_fault(la, write, false));
-        }
-        if write && self.cr[0] & 0x1_0000 != 0 && (pde & 0x02 == 0 || pte & 0x02 == 0) {
-            return Err(self.page_fault(la, write, true));
-        }
-        Ok((pte & 0xFFFF_F000) as u64 + (la32 & 0xFFF))
+        Ok(phys)
+    }
+
+    /// Invalidate seluruh entri TLB — dipanggil saat CR3 (ruang alamat) atau
+    /// mode paging (CR0.PG, CR4.PAE, EFER.LME) berubah, agar entri usang
+    /// tidak digunakan.
+    pub(crate) fn invalidate_tlb(&mut self) {
+        self.tlb.borrow_mut().invalidate_all();
     }
 
     fn translate_pae(&self, la: u64, write: bool, mem: &dyn MemoryPort) -> Result<u64, CpuFault> {

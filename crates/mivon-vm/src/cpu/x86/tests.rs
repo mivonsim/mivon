@@ -1883,6 +1883,47 @@ fn test_long_mode_lma_in_efer() {
     assert_eq!(v & (1 << 10), 1 << 10, "LMA dihitung dari mode aktif");
 }
 
+/// TLB di-invalidasi saat CR3 ditulis (mov cr3) — terjemahan harus tetap benar
+/// setelah invalidasi, tidak ada stale entry yang menyebabkan fault salah.
+#[test]
+fn test_tlb_invalidate_on_cr3_write() {
+    let mut m = mem_sized(0x100_0000);
+    let mut cpu = lm_cpu(&mut m);
+    // Isi halaman identitas dengan NOP agar instruksi lewat paging/TLB.
+    for i in 0..16 {
+        m.write(i as u64, 1, 0x90).unwrap();
+    }
+    // Jalankan beberapa instruksi (mengisi TLB lewat translate baca).
+    for _ in 0..8 {
+        cpu.step(&mut m).unwrap();
+        assert!(
+            !cpu.halted,
+            "halted sebelum invalidasi: {}",
+            cpu.halt_reason
+        );
+    }
+    // mov eax, 0x1000; mov cr3, eax → memicu invalidate_tlb lewat jalur mov cr.
+    let code = [0xb8u8, 0x00, 0x10, 0x00, 0x00, 0x0fu8, 0x22, 0xd8];
+    for (i, &b) in code.iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    cpu.ip = 0;
+    cpu.step(&mut m).unwrap(); // mov eax
+    cpu.step(&mut m).unwrap(); // mov cr3 → invalidate_tlb
+    assert!(!cpu.halted, "halted setelah mov cr3: {}", cpu.halt_reason);
+    assert_eq!(cpu.cr[3], 0x1000, "cr3 harus tetap 0x1000");
+    // Lanjut jalankan setelah invalidasi — terjemahan tetap benar.
+    cpu.ip = 0;
+    for _ in 0..8 {
+        cpu.step(&mut m).unwrap();
+        assert!(
+            !cpu.halted,
+            "halted setelah invalidasi TLB: {}",
+            cpu.halt_reason
+        );
+    }
+}
+
 #[test]
 fn test_long_mode_lma_read_only() {
     // wrmsr EFER tidak boleh memalsukan LMA saat long mode mati.

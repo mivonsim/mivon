@@ -25,7 +25,7 @@
 //! - boot — muat boot sector / boot image
 //! - snapshot — snapshot/restore state CPU
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::OnceLock;
@@ -49,6 +49,7 @@ pub mod snapshot;
 pub mod stack;
 pub mod step;
 pub mod string;
+pub mod tlb;
 
 pub use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
 pub use disk::{FileDisk, X86Disk};
@@ -126,6 +127,9 @@ pub struct X86Cpu {
     pf_addr: Cell<Option<u64>>,
     /// Error code #PF terakhir (bit0 P, bit1 W/R), transien.
     pf_err: Cell<u32>,
+    /// TLB cache terjemahan halaman (baca saja). Di-invalidasi pada CR3/mode
+    /// paging. Akses lewat RefCell karena `translate` dipanggil dengan &self.
+    tlb: RefCell<tlb::Tlb>,
     /// MSR yang ditulis guest (EFER/STAR/LSTAR/…). Nilai 64-bit.
     pub msr: BTreeMap<u32, u64>,
     /// Byte GDT di-cache saat lgdt (dipakai gdt_seg_base).
@@ -191,6 +195,7 @@ impl X86Cpu {
             pit: Pit8254::new(),
             pf_addr: Cell::new(None),
             pf_err: Cell::new(0),
+            tlb: RefCell::new(tlb::Tlb::new()),
             msr: BTreeMap::new(),
             gdt_cache: Vec::new(),
             cr: [0; 8],
