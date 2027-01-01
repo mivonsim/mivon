@@ -96,6 +96,31 @@ const JCC_REL32_JNE: u8 = 0x85;
 const JCC_REL8_JE: u8 = 0x74;
 const JCC_REL8_JNE: u8 = 0x75;
 
+// Additional opcodes.
+const OP_PUSH_R64: u8 = 0x50; // PUSH r64 (50+r)
+const OP_POP_R64: u8 = 0x58; // POP r64 (58+r)
+const OP_INC_R64: u8 = 0xFF; // INC r64/m64 /0 (0xFF with modrm reg=0)
+const OP_DEC_R64: u8 = 0xFF; // DEC r64/m64 /1 (0xFF with modrm reg=1)
+const OP_AND_R64: u8 = 0x21; // AND r/m64, r64
+const OP_AND_R64_R: u8 = 0x23; // AND r64, r/m64
+const OP_OR_R64: u8 = 0x09; // OR r/m64, r64
+const OP_OR_R64_R: u8 = 0x0B; // OR r64, r/m64
+const OP_XOR_R64: u8 = 0x31; // XOR r/m64, r64
+const OP_XOR_R64_R: u8 = 0x33; // XOR r64, r/m64
+const OP_SHL_IMM8: u8 = 0xC1; // SHL r/m64, imm8 /4
+const OP_SHR_IMM8: u8 = 0xC1; // SHR r/m64, imm8 /5
+const OP_CMP_IMM32: u8 = 0x81; // CMP r/m64, imm32 /7
+const OP_TEST_R64: u8 = 0x85; // TEST r/m64, r64
+
+// ModRM reg field values for 0xFF group.
+const MODRM_REG_INC: u8 = 0;
+const MODRM_REG_DEC: u8 = 1;
+// ModRM reg field values for 0xC1 group.
+const MODRM_REG_SHL: u8 = 4;
+const MODRM_REG_SHR: u8 = 5;
+// ModRM reg field values for 0x81 group.
+const MODRM_REG_CMP: u8 = 7;
+
 // REX prefix range (long mode only).
 const REX_BASE: u8 = 0x40;
 const REX_W: u8 = 0x08;
@@ -131,6 +156,28 @@ enum DecodedInsn {
     JccRel32 { cond: JccCond, target: u64 },
     /// Tidak didukung → fallback interpreter.
     Unsupported,
+    /// PUSH r64.
+    PushReg { reg: u8 },
+    /// POP r64.
+    PopReg { reg: u8 },
+    /// INC r64.
+    IncReg { reg: u8 },
+    /// DEC r64.
+    DecReg { reg: u8 },
+    /// AND r64, r64.
+    AndRegReg { dst: u8, src: u8 },
+    /// OR r64, r64.
+    OrRegReg { dst: u8, src: u8 },
+    /// XOR r64, r64.
+    XorRegReg { dst: u8, src: u8 },
+    /// SHL r64, imm8.
+    ShlRegImm8 { reg: u8, imm: u8 },
+    /// SHR r64, imm8.
+    ShrRegImm8 { reg: u8, imm: u8 },
+    /// CMP r64, imm32.
+    CmpRegImm { reg: u8, imm: u32 },
+    /// TEST r64, r64.
+    TestRegReg { dst: u8, src: u8 },
 }
 
 /// Kondisi percabangan.
@@ -539,6 +586,130 @@ impl X86JitCpu {
                     builder.ins().return_(&[zero]);
                     break;
                 }
+                DecodedInsn::PushReg { reg: _ } => {
+                    // PUSH memerlukan tulis ke memori guest → fallback interpreter.
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    builder.ins().return_(&[zero]);
+                    break;
+                }
+                DecodedInsn::PopReg { reg: _ } => {
+                    // POP memerlukan baca dari memori guest → fallback interpreter.
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    builder.ins().return_(&[zero]);
+                    break;
+                }
+                DecodedInsn::IncReg { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let result = builder.ins().iadd(val, one);
+                    store_reg!(&mut builder, *reg, result);
+                    // Set ZF based on result.
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::DecReg { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let result = builder.ins().isub(val, one);
+                    store_reg!(&mut builder, *reg, result);
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::AndRegReg { dst, src } => {
+                    let dst_val = load_reg!(&mut builder, *dst);
+                    let src_val = load_reg!(&mut builder, *src);
+                    let result = builder.ins().band(dst_val, src_val);
+                    store_reg!(&mut builder, *dst, result);
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::OrRegReg { dst, src } => {
+                    let dst_val = load_reg!(&mut builder, *dst);
+                    let src_val = load_reg!(&mut builder, *src);
+                    let result = builder.ins().bor(dst_val, src_val);
+                    store_reg!(&mut builder, *dst, result);
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::XorRegReg { dst, src } => {
+                    let dst_val = load_reg!(&mut builder, *dst);
+                    let src_val = load_reg!(&mut builder, *src);
+                    let result = builder.ins().bxor(dst_val, src_val);
+                    store_reg!(&mut builder, *dst, result);
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::ShlRegImm8 { reg, imm } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let imm_val = builder.ins().iconst(types::I64, *imm as i64);
+                    let result = builder.ins().ishl(val, imm_val);
+                    store_reg!(&mut builder, *reg, result);
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::ShrRegImm8 { reg, imm } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let imm_val = builder.ins().iconst(types::I64, *imm as i64);
+                    let result = builder.ins().ushr(val, imm_val);
+                    store_reg!(&mut builder, *reg, result);
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::CmpRegImm { reg, imm } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let imm_val = builder.ins().iconst(types::I64, *imm as i64);
+                    // Set ZF: 1 if val == imm.
+                    let eq = builder.ins().icmp(IntCC::Equal, val, imm_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::TestRegReg { dst, src } => {
+                    let dst_val = load_reg!(&mut builder, *dst);
+                    let src_val = load_reg!(&mut builder, *src);
+                    let result = builder.ins().band(dst_val, src_val);
+                    let zero_val = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::Unsupported => {
+                    // Tidak boleh terjadi (filter di atas), tapi jaga-jaga.
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    builder.ins().return_(&[zero]);
+                    break;
+                }
             }
 
             if !is_branch && !is_last {
@@ -641,6 +812,7 @@ fn decode_insn_len(mem: &mut dyn MemoryPort, pc: u64) -> Result<usize, CpuFault>
         0xCD => 2,                            // INT imm8
         0xCF => 1,                            // IRET
         b if (0x70..=0x7F).contains(&b) => 2, // JCC rel8
+        b if (0x50..=0x5F).contains(&b) => 1, // PUSH/POP r64 (50+r / 58+r)
         0x0F => {
             // Perlu byte kedua.
             let op2 = mem.read(pc + offset, 1).map_err(|e| CpuFault {
@@ -654,10 +826,20 @@ fn decode_insn_len(mem: &mut dyn MemoryPort, pc: u64) -> Result<usize, CpuFault>
                 _ => offset + 1,
             }
         }
-        0x89 | 0x8B | 0x01 | 0x03 | 0x29 | 0x2B | 0x39 | 0x3B => {
+        0x89 | 0x8B | 0x01 | 0x03 | 0x29 | 0x2B | 0x39 | 0x3B | 0x21 | 0x23 | 0x09 | 0x0B
+        | 0x31 | 0x33 | 0x85 => {
             // ModRM instruksi: opcode + ModRM + opsional displacement/immediate.
             let extra = modrm_extra_len(mem, pc + offset + 1)? as u64;
             offset + 1 + extra
+        }
+        0xC1 => {
+            // SHL/SHR r64, imm8: opcode + ModRM + imm8.
+            offset + 2
+        }
+        0x81 => {
+            // CMP r64, imm32: opcode + ModRM + imm32.
+            let extra = modrm_extra_len(mem, pc + offset + 1)? as u64;
+            offset + 1 + extra + 4
         }
         0xB8..=0xBF => offset + 4, // MOV r64, imm32 (REX.W + B8+r)
         _ => offset,               // Default.
@@ -845,6 +1027,136 @@ fn decode_insn_bytes(bytes: &[u8], pc: u64) -> Result<(DecodedInsn, usize), Stri
             let imm = u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
             Ok((DecodedInsn::MovRegImm { dst: dst_reg, imm }, i + 4))
         }
+        b if (0x50..=0x57).contains(&b) => {
+            // PUSH r64: 50+r.
+            let reg = (b - 0x50 | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+            Ok((DecodedInsn::PushReg { reg }, i))
+        }
+        b if (0x58..=0x5F).contains(&b) => {
+            // POP r64: 58+r.
+            let reg = (b - 0x58 | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+            Ok((DecodedInsn::PopReg { reg }, i))
+        }
+        0xFF => {
+            // INC/DEC r64 (group /0, /1).
+            if i >= bytes.len() {
+                return Err("0xFF group truncated".into());
+            }
+            let modrm = bytes[i];
+            i += 1;
+            let mod_field = (modrm >> 6) & 0x3;
+            let reg = (modrm >> 3) & 0x7;
+            let rm = modrm & 0x7;
+            if mod_field != MOD_REG_DIRECT {
+                return Err(format!("unsupported ModRM mod={mod_field}").into());
+            }
+            let reg_idx = (rm | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+            let insn = match reg {
+                MODRM_REG_INC => DecodedInsn::IncReg { reg: reg_idx },
+                MODRM_REG_DEC => DecodedInsn::DecReg { reg: reg_idx },
+                _ => return Err(format!("unsupported 0xFF group reg={reg}").into()),
+            };
+            Ok((insn, i))
+        }
+        0x21 | 0x23 | 0x09 | 0x0B | 0x31 | 0x33 | 0x85 => {
+            // ModRM instruksi register-only: AND/OR/XOR/TEST.
+            if i >= bytes.len() {
+                return Err("ModRM truncated".into());
+            }
+            let modrm = bytes[i];
+            i += 1;
+            let mod_field = (modrm >> 6) & 0x3;
+            let reg = (modrm >> 3) & 0x7;
+            let rm = modrm & 0x7;
+            if mod_field != MOD_REG_DIRECT {
+                return Err(format!("unsupported ModRM mod={mod_field}").into());
+            }
+            let src_reg = (reg | if rex & REX_R != 0 { 8 } else { 0 }) as u8;
+            let dst_reg = (rm | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+            let insn = match op {
+                0x21 => DecodedInsn::AndRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x23 => DecodedInsn::AndRegReg {
+                    dst: src_reg,
+                    src: dst_reg,
+                },
+                0x09 => DecodedInsn::OrRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x0B => DecodedInsn::OrRegReg {
+                    dst: src_reg,
+                    src: dst_reg,
+                },
+                0x31 => DecodedInsn::XorRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x33 => DecodedInsn::XorRegReg {
+                    dst: src_reg,
+                    src: dst_reg,
+                },
+                0x85 => DecodedInsn::TestRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                _ => return Err(format!("unsupported opcode 0x{:02x}", op).into()),
+            };
+            Ok((insn, i))
+        }
+        0xC1 => {
+            // SHL/SHR r64, imm8: opcode + ModRM + imm8.
+            if i >= bytes.len() {
+                return Err("0xC1 group truncated".into());
+            }
+            let modrm = bytes[i];
+            i += 1;
+            let mod_field = (modrm >> 6) & 0x3;
+            let reg = (modrm >> 3) & 0x7;
+            let rm = modrm & 0x7;
+            if mod_field != MOD_REG_DIRECT {
+                return Err(format!("unsupported ModRM mod={mod_field}").into());
+            }
+            if i >= bytes.len() {
+                return Err("SHL/SHR imm8 truncated".into());
+            }
+            let imm = bytes[i];
+            i += 1;
+            let reg_idx = (rm | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+            let insn = match reg {
+                MODRM_REG_SHL => DecodedInsn::ShlRegImm8 { reg: reg_idx, imm },
+                MODRM_REG_SHR => DecodedInsn::ShrRegImm8 { reg: reg_idx, imm },
+                _ => return Err(format!("unsupported 0xC1 group reg={reg}").into()),
+            };
+            Ok((insn, i))
+        }
+        0x81 => {
+            // CMP r64, imm32: opcode + ModRM + imm32.
+            if i >= bytes.len() {
+                return Err("0x81 group truncated".into());
+            }
+            let modrm = bytes[i];
+            i += 1;
+            let mod_field = (modrm >> 6) & 0x3;
+            let reg = (modrm >> 3) & 0x7;
+            let rm = modrm & 0x7;
+            if mod_field != MOD_REG_DIRECT {
+                return Err(format!("unsupported ModRM mod={mod_field}").into());
+            }
+            if i + 4 > bytes.len() {
+                return Err("CMP imm32 truncated".into());
+            }
+            let imm = u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+            i += 4;
+            let reg_idx = (rm | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+            let insn = match reg {
+                MODRM_REG_CMP => DecodedInsn::CmpRegImm { reg: reg_idx, imm },
+                _ => return Err(format!("unsupported 0x81 group reg={reg}").into()),
+            };
+            Ok((insn, i))
+        }
         _ => Ok((DecodedInsn::Unsupported, i)),
     }
 }
@@ -1002,5 +1314,115 @@ mod tests {
         let mut jit = X86JitCpu::new(cpu).unwrap();
         jit.set_max_insns_per_block(32);
         assert_eq!(jit.max_insns_per_block, 32);
+    }
+
+    #[test]
+    fn test_decode_push_reg() {
+        // push rax = 0x50
+        let bytes = [0x50];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 1);
+        assert!(matches!(insn, DecodedInsn::PushReg { reg: 0 }));
+        // push r15 = 0x4F 0x57 (REX.W+B, modrm not needed for push reg encoding)
+        let bytes = [0x4F, 0x57];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 2);
+        assert!(matches!(insn, DecodedInsn::PushReg { reg: 15 }));
+    }
+
+    #[test]
+    fn test_decode_pop_reg() {
+        // pop rax = 0x58
+        let bytes = [0x58];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 1);
+        assert!(matches!(insn, DecodedInsn::PopReg { reg: 0 }));
+    }
+
+    #[test]
+    fn test_decode_inc_reg() {
+        // inc rax = 0x48 0xFF 0xC0 (REX.W, 0xFF group /0, modrm reg=0 rax)
+        let bytes = [0x48, 0xFF, 0xC0];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::IncReg { reg: 0 }));
+    }
+
+    #[test]
+    fn test_decode_dec_reg() {
+        // dec rcx = 0x48 0xFF 0xC9 (REX.W, 0xFF group /1, modrm reg=1 rcx)
+        let bytes = [0x48, 0xFF, 0xC9];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::DecReg { reg: 1 }));
+    }
+
+    #[test]
+    fn test_decode_and_reg_reg() {
+        // and rax, rcx = 0x48 0x21 0xC8 (REX.W, modrm reg=rcx=1, rm=rax=0)
+        let bytes = [0x48, 0x21, 0xC8];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::AndRegReg { dst: 0, src: 1 }));
+    }
+
+    #[test]
+    fn test_decode_or_reg_reg() {
+        // or rax, rcx = 0x48 0x09 0xC8 (REX.W, modrm reg=rcx=1, rm=rax=0)
+        let bytes = [0x48, 0x09, 0xC8];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::OrRegReg { dst: 0, src: 1 }));
+    }
+
+    #[test]
+    fn test_decode_xor_reg_reg() {
+        // xor rax, rcx = 0x48 0x31 0xC8 (REX.W, modrm reg=rcx=1, rm=rax=0)
+        let bytes = [0x48, 0x31, 0xC8];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::XorRegReg { dst: 0, src: 1 }));
+    }
+
+    #[test]
+    fn test_decode_shl_reg_imm8() {
+        // shl rax, 4 = 0x48 0xC1 0xE0 0x04 (REX.W, 0xC1 group /4=SHL, modrm reg=4 SHL, rm=rax=0, imm=4)
+        let bytes = [0x48, 0xC1, 0xE0, 0x04];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 4);
+        assert!(matches!(insn, DecodedInsn::ShlRegImm8 { reg: 0, imm: 4 }));
+    }
+
+    #[test]
+    fn test_decode_shr_reg_imm8() {
+        // shr rax, 4 = 0x48 0xC1 0xE8 0x04 (REX.W, 0xC1 group /5=SHR, modrm reg=5 SHR, rm=rax=0, imm=4)
+        let bytes = [0x48, 0xC1, 0xE8, 0x04];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 4);
+        assert!(matches!(insn, DecodedInsn::ShrRegImm8 { reg: 0, imm: 4 }));
+    }
+
+    #[test]
+    fn test_decode_cmp_reg_imm() {
+        // cmp rax, 0x1234 = 0x48 0x81 0xF8 0x34 0x12 0x00 0x00 (REX.W, 0x81 group /7, modrm reg=rax=0, imm32)
+        let bytes = [0x48, 0x81, 0xF8, 0x34, 0x12, 0x00, 0x00];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 7);
+        assert!(matches!(
+            insn,
+            DecodedInsn::CmpRegImm {
+                reg: 0,
+                imm: 0x1234
+            }
+        ));
+    }
+
+    #[test]
+    fn test_decode_test_reg_reg() {
+        // test rax, rcx = 0x48 0x85 0xC8 (REX.W, modrm reg=rcx=1, rm=rax=0)
+        let bytes = [0x48, 0x85, 0xC8];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::TestRegReg { dst: 0, src: 1 }));
     }
 }
