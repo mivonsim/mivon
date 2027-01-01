@@ -55,6 +55,9 @@ pub mod step;
 pub mod string;
 pub mod tlb;
 
+#[cfg(feature = "jit")]
+pub mod jit;
+
 pub use crate::cpu::{CpuCore, CpuFault, CpuStep, Isa};
 pub use disk::{FileDisk, X86Disk};
 pub use reg::{FLAG_AF, FLAG_CF, FLAG_DF, FLAG_IF, FLAG_OF, FLAG_PF, FLAG_SF, FLAG_TF, FLAG_ZF};

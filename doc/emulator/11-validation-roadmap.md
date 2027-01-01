@@ -142,7 +142,7 @@ independen.
 |         | setelah fix `translate_pae` hanya cek leaf PTE (e2). 2 test JIT hanya aktif |
 |         | dengan feature `jit`. |
 
-Status `cargo test -p mivon-vm --lib`: **343 passed, 0 failed, 4 ignored**.
+Status `cargo test -p mivon-vm --lib`: **343 passed, 0 failed, 4 ignored** (tanpa fitur `jit`), **349 passed** (dengan `--features jit`).
 Perbaikan PAE di-commit `740cae8` (fix(vm): x86 PAE 4KB write-protect hanya
 cek leaf PTE).
 
@@ -179,6 +179,7 @@ cek leaf PTE).
 | 19 | Implementasi ACPI table parser (crates/mivon-vm/src/acpi.rs baru): RSDP discovery (scan BIOS area + EBDA pointer di 0x40E), parse RSDT/XSDT, temukan FADT dan MADT by signature, parse MADT entri Local APIC + I/O APIC (base address, GSI base). Integrasi ke `lib.rs` (pub mod acpi). 5 tes unit (checksum8, find_rsdp di BIOS area, parse RSDP rev1 RSDT, parse RSDP rev2 XSDT+MADT, no RSDP returns empty). | `cargo test -p mivon-vm --lib` 331/0 | 2027-01-01 |
 | 20 | Implementasi AML interpreter (crates/mivon-vm/src/acpi_aml.rs baru): namespace ACPI objek (Name, Scope, Method, Device), parser AML bytecode (opcodes Method 0x14, Scope 0x10, NameSeg 0x0B, Integer 0x79/0x7A/0x7B, String 0x0A, Return 0xA4, Arg 0x86), evaluasi control method dengan argumen, snapshot-ready struct. Integrasi ke `lib.rs` (pub mod acpi_aml). 5 tes unit (interpreter baru, eval integer return, eval method dengan arg, method not found, wrong arg count). | `cargo test -p mivon-vm --lib` 336/0 | 2027-01-01 |
 | 21 | Implementasi UEFI x86-64 (crates/mivon-vm/src/uefi_x86.rs baru): EFI System Table + Boot Services tabel (function pointer), entry point via far call (bukan ECALL), memory services (AllocatePages/FreePages/GetMemoryMap), LoadImage (PE32+), ExitBootServices. Integrasi ke `lib.rs` (pub mod uefi_x86), `mod.rs` (field uefi_x86 di X86Cpu). 7 tes unit (new/enable, allocate_pages, exit_boot_services, load_image invalid PE, load_image PE32+, get_memory_map). | `cargo test -p mivon-vm --lib` 343/0 | 2027-01-01 |
+| 22 | Implementasi JIT CPU Engine x86-64 (crates/mivon-vm/src/cpu/x86/jit.rs baru): wrapper `X86JitCpu` yang mencoba jalur JIT dulu lalu fallback ke interpreter, deteksi basic block (jmp/jcc/call/ret/INT akhiri blok), cache compiled block (pc → fungsi native), integrasi Cranelift via `mivon-simulator/jit_cranelift::CraneliftEngine`. Di-fitur-gate di belakang `--features jit`. Code generation x86 → Cranelift IR masih stub (balik ke interpreter untuk semua instruksi saat ini), fondasi siap untuk diperluas. Integrasi ke `mod.rs` (pub mod jit di balik `cfg(feature = "jit")`), `lib.rs` (fitur `jit = ["mivon-simulator/jit"]` sudah ada). 6 tes unit (JIT CPU create, stats default, block end detection, max insns per block). | `cargo test -p mivon-vm --lib --features jit` 349/0 | 2027-01-01 |
 
 ### Yang sudah ada
 
@@ -207,7 +208,7 @@ cek leaf PTE).
 | Area | Status | Dampak |
 | --- | --- | --- |
 | Decoding instruksi x86-64 (REX, operand 64-bit, RIP-relative, r8–r15) | ⏳ (dasar) | REX.W/operand 64-bit/RIP-relative/r8-r15 register diuji via unit test (mov r64, r/m64 dengan REX.R/REX.B); kernel amd64 belum bisa boot (butuh long mode entry lengkap + paging setup) |
-| JIT / compiled execution | ⏳ stub | Performa OS nyata belum memadai |
+| JIT / compiled execution | ⏳ (fondasi) | JIT CPU Engine x86-64 (crates/mivon-vm/src/cpu/x86/jit.rs baru) diimplementasi sebagai fondasi: wrapper X86JitCpu, deteksi basic block, cache compiled block, Cranelift engine siap. Code generation x86 → Cranelift IR masih stub (semua instruksi fallback ke interpreter). Target ≥5–10× IPC vs interpreter belum tercapai. |
 | TLB / softmmu | ⏳ (dasar) | TLB cache baca 64 entri + invalidasi CR3/mode paging (mov cr, wrmsr EFER) dan per-halaman (invlpg) diimplementasi dan diuji; full softmmu belum |
 | APIC / IO-APIC / ACPI / UEFI | ✅ (dasar) | Local APIC xAPIC + x2APIC + I/O APIC xAPIC + ACPI table parser + AML interpreter + UEFI x86-64 (register, LVT, timer, EOI, ICR, 24 RedirTable entries, snapshot/restore, RSDP/RSDT/XSDT/FADT/MADT discovery, AML bytecode evaluasi control method, UEFI Boot Services + LoadImage + ExitBootServices) diimplementasi dan diuji |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
@@ -284,7 +285,7 @@ Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada")
 - REX.W + RIP-relative addressing untuk operand memori di long mode (tes unit: read + write 64-bit) — ✅ teruji lewat `test_rex_w_rip_relative_read64` + `test_rex_w_rip_relative_write64` di `crates/mivon-vm/src/cpu/x86/tests.rs`.
 
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level, EFER.LME + CR4.PAE + CR0.PG — ✅ (dasar) teruji lewat `test_long_mode_entry_full_sequence` di `crates/mivon-vm/src/cpu/x86/tests.rs` (mov cr4 PAE → mov cr3 PML4 → wrmsr EFER.LME → mov cr0 PG → far jump ke CS 64-bit → eksekusi instruksi 64-bit lewat paging/TLB).
-- JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.
+- JIT / compiled execution — JIT CPU Engine x86-64 (crates/mivon-vm/src/cpu/x86/jit.rs baru) diimplementasi sebagai fondasi dengan Cranelift siap. Code generation x86 → Cranelift IR masih stub (semua instruksi fallback ke interpreter). Target ≥5–10× IPC vs interpreter belum tercapai.
 - APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot. Local APIC xAPIC + x2APIC + I/O APIC xAPIC + ACPI table parser + AML interpreter + UEFI x86-64 (register, LVT, timer, EOI, ICR, 24 RedirTable entries, snapshot/restore, RSDP/RSDT/XSDT/FADT/MADT discovery, AML bytecode evaluasi control method, UEFI Boot Services + LoadImage + ExitBootServices) telah diimplementasi dan diuji |
 - TLB / softmmu — paging lambat (walk per akses). TLB cache baca 64 entri + invalidasi CR3/mode paging dan per-halaman (invlpg) telah diimplementasi dan diuji (unit + integrasi), mengurangi berulangnya walk untuk akses berulang ke halaman yang sama.
 
