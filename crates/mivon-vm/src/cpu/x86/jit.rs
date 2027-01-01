@@ -212,16 +212,6 @@ impl CpuLayout {
     }
 }
 
-/// Fungsi baca memori yang dapat dipanggil dari kode JIT.
-/// Signature: fn(addr: u64, size: u8) -> u64
-extern "C" fn jit_mem_read(_addr: u64, _size: u8) -> u64 {
-    0 // Placeholder; diisi melalui func_ptr saat runtime.
-}
-
-/// Fungsi tulis memori yang dapat dipanggil dari kode JIT.
-/// Signature: fn(addr: u64, size: u8, val: u64)
-extern "C" fn jit_mem_write(_addr: u64, _size: u8, _val: u64) {}
-
 /// Statistik eksekusi JIT.
 #[derive(Default, Clone, Debug)]
 pub struct JitStats {
@@ -246,10 +236,8 @@ pub struct X86JitCpu {
     max_insns_per_block: usize,
     /// Statistik eksekusi.
     pub stats: JitStats,
-    /// Pointer fungsi baca memori (diset oleh caller).
-    mem_read_fn: Option<*const u8>,
-    /// Pointer fungsi tulis memori (diset oleh caller).
-    mem_write_fn: Option<*const u8>,
+    /// Base address guest memory (diset oleh caller sebelum step).
+    pub mem_base: u64,
 }
 
 #[cfg(feature = "jit")]
@@ -269,15 +257,13 @@ impl X86JitCpu {
             layout: CpuLayout::new(),
             max_insns_per_block: MAX_INSNS_PER_BLOCK,
             stats: JitStats::default(),
-            mem_read_fn: None,
-            mem_write_fn: None,
+            mem_base: 0,
         })
     }
 
-    /// Set pointer fungsi baca/tulis memori (diset oleh caller sebelum step).
-    pub fn set_mem_functions(&mut self, read_fn: *const u8, write_fn: *const u8) {
-        self.mem_read_fn = Some(read_fn);
-        self.mem_write_fn = Some(write_fn);
+    /// Set base address guest memory (diset oleh caller sebelum step).
+    pub fn set_mem_base(&mut self, base: u64) {
+        self.mem_base = base;
     }
 
     /// Ambil referensi ke CPU inti.
@@ -306,15 +292,12 @@ impl X86JitCpu {
 
         // Coba dapatkan atau kompile basic block mulai dari `pc`.
         if let Some(code_ptr) = self.get_or_compile_block(mem, pc)? {
-            // Siapkan argument fungsi native.
+            // Siapkan argument fungsi native: fn(cpu_ptr, mem_base, pc) -> u64
             let cpu_ptr = &mut self.cpu as *mut X86Cpu as *mut u8 as u64;
-            let mem_read_ptr = self.mem_read_fn.unwrap_or(jit_mem_read as *const u8) as u64;
-            let mem_write_ptr = self.mem_write_fn.unwrap_or(jit_mem_write as *const u8) as u64;
 
-            // Panggil fungsi native: fn(cpu_ptr, mem_read, mem_write, pc) -> u64
             let result = unsafe {
-                let exec_fn: unsafe fn(u64, u64, u64, u64) -> u64 = std::mem::transmute(code_ptr);
-                exec_fn(cpu_ptr, mem_read_ptr, mem_write_ptr, pc)
+                let exec_fn: unsafe fn(u64, u64, u64) -> u64 = std::mem::transmute(code_ptr);
+                exec_fn(cpu_ptr, self.mem_base, pc)
             };
 
             self.stats.jit_executed_blocks += 1;
@@ -406,11 +389,10 @@ impl X86JitCpu {
         let start_pc = insns[0].0;
         let func_name = format!("jit_block_0x{:x}", start_pc);
 
-        // Signature: fn(u64 cpu_ptr, u64 mem_read_fn, u64 mem_write_fn, u64 pc) -> u64
+        // Signature: fn(u64 cpu_ptr, u64 mem_base, u64 pc) -> u64
         let mut sig = self.jit.make_signature();
         sig.params.push(AbiParam::new(types::I64)); // cpu_ptr
-        sig.params.push(AbiParam::new(types::I64)); // mem_read_fn
-        sig.params.push(AbiParam::new(types::I64)); // mem_write_fn
+        sig.params.push(AbiParam::new(types::I64)); // mem_base (guest RAM base address)
         sig.params.push(AbiParam::new(types::I64)); // pc
         sig.returns.push(AbiParam::new(types::I64)); // next pc
 
@@ -424,9 +406,8 @@ impl X86JitCpu {
         builder.seal_block(entry_block);
 
         let cpu_ptr = builder.block_params(entry_block)[0];
-        let _mem_read_fn = builder.block_params(entry_block)[1];
-        let _mem_write_fn = builder.block_params(entry_block)[2];
-        let mut next_pc = builder.block_params(entry_block)[3];
+        let mem_base = builder.block_params(entry_block)[1];
+        let mut next_pc = builder.block_params(entry_block)[2];
 
         let gpr_offset = self.layout.gpr_offset as i64;
         let flags_offset = self.layout.flags_offset as i64;
@@ -449,6 +430,20 @@ impl X86JitCpu {
                 let addr = $b.ins().iadd(cpu_ptr, reg_off);
                 let offset: i32 = 0;
                 $b.ins().store(trusted, $val, addr, offset)
+            }};
+        }
+
+        // Helper: load value dari guest memory (mem_base + offset).
+        macro_rules! load_mem {
+            ($b:expr, $addr:expr) => {{
+                $b.ins().load(types::I64, trusted, $addr, 0)
+            }};
+        }
+
+        // Helper: store value ke guest memory (mem_base + offset).
+        macro_rules! store_mem {
+            ($b:expr, $addr:expr, $val:expr) => {{
+                $b.ins().store(trusted, $val, $addr, 0)
             }};
         }
 
@@ -589,17 +584,30 @@ impl X86JitCpu {
                     builder.ins().return_(&[zero]);
                     break;
                 }
-                DecodedInsn::PushReg { reg: _ } => {
-                    // PUSH memerlukan tulis ke memori guest → fallback interpreter.
-                    let zero = builder.ins().iconst(types::I64, 0);
-                    builder.ins().return_(&[zero]);
-                    break;
+                DecodedInsn::PushReg { reg } => {
+                    // PUSH: decrement RSP by 8, then write reg value to [mem_base + RSP].
+                    let rsp_val = load_reg!(&mut builder, REG_RSP);
+                    let eight = builder.ins().iconst(types::I64, 8);
+                    let new_rsp = builder.ins().isub(rsp_val, eight);
+                    store_reg!(&mut builder, REG_RSP, new_rsp);
+
+                    let reg_val = load_reg!(&mut builder, *reg);
+                    // mem_addr = mem_base + new_rsp
+                    let addr = builder.ins().iadd(mem_base, new_rsp);
+                    store_mem!(&mut builder, addr, reg_val);
                 }
-                DecodedInsn::PopReg { reg: _ } => {
-                    // POP memerlukan baca dari memori guest → fallback interpreter.
-                    let zero = builder.ins().iconst(types::I64, 0);
-                    builder.ins().return_(&[zero]);
-                    break;
+                DecodedInsn::PopReg { reg } => {
+                    // POP: read value from [mem_base + RSP], then increment RSP by 8.
+                    let rsp_val = load_reg!(&mut builder, REG_RSP);
+                    // mem_addr = mem_base + rsp_val
+                    let addr = builder.ins().iadd(mem_base, rsp_val);
+                    let val = load_mem!(&mut builder, addr);
+
+                    store_reg!(&mut builder, *reg, val);
+
+                    let eight = builder.ins().iconst(types::I64, 8);
+                    let new_rsp = builder.ins().iadd(rsp_val, eight);
+                    store_reg!(&mut builder, REG_RSP, new_rsp);
                 }
                 DecodedInsn::IncReg { reg } => {
                     let val = load_reg!(&mut builder, *reg);
@@ -1229,7 +1237,7 @@ impl X86JitCpu {
     ) -> Result<crate::cpu::x86::CpuStep, crate::cpu::x86::CpuFault> {
         unimplemented!()
     }
-    pub fn set_mem_functions(&mut self, _read_fn: *const u8, _write_fn: *const u8) {}
+    pub fn set_mem_base(&mut self, _base: u64) {}
 }
 
 #[cfg(not(feature = "jit"))]
