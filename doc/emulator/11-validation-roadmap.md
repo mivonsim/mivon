@@ -142,7 +142,7 @@ independen.
 |         | setelah fix `translate_pae` hanya cek leaf PTE (e2). 2 test JIT hanya aktif |
 |         | dengan feature `jit`. |
 
-Status `cargo test -p mivon-vm --lib`: **331 passed, 0 failed, 4 ignored**.
+Status `cargo test -p mivon-vm --lib`: **336 passed, 0 failed, 4 ignored**.
 Perbaikan PAE di-commit `740cae8` (fix(vm): x86 PAE 4KB write-protect hanya
 cek leaf PTE).
 
@@ -177,6 +177,7 @@ cek leaf PTE).
 | 17 | Implementasi I/O APIC xAPIC mode (crates/mivon-vm/src/ioapic.rs baru): 24 Redirection Table entries (IRQ 0-23), masing-masing vector/delivery mode/dest mode/polarity/trigger mode/mask/destination, MMIO base 0xFEC00000, LVT timer oneshot/periodic, snapshot/restore, `read_direct` untuk pengujian. Integrasi ke `interrupt.rs` (try_deliver_irq: IO-APIC sebelum PIC), `step.rs` (ioapic.tick per instruksi), `mod.rs` (field ioapic di X86Cpu). 7 tes unit (id/version, redir entry, raise/take vector, masked IRQ, priority lower IRQ first, level-triggered remains pending, snapshot roundtrip). | `cargo test -p mivon-vm --lib` 316/0 | 2027-01-01 |
 | 18 | Implementasi Local APIC x2APIC mode (crates/mivon-vm/src/x2apic.rs baru): register diakses via MSR 0x800–0x8FF (x2APIC ID, Version, TPR, EOI, Self IPI, LVT Timer/LINT0/LINT1, TICR, TDCR, ICR Low/High), diaktifkan via bit 10 IA32_APIC_BASE MSR (0x1B), timer oneshot/periodic, snapshot/restore. Integrasi ke `group0f.rs` (wrmsr/rdmsr route ke x2apic saat aktif), `interrupt.rs` (try_deliver_irq cek x2apic.take_vector antara apic dan ioapic), `step.rs` (x2apic.tick per instruksi), `mod.rs` (field x2apic di X86Cpu), `lib.rs` (pub mod x2apic). 10 tes unit (id/version, EOI, timer oneshot/periodic/masked, LINT0, Self IPI, ICR fixed edge, enable, snapshot roundtrip). | `cargo test -p mivon-vm --lib` 326/0 | 2027-01-01 |
 | 19 | Implementasi ACPI table parser (crates/mivon-vm/src/acpi.rs baru): RSDP discovery (scan BIOS area + EBDA pointer di 0x40E), parse RSDT/XSDT, temukan FADT dan MADT by signature, parse MADT entri Local APIC + I/O APIC (base address, GSI base). Integrasi ke `lib.rs` (pub mod acpi). 5 tes unit (checksum8, find_rsdp di BIOS area, parse RSDP rev1 RSDT, parse RSDP rev2 XSDT+MADT, no RSDP returns empty). | `cargo test -p mivon-vm --lib` 331/0 | 2027-01-01 |
+| 20 | Implementasi AML interpreter (crates/mivon-vm/src/acpi_aml.rs baru): namespace ACPI objek (Name, Scope, Method, Device), parser AML bytecode (opcodes Method 0x14, Scope 0x10, NameSeg 0x0B, Integer 0x79/0x7A/0x7B, String 0x0A, Return 0xA4, Arg 0x86), evaluasi control method dengan argumen, snapshot-ready struct. Integrasi ke `lib.rs` (pub mod acpi_aml). 5 tes unit (interpreter baru, eval integer return, eval method dengan arg, method not found, wrong arg count). | `cargo test -p mivon-vm --lib` 336/0 | 2027-01-01 |
 
 ### Yang sudah ada
 
@@ -207,7 +208,7 @@ cek leaf PTE).
 | Decoding instruksi x86-64 (REX, operand 64-bit, RIP-relative, r8–r15) | ⏳ (dasar) | REX.W/operand 64-bit/RIP-relative/r8-r15 register diuji via unit test (mov r64, r/m64 dengan REX.R/REX.B); kernel amd64 belum bisa boot (butuh long mode entry lengkap + paging setup) |
 | JIT / compiled execution | ⏳ stub | Performa OS nyata belum memadai |
 | TLB / softmmu | ⏳ (dasar) | TLB cache baca 64 entri + invalidasi CR3/mode paging (mov cr, wrmsr EFER) dan per-halaman (invlpg) diimplementasi dan diuji; full softmmu belum |
-| APIC / IO-APIC / ACPI / UEFI | ⏳ (dasar) | Local APIC xAPIC + x2APIC + I/O APIC xAPIC (24 RedirTable entries, LVT timer, snapshot/restore) + ACPI table parser (RSDP/RSDT/XSDT/FADT/MADT) diimplementasi dan diuji; AML interpreter + UEFI belum |
+| APIC / IO-APIC / ACPI / UEFI | ⏳ (dasar) | Local APIC xAPIC + x2APIC + I/O APIC xAPIC + ACPI table parser + AML interpreter (register, LVT, timer, EOI, ICR, 24 RedirTable entries, snapshot/restore, RSDP/RSDT/XSDT/FADT/MADT discovery, AML bytecode evaluasi control method) diimplementasi dan diuji; UEFI belum |
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
 | Interpreter RiscV64 (RV64IM+Zicsr + M ext + A ext + C ext + paging Sv39 + S-mode + CLINT + OpenSBI ECALL + SBI_SEND_IPI/BASE + FENCE.I + DTB lengkap + OpenSBI cold boot stub + UEFI System Table + Boot Services) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI (ECALL handler dari S-mode: console_putchar/set_timer/shutdown/SEND_IPI/BASE) + M ext + A ext + C ext (dengan C.NOP fix) + FENCE + FENCE.I + DTB lengkap (/memory, /chosen, /cpus/cpu@0) + OpenSBI cold boot (sedeleg/sie/stvec, S-mode priv mode, a0=hartid, a1=dtb) + UEFI System Table + Boot Services (AllocatePages/FreePages/GetMemoryMap/AllocatePool/FreePool/CreateEvent/SetTimer/WaitForEvent/SignalEvent/ExitBootServices), 28 tes lulus; boot ISO RISC-V64 via PE32+ EFI stub (vmlinux) berjalan 5.000.000+ instr, pc=0x0e70, tapi kernel belum boot ke userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
@@ -283,7 +284,7 @@ Gap yang harus ditutup sebelum OS amd64 boot (lihat juga tabel "Yang belum ada")
 
 - Long mode entry lengkap: GDT 64-bit code segment (L-bit), page table 4-level, EFER.LME + CR4.PAE + CR0.PG — ✅ (dasar) teruji lewat `test_long_mode_entry_full_sequence` di `crates/mivon-vm/src/cpu/x86/tests.rs` (mov cr4 PAE → mov cr3 PML4 → wrmsr EFER.LME → mov cr0 PG → far jump ke CS 64-bit → eksekusi instruksi 64-bit lewat paging/TLB).
 - JIT / compiled execution — performa interpreter terlalu rendah (boot ISO butuh berjam-jam); target ≥5–10× IPC vs interpreter.
-- APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot. Local APIC xAPIC + x2APIC + I/O APIC xAPIC + ACPI table parser (register, LVT, timer, EOI, ICR, 24 RedirTable entries, snapshot/restore, RSDP/RSDT/XSDT/FADT/MADT discovery) telah diimplementasi dan diuji; AML interpreter + UEFI belum.
+- APIC / IO-APIC / ACPI / UEFI — Windows modern dan kernel linux SMP belum bisa boot. Local APIC xAPIC + x2APIC + I/O APIC xAPIC + ACPI table parser + AML interpreter (register, LVT, timer, EOI, ICR, 24 RedirTable entries, snapshot/restore, RSDP/RSDT/XSDT/FADT/MADT discovery, AML bytecode evaluasi control method) telah diimplementasi dan diuji; UEFI belum.
 - TLB / softmmu — paging lambat (walk per akses). TLB cache baca 64 entri + invalidasi CR3/mode paging dan per-halaman (invlpg) telah diimplementasi dan diuji (unit + integrasi), mengurangi berulangnya walk untuk akses berulang ke halaman yang sama.
 
 Target Phase 1 (Linux minimal boot sampai userspace pada machine RTL) **belum tercapai** untuk x86-64; benchmark berikutnya: boot kernel Linux minimal (vmlinux+initrd) < 30 s functional.
