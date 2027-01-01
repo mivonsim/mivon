@@ -112,15 +112,29 @@ const OP_SHR_IMM8: u8 = 0xC1; // SHR r/m64, imm8 /5
 const OP_CMP_IMM32: u8 = 0x81; // CMP r/m64, imm32 /7
 const OP_TEST_R64: u8 = 0x85; // TEST r/m64, r64
 const OP_LEA_R64: u8 = 0x8D; // LEA r64, m
+const OP_NEG_R64: u8 = 0xFF; // NEG r64/m64 /3
+const OP_NOT_R64: u8 = 0xFF; // NOT r64/m64 /2
+const OP_SHL_CL: u8 = 0xD3; // SHL r/m64, CL /4
+const OP_SHR_CL: u8 = 0xD3; // SHR r/m64, CL /5
+const OP_MUL_R64: u8 = 0xF7; // MUL r/m64 /4
+const OP_IMUL_R64: u8 = 0xF7; // IMUL r/m64 /5
 
 // ModRM reg field values for 0xFF group.
 const MODRM_REG_INC: u8 = 0;
 const MODRM_REG_DEC: u8 = 1;
+const MODRM_REG_NOT: u8 = 2;
+const MODRM_REG_NEG: u8 = 3;
 // ModRM reg field values for 0xC1 group.
 const MODRM_REG_SHL: u8 = 4;
 const MODRM_REG_SHR: u8 = 5;
+// ModRM reg field values for 0xD3 group.
+const MODRM_REG_SHL_CL: u8 = 4;
+const MODRM_REG_SHR_CL: u8 = 5;
 // ModRM reg field values for 0x81 group.
 const MODRM_REG_CMP: u8 = 7;
+// ModRM reg field values for 0xF7 group.
+const MODRM_REG_MUL: u8 = 4;
+const MODRM_REG_IMUL: u8 = 5;
 
 // REX prefix range (long mode only).
 const REX_BASE: u8 = 0x40;
@@ -181,6 +195,18 @@ enum DecodedInsn {
     TestRegReg { dst: u8, src: u8 },
     /// LEA dst_reg, [src_reg].
     LeaRegReg { dst: u8, src: u8 },
+    /// NEG r64.
+    NegRegReg { reg: u8 },
+    /// NOT r64.
+    NotRegReg { reg: u8 },
+    /// SHL r64, CL.
+    ShlRegCL { reg: u8 },
+    /// SHR r64, CL.
+    ShrRegCL { reg: u8 },
+    /// MUL r64 (unsigned).
+    MulRegReg { reg: u8 },
+    /// IMUL r64 (signed).
+    IMulRegReg { reg: u8 },
 }
 
 /// Kondisi percabangan.
@@ -720,6 +746,95 @@ impl X86JitCpu {
                     let src_val = load_reg!(&mut builder, *src);
                     store_reg!(&mut builder, *dst, src_val);
                 }
+                DecodedInsn::NegRegReg { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let result = builder.ins().ineg(val);
+                    store_reg!(&mut builder, *reg, result);
+                    // NEG set ZF jika hasil 0, CF jika input != 0 (borrow).
+                    let eq = builder.ins().icmp(
+                        IntCC::Equal,
+                        result,
+                        builder.ins().iconst(types::I64, 0),
+                    );
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::NotRegReg { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let result = builder.ins().bnot(val);
+                    store_reg!(&mut builder, *reg, result);
+                    // NOT tidak mengubah flags.
+                }
+                DecodedInsn::ShlRegCL { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let cl = load_reg!(&mut builder, REG_RCX); // CL adalah byte low dari RCX
+                    let result = builder.ins().ishl(val, cl);
+                    store_reg!(&mut builder, *reg, result);
+                    // SHL set ZF jika hasil 0.
+                    let eq = builder.ins().icmp(
+                        IntCC::Equal,
+                        result,
+                        builder.ins().iconst(types::I64, 0),
+                    );
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::ShrRegCL { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let cl = load_reg!(&mut builder, REG_RCX);
+                    let result = builder.ins().ushr(val, cl);
+                    store_reg!(&mut builder, *reg, result);
+                    let eq = builder.ins().icmp(
+                        IntCC::Equal,
+                        result,
+                        builder.ins().iconst(types::I64, 0),
+                    );
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::MulRegReg { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let rax = load_reg!(&mut builder, REG_RAX);
+                    // MUL: rax = rax * reg (64-bit unsigned, hasil 128-bit di RDX:RAX)
+                    // Untuk sederhana: ambil low 64-bit.
+                    let result = builder.ins().imul(rax, val);
+                    store_reg!(&mut builder, REG_RAX, result);
+                    // MUL set CF/OF jika upper 64-bit non-zero (diabaikan untuk saat ini).
+                    // Set ZF jika hasil 0.
+                    let eq = builder.ins().icmp(
+                        IntCC::Equal,
+                        result,
+                        builder.ins().iconst(types::I64, 0),
+                    );
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::IMulRegReg { reg } => {
+                    let val = load_reg!(&mut builder, *reg);
+                    let rax = load_reg!(&mut builder, REG_RAX);
+                    // IMUL: rax = rax * reg (64-bit signed).
+                    let result = builder.ins().imul(rax, val);
+                    store_reg!(&mut builder, REG_RAX, result);
+                    // IMUL set CF/OF jika upper 64-bit non-zero (diabaikan untuk saat ini).
+                    // Set ZF jika hasil 0.
+                    let eq = builder.ins().icmp(
+                        IntCC::Equal,
+                        result,
+                        builder.ins().iconst(types::I64, 0),
+                    );
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    store_flags!(&mut builder, zf);
+                }
                 DecodedInsn::Unsupported => {
                     // Tidak boleh terjadi (filter di atas), tapi jaga-jaga.
                     let zero = builder.ins().iconst(types::I64, 0);
@@ -843,7 +958,7 @@ fn decode_insn_len(mem: &mut dyn MemoryPort, pc: u64) -> Result<usize, CpuFault>
             }
         }
         0x89 | 0x8B | 0x01 | 0x03 | 0x29 | 0x2B | 0x39 | 0x3B | 0x21 | 0x23 | 0x09 | 0x0B
-        | 0x31 | 0x33 | 0x85 | 0x8D => {
+        | 0x31 | 0x33 | 0x85 | 0x8D | 0xFF | 0xD3 | 0xF7 => {
             // ModRM instruksi: opcode + ModRM + opsional displacement/immediate.
             let extra = modrm_extra_len(mem, pc + offset + 1)? as u64;
             offset + 1 + extra
