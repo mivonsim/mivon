@@ -35,6 +35,7 @@ use crate::ioapic::IoApic;
 use crate::pic::{Pic8259, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA};
 use crate::pit::{Pit8254, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
 use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
+use crate::uefi_x86::UefiX86;
 use crate::x2apic::X2Apic;
 
 pub mod arith;
@@ -132,6 +133,8 @@ pub struct X86Cpu {
     /// Local APIC x2APIC mode — MSR 0x800–0x8FF, aktif bila bit 10
     /// IA32_APIC_BASE diset. Satu core pada model saat ini.
     pub x2apic: X2Apic,
+    /// UEFI x86-64 (Boot Services, memory map, LoadImage, ExitBootServices).
+    pub uefi_x86: UefiX86,
     /// Alamat linear page fault terakhir (CR2), transien (tidak di-snapshot).
     pf_addr: Cell<Option<u64>>,
     /// Error code #PF terakhir (bit0 P, bit1 W/R), transien.
@@ -205,6 +208,7 @@ impl X86Cpu {
             apic: Apic::new(0),
             ioapic: IoApic::new(),
             x2apic: X2Apic::new(0),
+            uefi_x86: UefiX86::new(),
             pf_addr: Cell::new(None),
             pf_err: Cell::new(0),
             tlb: RefCell::new(tlb::Tlb::new()),
