@@ -33,7 +33,7 @@ use std::ptr::addr_of;
 #[cfg(feature = "jit")]
 use cranelift::codegen::ir::MemFlags;
 #[cfg(feature = "jit")]
-use cranelift::codegen::ir::{Function, UserFuncName};
+use cranelift::codegen::ir::{Function, SigRef, UserFuncName};
 #[cfg(feature = "jit")]
 use cranelift::codegen::Context;
 #[cfg(feature = "jit")]
@@ -111,6 +111,7 @@ const OP_SHL_IMM8: u8 = 0xC1; // SHL r/m64, imm8 /4
 const OP_SHR_IMM8: u8 = 0xC1; // SHR r/m64, imm8 /5
 const OP_CMP_IMM32: u8 = 0x81; // CMP r/m64, imm32 /7
 const OP_TEST_R64: u8 = 0x85; // TEST r/m64, r64
+const OP_LEA_R64: u8 = 0x8D; // LEA r64, m
 
 // ModRM reg field values for 0xFF group.
 const MODRM_REG_INC: u8 = 0;
@@ -178,6 +179,8 @@ enum DecodedInsn {
     CmpRegImm { reg: u8, imm: u32 },
     /// TEST r64, r64.
     TestRegReg { dst: u8, src: u8 },
+    /// LEA dst_reg, [src_reg].
+    LeaRegReg { dst: u8, src: u8 },
 }
 
 /// Kondisi percabangan.
@@ -704,6 +707,11 @@ impl X86JitCpu {
                     let zf = builder.ins().select(eq, one, zero);
                     store_flags!(&mut builder, zf);
                 }
+                DecodedInsn::LeaRegReg { dst, src } => {
+                    // LEA dst, [src] → dst = src (no flags affected).
+                    let src_val = load_reg!(&mut builder, *src);
+                    store_reg!(&mut builder, *dst, src_val);
+                }
                 DecodedInsn::Unsupported => {
                     // Tidak boleh terjadi (filter di atas), tapi jaga-jaga.
                     let zero = builder.ins().iconst(types::I64, 0);
@@ -827,7 +835,7 @@ fn decode_insn_len(mem: &mut dyn MemoryPort, pc: u64) -> Result<usize, CpuFault>
             }
         }
         0x89 | 0x8B | 0x01 | 0x03 | 0x29 | 0x2B | 0x39 | 0x3B | 0x21 | 0x23 | 0x09 | 0x0B
-        | 0x31 | 0x33 | 0x85 => {
+        | 0x31 | 0x33 | 0x85 | 0x8D => {
             // ModRM instruksi: opcode + ModRM + opsional displacement/immediate.
             let extra = modrm_extra_len(mem, pc + offset + 1)? as u64;
             offset + 1 + extra
@@ -1014,6 +1022,37 @@ fn decode_insn_bytes(bytes: &[u8], pc: u64) -> Result<(DecodedInsn, usize), Stri
                 _ => return Err(format!("unsupported opcode 0x{:02x}", op).into()),
             };
             Ok((insn, i))
+        }
+        0x8D => {
+            // LEA r64, m: opcode + ModRM. Support mod=00 (lea dst, [src]).
+            if i >= bytes.len() {
+                return Err("LEA ModRM truncated".into());
+            }
+            let modrm = bytes[i];
+            i += 1;
+            let mod_field = (modrm >> 6) & 0x3;
+            let reg = (modrm >> 3) & 0x7; // reg = destination
+            let rm = modrm & 0x7; // rm = source base
+
+            // Hanya support mod=00 (lea dst, [src] without displacement).
+            if mod_field != 0x00 {
+                return Err(format!("unsupported LEA ModRM mod={mod_field}").into());
+            }
+            // rm=4 (SIB) dan rm=5 (disp32 absolute) tidak didukung.
+            if rm == 4 || rm == 5 {
+                return Err(format!("unsupported LEA ModRM rm={rm}").into());
+            }
+
+            let dst_reg = (reg | if rex & REX_R != 0 { 8 } else { 0 }) as u8;
+            let src_reg = (rm | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+
+            Ok((
+                DecodedInsn::LeaRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                i,
+            ))
         }
         0xB8..=0xBF => {
             // MOV r64, imm32 (REX.W + B8+r).
@@ -1424,5 +1463,33 @@ mod tests {
         let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
         assert_eq!(len, 3);
         assert!(matches!(insn, DecodedInsn::TestRegReg { dst: 0, src: 1 }));
+    }
+
+    #[test]
+    fn test_decode_lea_reg_reg() {
+        // lea rax, [rcx] = 0x48 0x8D 0x01 (REX.W, LEA, modrm mod=00, reg=rax=0, rm=rcx=1)
+        let bytes = [0x48, 0x8D, 0x01];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::LeaRegReg { dst: 0, src: 1 }));
+
+        // lea rdx, [rax] = 0x48 0x8D 0x10 (REX.W, LEA, modrm mod=00, reg=rdx=2, rm=rax=0)
+        let bytes = [0x48, 0x8D, 0x10];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::LeaRegReg { dst: 2, src: 0 }));
+    }
+
+    #[test]
+    fn test_decode_lea_rejects_sib() {
+        // lea rax, [rsp + ...] has rm=4 (SIB) → rejected
+        let bytes = [0x48, 0x8D, 0x04];
+        let result = decode_insn_bytes(&bytes, 0);
+        assert!(result.is_err());
+
+        // lea rax, [0x1234] absolute has rm=5 → rejected
+        let bytes = [0x48, 0x8D, 0x05];
+        let result = decode_insn_bytes(&bytes, 0);
+        assert!(result.is_err());
     }
 }

@@ -142,7 +142,7 @@ independen.
 |         | setelah fix `translate_pae` hanya cek leaf PTE (e2). 2 test JIT hanya aktif |
 |         | dengan feature `jit`. |
 
-Status `cargo test -p mivon-vm --lib`: **343 passed, 0 failed, 4 ignored** (tanpa fitur `jit`), **367 passed** (dengan `--features jit`, +24 tes JIT).
+Status `cargo test -p mivon-vm --lib`: **343 passed, 0 failed, 4 ignored** (tanpa fitur `jit`), **369 passed** (dengan `--features jit`, +26 tes JIT).
 Perbaikan PAE di-commit `740cae8` (fix(vm): x86 PAE 4KB write-protect hanya
 cek leaf PTE).
 
@@ -179,7 +179,7 @@ cek leaf PTE).
 | 19 | Implementasi ACPI table parser (crates/mivon-vm/src/acpi.rs baru): RSDP discovery (scan BIOS area + EBDA pointer di 0x40E), parse RSDT/XSDT, temukan FADT dan MADT by signature, parse MADT entri Local APIC + I/O APIC (base address, GSI base). Integrasi ke `lib.rs` (pub mod acpi). 5 tes unit (checksum8, find_rsdp di BIOS area, parse RSDP rev1 RSDT, parse RSDP rev2 XSDT+MADT, no RSDP returns empty). | `cargo test -p mivon-vm --lib` 331/0 | 2027-01-01 |
 | 20 | Implementasi AML interpreter (crates/mivon-vm/src/acpi_aml.rs baru): namespace ACPI objek (Name, Scope, Method, Device), parser AML bytecode (opcodes Method 0x14, Scope 0x10, NameSeg 0x0B, Integer 0x79/0x7A/0x7B, String 0x0A, Return 0xA4, Arg 0x86), evaluasi control method dengan argumen, snapshot-ready struct. Integrasi ke `lib.rs` (pub mod acpi_aml). 5 tes unit (interpreter baru, eval integer return, eval method dengan arg, method not found, wrong arg count). | `cargo test -p mivon-vm --lib` 336/0 | 2027-01-01 |
 | 21 | Implementasi UEFI x86-64 (crates/mivon-vm/src/uefi_x86.rs baru): EFI System Table + Boot Services tabel (function pointer), entry point via far call (bukan ECALL), memory services (AllocatePages/FreePages/GetMemoryMap), LoadImage (PE32+), ExitBootServices. Integrasi ke `lib.rs` (pub mod uefi_x86), `mod.rs` (field uefi_x86 di X86Cpu). 7 tes unit (new/enable, allocate_pages, exit_boot_services, load_image invalid PE, load_image PE32+, get_memory_map). | `cargo test -p mivon-vm --lib` 343/0 | 2027-01-01 |
-| 22 | Implementasi JIT CPU Engine x86-64 (crates/mivon-vm/src/cpu/x86/jit.rs baru): wrapper `X86JitCpu` yang mencoba jalur JIT dulu lalu fallback ke interpreter, dekoder x86-64 (REX prefix, ModRM, instruksi mov/add/sub/cmp/and/or/xor/test/inc/dec/shl/shr/jmp/jcc/ret), code generation x86 → Cranelift IR untuk basic block, cache compiled block (pc → fungsi native), integrasi Cranelift via cranelift-frontend/jit/module. Di-fitur-gate di belakang `--features jit`. 24 tes unit (JIT CPU create, stats default, block end detection, max insns per block, dekoder semua instruksi, CPU layout offsets). | `cargo test -p mivon-vm --lib --features jit` 367/0 | 2027-01-01 |
+| 22 | Implementasi JIT CPU Engine x86-64 (crates/mivon-vm/src/cpu/x86/jit.rs baru): wrapper `X86JitCpu` yang mencoba jalur JIT dulu lalu fallback ke interpreter, dekoder x86-64 (REX prefix, ModRM, instruksi mov/add/sub/cmp/and/or/xor/test/inc/dec/shl/shr/jmp/jcc/ret/lea), code generation x86 → Cranelift IR untuk basic block, cache compiled block (pc → fungsi native), integrasi Cranelift via cranelift-frontend/jit/module. Di-fitur-gate di belakang `--features jit`. 26 tes unit (JIT CPU create, stats default, block end detection, max insns per block, dekoder semua instruksi, CPU layout offsets). | `cargo test -p mivon-vm --lib --features jit` 369/0 | 2027-01-01 |
 
 ### Yang sudah ada
 
