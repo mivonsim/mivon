@@ -117,8 +117,16 @@ impl X86Cpu {
         if !self.pmode || !self.flag(FLAG_IF) {
             return Ok(false);
         }
-        // APIC dulu: timer/LINT0/ICR vektor (biasanya >= 0x20) sebelum PIC/IO-APIC.
+        // APIC dulu: timer/LINT0/ICR vektor (biasanya >= 0x20) sebelum x2APIC/IO-APIC/PIC.
         if let Some(vector) = self.apic.take_vector() {
+            if self.idt_gate(vector, mem).is_none() {
+                return Ok(false);
+            }
+            self.deliver_idt(vector, mem)?;
+            return Ok(true);
+        }
+        // x2APIC: timer/LINT0/ICR vektor via MSR (biasanya >= 0x20), sebelum IO-APIC/PIC.
+        if let Some(vector) = self.x2apic.take_vector() {
             if self.idt_gate(vector, mem).is_none() {
                 return Ok(false);
             }

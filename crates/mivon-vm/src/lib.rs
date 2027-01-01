@@ -55,6 +55,7 @@ pub mod state;
 pub mod trace;
 pub mod transaction;
 pub mod uefi;
+pub mod x2apic;
 
 pub use manager::{MachineDetails, Manager};
 pub use runner::{RunOptions, RunOutcome};

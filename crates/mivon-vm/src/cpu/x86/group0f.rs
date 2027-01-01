@@ -3,6 +3,7 @@
 use super::ea::{Ea, ModRm};
 use super::{CpuFault, X86Cpu, FLAG_CF, FLAG_DF, FLAG_IF, FLAG_OF, FLAG_PF, FLAG_SF, FLAG_ZF};
 use crate::mem::MemoryPort;
+use crate::x2apic::{APIC_BASE_X2APIC_ENABLE, MSR_IA32_APIC_BASE};
 
 impl X86Cpu {
     /// Prefix 0f: jcc rel16/32 (80-8f), movzx (b6/b7), movsx (be/bf),
@@ -447,6 +448,15 @@ impl X86Cpu {
                     } else {
                         v
                     };
+                    // IA32_APIC_BASE: toggle x2APIC enable (bit 10).
+                    if sel == MSR_IA32_APIC_BASE {
+                        self.x2apic.set_enabled(v & APIC_BASE_X2APIC_ENABLE != 0);
+                    }
+                    // x2APIC register MSR (0x800–0x8FF): tulis via x2apic
+                    // saat x2APIC aktif, selain menyimpan ke msr map.
+                    if sel >= 0x800 && sel <= 0x8FF && self.x2apic.is_enabled() {
+                        self.x2apic.write_msr(sel, v as u32);
+                    }
                     self.msr.insert(sel, v);
                     // EFER.LME berubah → mode paging berubah → invalidasi TLB.
                     if sel == 0xC000_0080 {
@@ -463,6 +473,11 @@ impl X86Cpu {
                     } else {
                         v &= !(1 << 10);
                     }
+                }
+                // x2APIC register MSR (0x800–0x8FF): baca via x2apic
+                // saat x2APIC aktif.
+                if sel >= 0x800 && sel <= 0x8FF && self.x2apic.is_enabled() {
+                    v = self.x2apic.read_msr(sel) as u64;
                 }
                 self.r32_set(0, v as u32);
                 self.r32_set(2, (v >> 32) as u32);

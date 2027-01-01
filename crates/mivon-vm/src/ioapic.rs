@@ -120,6 +120,7 @@ impl RedirEntry {
 }
 
 /// I/O APIC — satu instance per sistem.
+#[derive(Clone)]
 pub struct IoApic {
     id: u8,
     version: u8,

@@ -86,6 +86,7 @@ impl ApicRegs {
 }
 
 /// Local APIC — satu instance per core (model saat ini satu core).
+#[derive(Clone)]
 pub struct Apic {
     regs: ApicRegs,
     /// Counter timer menunggu wrap; setiap wrap menghasilkan interrupt timer.
