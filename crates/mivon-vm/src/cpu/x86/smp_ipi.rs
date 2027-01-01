@@ -43,7 +43,7 @@ const ICR_DELIV_PEND: u32 = 0x0000_1000;
 // Vector untuk IPI SIPI (Startup IPI).
 const IPI_VECTOR_SIPI: u8 = 0x00;
 /// Vector IPI generic untuk notifikasi antar core.
-const IPI_VECTOR_GENERIC: u8 = 0xF0;
+pub const IPI_VECTOR_GENERIC: u8 = 0xF0;
 
 /// Hasil operasi IPI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -39,6 +39,7 @@ pub(crate) fn dispatch_debug(a: &crate::cli::DebugArgs) -> ! {
                         load_elf: att.load_elf.as_deref().map(PathBuf::from),
                         boot_iso: att.boot_iso.as_deref().map(PathBuf::from),
                         max_steps,
+                        num_cpus: 1,
                         serial: false,
                         snapshot_load: None,
                         snapshot_save: None,

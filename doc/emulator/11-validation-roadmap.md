@@ -142,7 +142,7 @@ independen.
 |         | setelah fix `translate_pae` hanya cek leaf PTE (e2). 2 test JIT hanya aktif |
 |         | dengan feature `jit`. |
 
-Status `cargo test -p mivon-vm --lib`: **343 passed, 0 failed, 4 ignored** (tanpa fitur `jit`), **369 passed** (dengan `--features jit`, +26 tes JIT).
+Status `cargo test -p mivon-vm --lib`: **359 passed, 0 failed, 4 ignored** (tanpa fitur `jit`), **369 passed** (dengan `--features jit`, +26 tes JIT).
 Perbaikan PAE di-commit `740cae8` (fix(vm): x86 PAE 4KB write-protect hanya
 cek leaf PTE).
 
@@ -180,6 +180,7 @@ cek leaf PTE).
 | 20 | Implementasi AML interpreter (crates/mivon-vm/src/acpi_aml.rs baru): namespace ACPI objek (Name, Scope, Method, Device), parser AML bytecode (opcodes Method 0x14, Scope 0x10, NameSeg 0x0B, Integer 0x79/0x7A/0x7B, String 0x0A, Return 0xA4, Arg 0x86), evaluasi control method dengan argumen, snapshot-ready struct. Integrasi ke `lib.rs` (pub mod acpi_aml). 5 tes unit (interpreter baru, eval integer return, eval method dengan arg, method not found, wrong arg count). | `cargo test -p mivon-vm --lib` 336/0 | 2027-01-01 |
 | 21 | Implementasi UEFI x86-64 (crates/mivon-vm/src/uefi_x86.rs baru): EFI System Table + Boot Services tabel (function pointer), entry point via far call (bukan ECALL), memory services (AllocatePages/FreePages/GetMemoryMap), LoadImage (PE32+), ExitBootServices. Integrasi ke `lib.rs` (pub mod uefi_x86), `mod.rs` (field uefi_x86 di X86Cpu). 7 tes unit (new/enable, allocate_pages, exit_boot_services, load_image invalid PE, load_image PE32+, get_memory_map). | `cargo test -p mivon-vm --lib` 343/0 | 2027-01-01 |
 | 22 | Implementasi JIT CPU Engine x86-64 (crates/mivon-vm/src/cpu/x86/jit.rs baru): wrapper `X86JitCpu` yang mencoba jalur JIT dulu lalu fallback ke interpreter, dekoder x86-64 (REX prefix, ModRM, instruksi mov/add/sub/cmp/and/or/xor/test/inc/dec/shl/shr/jmp/jcc/ret/lea), code generation x86 → Cranelift IR untuk basic block, cache compiled block (pc → fungsi native), integrasi Cranelift via cranelift-frontend/jit/module. Di-fitur-gate di belakang `--features jit`. 26 tes unit (JIT CPU create, stats default, block end detection, max insns per block, dekoder semua instruksi, CPU layout offsets). | `cargo test -p mivon-vm --lib --features jit` 369/0 | 2027-01-01 |
+| 23 | Implementasi SMP (Symmetric Multi-Processing) x86-64 (crates/mivon-vm/src/cpu/x86/smp/*.rs baru): `SmpCpus` mengelola multiple `X86Cpu` dengan `cpu_id` unik (0=BSP, 1..N=AP), masing-masing punya Local APIC/x2APIC sendiri. `SmpIpi` mengirim IPI via x2APIC ICR (send_ipi/send_sipi/take_ipi/peek_ipi). `SmpMachine` menjalankan `step_all` per cycle (1 instruction = 1 cycle per core aktif), IPI diproses di awal step AP, device IRQ dipandu ke BSP. Snapshot/restore semua core. Integrasi ke `runner.rs` (`RunOptions.num_cpus`, cabang `run_smp`), `dispatch/vm.rs`, `dispatch/debug.rs`. 12 tes unit SMP + 2 tes e2e ISO (SMP 2-core + single-core regresi). | `cargo test -p mivon-vm --lib` 359/0; e2e `tests/smp_x86_iso.rs` 2/0 | 2027-01-02 |
 
 ### Yang sudah ada
 
@@ -214,7 +215,7 @@ cek leaf PTE).
 | AArch64 CPU + GIC + Generic Timer + PSCI | ⏳ | Android belum bisa boot |
 | Interpreter RiscV64 (RV64IM+Zicsr + M ext + A ext + C ext + paging Sv39 + S-mode + CLINT + OpenSBI ECALL + SBI_SEND_IPI/BASE + FENCE.I + DTB lengkap + OpenSBI cold boot stub + UEFI System Table + Boot Services) | ✅ (dasar) | Rv64Cpu + paging Sv39 + S-mode trap/sret + CLINT timer + SBI (ECALL handler dari S-mode: console_putchar/set_timer/shutdown/SEND_IPI/BASE) + M ext + A ext + C ext (dengan C.NOP fix) + FENCE + FENCE.I + DTB lengkap (/memory, /chosen, /cpus/cpu@0) + OpenSBI cold boot (sedeleg/sie/stvec, S-mode priv mode, a0=hartid, a1=dtb) + UEFI System Table + Boot Services (AllocatePages/FreePages/GetMemoryMap/AllocatePool/FreePool/CreateEvent/SetTimer/WaitForEvent/SignalEvent/ExitBootServices), 28 tes lulus; boot ISO RISC-V64 via PE32+ EFI stub (vmlinux) berjalan 5.000.000+ instr, pc=0x0e70, tapi kernel belum boot ke userspace (butuh UEFI runtime services lengkap + kernel paging setup untuk entry - Phase 2) |
 | Virtio block/net, NVMe, USB, audio, input | ⏳ | Device platform belum lengkap |
-| SMP / multi-core | ⏳ | OS SMP belum berjalan |
+| SMP / multi-core | ✅ (dasar) | `SmpCpus` + `SmpIpi` + `SmpMachine` diimplementasi dan diuji (2-core via `runner.rs` `num_cpus`, e2e ISO x86). OS SMP penuh belum terverifikasi (butuh SIPI trampoline + long mode AP) |
 | Trace terstruktur native + replay penuh | ⏳ | Observability baru sebagian |
 | Parallel RTL determinism | ⏳ | Belum ada |
 | Timing model penuh | ⏳ | Mode `timing` belum lengkap |

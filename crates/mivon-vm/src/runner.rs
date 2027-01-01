@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::EmuConfig;
+use crate::cpu::x86::smp_machine::SmpMachine;
 use crate::cpu::x86::{FileDisk, X86Cpu};
 use crate::cpu::{CpuCore, Rv32Cpu, Rv64Cpu};
 use crate::elf::load_elf;
@@ -24,6 +25,8 @@ pub struct RunOptions {
     pub load_elf: Option<PathBuf>,
     pub boot_iso: Option<PathBuf>,
     pub max_steps: Option<u64>,
+    /// Jumlah core SMP (1 = single-core, >1 = multi-core via SmpMachine).
+    pub num_cpus: u8,
     /// Stream console UART/BIOS ke stdout (jalur x86).
     pub serial: bool,
     /// Restore checkpoint SEBELUM run.
@@ -51,6 +54,11 @@ pub struct RunOutcome {
 
 /// Jalankan machine di `dir` (berisi `machine.toml`).
 pub fn run(dir: &Path, opts: &RunOptions) -> Result<RunOutcome, String> {
+    // SMP path (num_cpus > 1): gunakan SmpMachine (hanya x86 El Torito).
+    if opts.num_cpus > 1 {
+        return run_smp(dir, opts);
+    }
+
     let (cpu, mut mem, default_max) = build(dir, opts)?;
     let max_steps = opts.max_steps.unwrap_or(default_max);
 
@@ -155,11 +163,6 @@ fn build(dir: &Path, opts: &RunOptions) -> Result<(Box<dyn CpuCore>, MemoryMap, 
             .unwrap_or("");
         let is_riscv64 = arch.contains("riscv64") || arch.contains("riscv");
         let is_x86 = arch.contains("x86") || arch.contains("amd64") || arch.contains("i386");
-        panic!(
-            "DEBUG boot arch='{}' is_riscv64={} is_x86={} iso={:?}",
-            arch, is_riscv64, is_x86, iso
-        );
-
         if is_riscv64 {
             // RISC-V64: muat PE32+ EFI stub dari ISO (fase awal multi-arch).
             return build_rv64_iso(mem, &iso, opts).map(|(cpu, mem)| (cpu, mem, 50_000u64));
@@ -361,6 +364,107 @@ fn build_x86(
     cpu.load_boot_image(&mut mem, &bytes, 0xE0)
         .map_err(|e| format!("boot image: {}", e.reason))?;
     Ok((Box::new(cpu), mem))
+}
+
+/// Susun hanya MemoryMap (tanpa CPU) untuk x86 El Torito — dipakai SMP path.
+fn build_x86_mem(mut mem: MemoryMap, iso: &Path, opts: &RunOptions) -> Result<MemoryMap, String> {
+    let iso_str = iso.to_string_lossy().into_owned();
+    let mut f =
+        std::fs::File::open(iso).map_err(|e| format!("cannot read '{}': {}", iso.display(), e))?;
+    let eltorito = parse_eltorito(&mut f).map_err(|e| format!("ISO '{}': {}", iso.display(), e))?;
+    if eltorito.entry.media_type != 0 {
+        return Err(format!(
+            "ISO '{}' media type {} bukan no-emulation (0)",
+            iso.display(),
+            eltorito.entry.media_type
+        ));
+    }
+    let bytes = read_boot_image(&mut f, &eltorito.entry, 0x10000)
+        .map_err(|e| format!("ISO '{}': {}", iso.display(), e))?;
+    if bytes.len() < 512 {
+        return Err("ISO terlalu kecil (min 512 byte)".into());
+    }
+    // Muat boot image ke memori (disk akan dipasang via SmpMachine::set_disk).
+    let _ = X86Cpu::new(); // memastikan type tersedia; disk dipasang nanti di SmpMachine
+    let mut dummy_cpu = X86Cpu::new();
+    dummy_cpu
+        .load_boot_image(&mut mem, &bytes, 0xE0)
+        .map_err(|e| format!("boot image: {}", e.reason))?;
+    Ok(mem)
+}
+
+/// Jalankan SMP machine (num_cpus > 1).
+fn run_smp(dir: &Path, opts: &RunOptions) -> Result<RunOutcome, String> {
+    let cfg_path = dir.join("machine.toml");
+    let cfg = EmuConfig::load_file(&cfg_path)?;
+    let resolved = cfg.resolve()?;
+
+    let (base, size) = match (resolved.ram_base, resolved.ram_size) {
+        (Some(base), Some(size)) => (base, size),
+        _ => {
+            return Err(
+                "machine tidak punya RAM — tambahkan [memory] ram = \"...\" di machine.toml".into(),
+            )
+        }
+    };
+    let mut mem = MemoryMap::new();
+    mem.add(RamRegion::new(
+        Symbol::intern("ram"),
+        base,
+        size,
+        RegionKind::Ram,
+        true,
+    )?)
+    .map_err(|e| format!("memory map: {}", e))?;
+
+    let iso = opts
+        .boot_iso
+        .clone()
+        .or_else(|| cfg.iso.as_ref().map(PathBuf::from));
+    let Some(iso) = iso else {
+        return Err("SMP membutuhkan --boot-iso".into());
+    };
+    let arch = resolved
+        .architecture
+        .as_deref()
+        .or(resolved.cpu.as_deref())
+        .unwrap_or("");
+    let is_x86 = arch.contains("x86") || arch.contains("amd64") || arch.contains("i386");
+    if !is_x86 {
+        return Err(format!("SMP saat ini hanya untuk x86, arch='{}'", arch));
+    }
+
+    mem = build_x86_mem(mem, &iso, opts)?;
+
+    let max_steps = opts.max_steps.unwrap_or(50_000);
+    let mut smp = SmpMachine::new(opts.num_cpus, mem, max_steps);
+    smp.set_serial_stdio(opts.serial);
+
+    // Pasang disk dari ISO (untuk INT 13h).
+    let iso_str = iso.to_string_lossy().into_owned();
+    let disk = FileDisk::open(&iso_str)?;
+    smp.set_disk(Box::new(disk));
+
+    let result = smp.run().map_err(|e| format!("smp machine fault: {}", e))?;
+
+    Ok(RunOutcome {
+        summary: format!(
+            "SMP {} cores — {} instr / {} cycles — pc=0x{:08x} halted={} steps_per_core={:?}",
+            opts.num_cpus,
+            result.steps,
+            result.cycles,
+            result.pc,
+            result.halted,
+            result.steps_per_core
+        ),
+        steps: result.steps,
+        cycles: result.cycles,
+        halted: result.halted,
+        console: result.console,
+        serial: result.serial,
+        snapshot_saved: None,
+        transactions_exported: None,
+    })
 }
 
 fn outcome(result: MachineResult, serial_stdio: bool) -> RunOutcome {

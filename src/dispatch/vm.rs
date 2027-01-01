@@ -762,6 +762,7 @@ fn dispatch_machine_cmd(a: &crate::cli::VmArgs, cmd: &crate::cli::VmCmd) -> Resu
                 load_elf: s.load_elf.as_deref().map(PathBuf::from),
                 boot_iso: s.boot_iso.as_deref().map(PathBuf::from),
                 max_steps: s.max_steps,
+                num_cpus: 1,
                 serial: s.serial,
                 snapshot_load: s.snapshot_load.as_deref().map(PathBuf::from),
                 snapshot_save: s.snapshot_save.as_deref().map(PathBuf::from),

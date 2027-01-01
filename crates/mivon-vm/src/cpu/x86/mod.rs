@@ -275,4 +275,5 @@ mod tests;
 
 pub mod smp;
 pub mod smp_ipi;
+pub mod smp_machine;
 pub mod smp_step;
