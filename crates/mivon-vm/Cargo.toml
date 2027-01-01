@@ -8,7 +8,7 @@ description = "Mivon VM — unified emulator + virtualization manager (doc/emula
 # Jendela grafis untuk display emulator (framebuffer, VGA text mode)
 window = ["minifb"]
 # Cranelift JIT backend untuk CPU emulator (R3)
-jit = ["mivon-simulator/jit"]
+jit = ["mivon-simulator/jit", "cranelift", "cranelift-frontend", "cranelift-jit", "cranelift-module"]
 default = []
 
 [dependencies]
@@ -27,6 +27,11 @@ serde_json = "1"
 toml = "0.8"
 # Window display (opsional): framebuffer VGA text mode.
 minifb = { version = "0.25", optional = true }
+# Cranelift JIT (opsional, diaktifkan via fitur `jit`).
+cranelift = { version = "0.110", optional = true }
+cranelift-frontend = { version = "0.110", optional = true }
+cranelift-jit = { version = "0.110", optional = true }
+cranelift-module = { version = "0.110", optional = true }
 
 [dev-dependencies]
 # Test ekstraksi memakai pipeline parse+elaborasi penuh (compile → IrDesign).

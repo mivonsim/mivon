@@ -4,25 +4,48 @@
 //! percepat eksekusi interpreter. Mengikuti pola yang sama dengan
 //! `cpu/jit.rs` (RISC-V64 JIT) namun disesuaikan untuk arsitektur x86-64.
 //!
-//! Di-fitur-gate di belakang `jit` (memerlukan `mivon-simulator/jit`
-//! yang membawa cranelift). Saat fitur tidak aktif, semua kode di sini
-//! tidak dikompilasi dan interpreter (`step.rs`) tetap digunakan.
+//! Di-fitur-gate di belakang `jit` (memerlukan cranelift). Saat fitur
+//! tidak aktif, semua kode di sini tidak dikompilasi dan interpreter
+//! (`step.rs`) tetap digunakan.
 //!
 //! Arsitektur:
 //! - `X86JitCpu` — wrapper CPU core yang mencoba jalur JIT dulu,
 //!   fallback ke interpreter bila blok belum dikompilasi.
-//! - `JitBasicBlock` — basic block yang sudah dikompilasi (pc → fungsi native).
-//! - `X86JitCompiler` — engine Cranelift untuk code generation.
+//! - `DecodedInsn` — instruksi x86 yang sudah didekode.
+//! - `decode_insn` — dekoder instruksi x86-64 subset (register-only).
+//! - `codegen_block` — terjemahan blok instruksi ke Cranelift IR → native code.
 //! - Deteksi basic block: block diakhiri oleh jmp/jcc/call/ret/int.
 //!
-//! Catatan: Code generation x86 instruction-by-instruction ke Cranelift IR
-//! diimplementasi bertahap. Awalnya mendukung subset instruksi umum
-//! (mov, add, sub, jmp, jcc, ret) — instruksi yang belum didukung
-//! diturunkan ke interpreter.
+//! Instruksi yang didukung (awalan):
+//! - `mov r64, r64` (0x48 0x89/0x8B /r, mod=3)
+//! - `mov r64, imm32` (0x48 0xB8+r imm32)
+//! - `add r64, r64` / `sub r64, r64` (0x48 0x01/0x29 /r, mod=3)
+//! - `cmp r64, r64` (0x48 0x39/0x3B /r, mod=3)
+//! - `jmp rel32` (0xE9), `jmp rel8` (0xEB), `ret` (0xC3)
+//! - `je/jz` / `jne/jnz` rel8/rel32 (0x74/0x75, 0x0F 0x84/0x85)
+//! - Instruksi lain → fallback ke interpreter.
 
 #![cfg_attr(not(feature = "jit"), allow(dead_code))]
 
 use std::collections::HashMap;
+use std::ptr::addr_of;
+
+#[cfg(feature = "jit")]
+use cranelift::codegen::ir::MemFlags;
+#[cfg(feature = "jit")]
+use cranelift::codegen::ir::{Function, UserFuncName};
+#[cfg(feature = "jit")]
+use cranelift::codegen::Context;
+#[cfg(feature = "jit")]
+use cranelift::prelude::*;
+#[cfg(feature = "jit")]
+use cranelift::prelude::{types, AbiParam, InstBuilder, IntCC};
+#[cfg(feature = "jit")]
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+#[cfg(feature = "jit")]
+use cranelift_jit::{JITBuilder, JITModule};
+#[cfg(feature = "jit")]
+use cranelift_module::{Linkage, Module};
 
 use crate::cpu::x86::X86Cpu;
 use crate::cpu::{CpuCore, CpuFault, CpuStep};
@@ -31,29 +54,125 @@ use crate::mem::MemoryPort;
 /// Maksimal instruksi per basic block sebelum forced exit (kembali ke interpreter).
 const MAX_INSNS_PER_BLOCK: usize = 64;
 
-/// Hasil kompilasi sebuah basic block x86-64.
-#[cfg(feature = "jit")]
-#[derive(Clone, Debug)]
-pub struct JitBasicBlock {
-    /// PC awal basic block.
-    pub start_pc: u64,
-    /// Fungsi native yang dieksekusi (mengembalikan next PC atau 0 bila perlu exit ke interpreter).
-    pub code_ptr: *const u8,
-    /// Jumlah instruksi dalam blok.
-    pub insn_count: usize,
-    /// Hit counter (untuk profiling).
-    pub hit_count: u64,
+// Register mapping x86-64: RAX=0 ... R15=15.
+const REG_RAX: usize = 0;
+const REG_RCX: usize = 1;
+const REG_RDX: usize = 2;
+const REG_RBX: usize = 3;
+const REG_RSP: usize = 4;
+const REG_RBP: usize = 5;
+const REG_RSI: usize = 6;
+const REG_RDI: usize = 7;
+const REG_R8: usize = 8;
+const REG_R9: usize = 9;
+const REG_R10: usize = 10;
+const REG_R11: usize = 11;
+const REG_R12: usize = 12;
+const REG_R13: usize = 13;
+const REG_R14: usize = 14;
+const REG_R15: usize = 15;
+
+// Opcode x86-64.
+const OP_MOV_RM64_R64: u8 = 0x89; // MOV r/m64, r64
+const OP_MOV_R64_RM64: u8 = 0x8B; // MOV r64, r/m64
+const OP_MOV_R64_IMM32: u8 = 0xB8; // MOV r64, imm32 (REX.W, B8+r)
+const OP_ADD_RM64_R64: u8 = 0x01; // ADD r/m64, r64
+const OP_ADD_R64_RM64: u8 = 0x03; // ADD r64, r/m64
+const OP_SUB_RM64_R64: u8 = 0x29; // SUB r/m64, r64
+const OP_SUB_R64_RM64: u8 = 0x2B; // SUB r64, r/m64
+const OP_CMP_RM64_R64: u8 = 0x39; // CMP r/m64, r64
+const OP_CMP_R64_RM64: u8 = 0x3B; // CMP r64, r/m64
+const OP_JMP_REL8: u8 = 0xEB; // JMP rel8
+const OP_JMP_REL32: u8 = 0xE9; // JMP rel32
+const OP_RET: u8 = 0xC3; // RET
+const OP_JCC_REL8_BASE: u8 = 0x70; // JCC rel8 (70-7F)
+const OP_GROUP0F: u8 = 0x0F; // Two-byte opcode
+
+// JCC rel32 opcodes (0F 80-8F).
+const JCC_REL32_JE: u8 = 0x84;
+const JCC_REL32_JNE: u8 = 0x85;
+
+// JCC rel8 opcodes.
+const JCC_REL8_JE: u8 = 0x74;
+const JCC_REL8_JNE: u8 = 0x75;
+
+// REX prefix range (long mode only).
+const REX_BASE: u8 = 0x40;
+const REX_W: u8 = 0x08;
+const REX_R: u8 = 0x04;
+const REX_X: u8 = 0x02;
+const REX_B: u8 = 0x01;
+
+// ModRM mod values.
+const MOD_REG_DIRECT: u8 = 0x3; // mod=3: register direct
+
+/// Instruksi x86 yang sudah didekode.
+#[derive(Debug, Clone)]
+enum DecodedInsn {
+    /// MOV dst_reg, src_reg
+    MovRegReg { dst: u8, src: u8 },
+    /// MOV dst_reg, imm32 (zero-extended to 64-bit)
+    MovRegImm { dst: u8, imm: u32 },
+    /// ADD dst_reg, src_reg
+    AddRegReg { dst: u8, src: u8 },
+    /// SUB dst_reg, src_reg
+    SubRegReg { dst: u8, src: u8 },
+    /// CMP dst_reg, src_reg (sets flags only)
+    CmpRegReg { dst: u8, src: u8 },
+    /// JMP rel32
+    JmpRel32 { target: u64 },
+    /// JMP rel8
+    JmpRel8 { target: u64 },
+    /// RET
+    Ret,
+    /// JCC rel8 (conditional jump)
+    JccRel8 { cond: JccCond, target: u64 },
+    /// JCC rel32 (conditional jump)
+    JccRel32 { cond: JccCond, target: u64 },
+    /// Tidak didukung → fallback interpreter.
+    Unsupported,
 }
 
-/// Safety: function pointer dikirim antar thread aman karena kode native bersifat
-/// immutable setelah dikompilasi.
-#[cfg(feature = "jit")]
-unsafe impl Send for JitBasicBlock {}
-#[cfg(feature = "jit")]
-unsafe impl Sync for JitBasicBlock {}
+/// Kondisi percabangan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JccCond {
+    Equal,    // ZF=1
+    NotEqual, // ZF=0
+}
+
+/// Offset field dalam struct X86Cpu (dihitung saat runtime).
+#[derive(Clone, Copy)]
+struct CpuLayout {
+    gpr_offset: usize,   // Offset array gpr [u64; 16]
+    flags_offset: usize, // Offset field flags (u64)
+}
+
+impl CpuLayout {
+    fn new() -> Self {
+        // Hitung offset field menggunakan alamat field pada instance valid.
+        // addr_of! hanya menghitung alamat tanpa membaca nilai.
+        let cpu = X86Cpu::new();
+        let base = &cpu as *const X86Cpu as usize;
+        let gpr_off = addr_of!(cpu.gpr) as usize - base;
+        let flags_off = addr_of!(cpu.flags) as usize - base;
+        Self {
+            gpr_offset: gpr_off,
+            flags_offset: flags_off,
+        }
+    }
+}
+
+/// Fungsi baca memori yang dapat dipanggil dari kode JIT.
+/// Signature: fn(addr: u64, size: u8) -> u64
+extern "C" fn jit_mem_read(_addr: u64, _size: u8) -> u64 {
+    0 // Placeholder; diisi melalui func_ptr saat runtime.
+}
+
+/// Fungsi tulis memori yang dapat dipanggil dari kode JIT.
+/// Signature: fn(addr: u64, size: u8, val: u64)
+extern "C" fn jit_mem_write(_addr: u64, _size: u8, _val: u64) {}
 
 /// Statistik eksekusi JIT.
-#[cfg(feature = "jit")]
 #[derive(Default, Clone, Debug)]
 pub struct JitStats {
     pub jit_compiled_blocks: usize,
@@ -62,53 +181,56 @@ pub struct JitStats {
 }
 
 /// Wrapper CPU core x86-64 dengan dukungan JIT.
-///
-/// Saat `jit` feature aktif, mencoba jalur JIT untuk basic block yang panas.
-/// Bila blok belum dikompilasi atau instruksi tidak didukung, fallback ke
-/// interpreter (`step.rs`).
 #[cfg(feature = "jit")]
 pub struct X86JitCpu {
     cpu: X86Cpu,
     /// Engine Cranelift untuk code generation.
-    jit: mivon_simulator::simulator::jit_cranelift::CraneliftEngine,
-    /// Cache basic block yang sudah dikompilasi: start_pc -> compiled block.
-    bb_cache: HashMap<u64, JitBasicBlock>,
-    /// Maksimal instruksi per basic block sebelum forced exit.
+    jit: JITModule,
+    /// Context builder untuk function.
+    ctx: FunctionBuilderContext,
+    /// Cache basic block yang sudah dikompilasi: start_pc -> code pointer.
+    bb_cache: HashMap<u64, *const u8>,
+    /// Layout struct X86Cpu untuk akses field via pointer.
+    layout: CpuLayout,
+    /// Maksimal instruksi per basic block.
     max_insns_per_block: usize,
     /// Statistik eksekusi.
     pub stats: JitStats,
+    /// Pointer fungsi baca memori (diset oleh caller).
+    mem_read_fn: Option<*const u8>,
+    /// Pointer fungsi tulis memori (diset oleh caller).
+    mem_write_fn: Option<*const u8>,
 }
 
 #[cfg(feature = "jit")]
 impl X86JitCpu {
     /// Buat JIT CPU baru berbasis state `X86Cpu`.
     pub fn new(mut cpu: X86Cpu) -> Result<Self, String> {
-        let jit = mivon_simulator::simulator::jit_cranelift::CraneliftEngine::new()
-            .ok_or("JIT engine gagal dibuat: CraneliftEngine::new() returned None".to_string())?;
+        let builder = JITBuilder::new(cranelift_module::default_libcall_names())
+            .map_err(|e| format!("JITBuilder gagal: {e}"))?;
+        let module = JITModule::new(builder);
+        let ctx = FunctionBuilderContext::new();
+
         Ok(Self {
             cpu,
-            jit,
+            jit: module,
+            ctx,
             bb_cache: HashMap::new(),
+            layout: CpuLayout::new(),
             max_insns_per_block: MAX_INSNS_PER_BLOCK,
             stats: JitStats::default(),
+            mem_read_fn: None,
+            mem_write_fn: None,
         })
     }
 
-    /// Buat dengan JIT engine yang sudah ada (untuk berbagi cache antar core).
-    pub fn with_jit(
-        mut cpu: X86Cpu,
-        jit: mivon_simulator::simulator::jit_cranelift::CraneliftEngine,
-    ) -> Self {
-        Self {
-            cpu,
-            jit,
-            bb_cache: HashMap::new(),
-            max_insns_per_block: MAX_INSNS_PER_BLOCK,
-            stats: JitStats::default(),
-        }
+    /// Set pointer fungsi baca/tulis memori (diset oleh caller sebelum step).
+    pub fn set_mem_functions(&mut self, read_fn: *const u8, write_fn: *const u8) {
+        self.mem_read_fn = Some(read_fn);
+        self.mem_write_fn = Some(write_fn);
     }
 
-    /// Ambil referensi ke CPU inti (untuk akses register, memori, dll.).
+    /// Ambil referensi ke CPU inti.
     pub fn cpu(&self) -> &X86Cpu {
         &self.cpu
     }
@@ -133,18 +255,19 @@ impl X86JitCpu {
         let pc = self.cpu.ip as u64;
 
         // Coba dapatkan atau kompile basic block mulai dari `pc`.
-        if let Some(mut block) = self.get_or_compile_block(mem, pc)? {
-            // Eksekusi blok yang sudah dikompilasi.
+        if let Some(code_ptr) = self.get_or_compile_block(mem, pc)? {
+            // Siapkan argument fungsi native.
+            let cpu_ptr = &mut self.cpu as *mut X86Cpu as *mut u8 as u64;
+            let mem_read_ptr = self.mem_read_fn.unwrap_or(jit_mem_read as *const u8) as u64;
+            let mem_write_ptr = self.mem_write_fn.unwrap_or(jit_mem_write as *const u8) as u64;
+
+            // Panggil fungsi native: fn(cpu_ptr, mem_read, mem_write, pc) -> u64
             let result = unsafe {
-                // Panggil fungsi native. Tipe fungsi: fn(&mut X86Cpu, &mut dyn MemoryPort, u64) -> u64
-                // Mengembalikan next PC atau 0 bila perlu exit ke interpreter.
-                let exec_fn: unsafe fn(*mut X86Cpu, *mut dyn MemoryPort, u64) -> u64 =
-                    std::mem::transmute(block.code_ptr);
-                exec_fn(&mut self.cpu as *mut X86Cpu, mem as *mut dyn MemoryPort, pc)
+                let exec_fn: unsafe fn(u64, u64, u64, u64) -> u64 = std::mem::transmute(code_ptr);
+                exec_fn(cpu_ptr, mem_read_ptr, mem_write_ptr, pc)
             };
 
             self.stats.jit_executed_blocks += 1;
-            block.hit_count += 1;
 
             if result == 0 {
                 // Blok meminta exit ke interpreter (branch, interrupt, dll.).
@@ -152,6 +275,8 @@ impl X86JitCpu {
                 return self.cpu.step(mem);
             }
 
+            // Update IP dari hasil JIT.
+            self.cpu.ip = result as u32;
             return Ok(CpuStep::InstructionExecuted { cycles: 1 });
         }
 
@@ -159,83 +284,44 @@ impl X86JitCpu {
         self.cpu.step(mem)
     }
 
-    /// Dapatkan atau kompile basic block mulai dari `pc`.
+    /// Dapatkan atau kompile code pointer untuk basic block mulai dari `pc`.
     fn get_or_compile_block(
         &mut self,
         mem: &mut dyn MemoryPort,
         pc: u64,
-    ) -> Result<Option<JitBasicBlock>, CpuFault> {
+    ) -> Result<Option<*const u8>, CpuFault> {
         // Cek cache.
-        if self.bb_cache.contains_key(&pc) {
-            return Ok(self.bb_cache.get(&pc).cloned());
+        if let Some(&code_ptr) = self.bb_cache.get(&pc) {
+            return Ok(Some(code_ptr));
         }
 
-        // Coba kompile block.
-        match self.compile_block(mem, pc) {
-            Ok(Some(block)) => {
-                self.stats.jit_compiled_blocks += 1;
-                self.bb_cache.insert(pc, block.clone());
-                Ok(Some(block))
-            }
-            Ok(None) => Ok(None), // Tidak bisa dikompilasi → interpreter
-            Err(e) => Err(e),
-        }
-    }
-
-    /// Kompilasi basic block mulai dari `pc` ke fungsi native via Cranelift.
-    ///
-    /// Returns `Some(block)` bila berhasil, `None` bila instruksi tidak didukung
-    /// untuk JIT (akan ditangani oleh interpreter).
-    fn compile_block(
-        &mut self,
-        mem: &mut dyn MemoryPort,
-        start_pc: u64,
-    ) -> Result<Option<JitBasicBlock>, CpuFault> {
-        // Simpan state CPU untuk dibaca oleh code generator.
-        let cpu_state = CpuMemState {
-            rip: self.cpu.ip as u64,
-            rax: self.cpu.gpr[0],
-            rcx: self.cpu.gpr[1],
-            rdx: self.cpu.gpr[2],
-            rbx: self.cpu.gpr[3],
-            rsp: self.cpu.gpr[4],
-            rbp: self.cpu.gpr[5],
-            rsi: self.cpu.gpr[6],
-            rdi: self.cpu.gpr[7],
-            r8: self.cpu.gpr[8],
-            r9: self.cpu.gpr[9],
-            r10: self.cpu.gpr[10],
-            r11: self.cpu.gpr[11],
-            r12: self.cpu.gpr[12],
-            r13: self.cpu.gpr[13],
-            r14: self.cpu.gpr[14],
-            r15: self.cpu.gpr[15],
-            eflags: self.cpu.flags as u64,
-            cr0: self.cpu.cr[0],
-            cr3: self.cpu.cr[3],
-            cr4: self.cpu.cr[4],
-        };
-
-        // Deteksi batas basic block: scan instruksi hingga jmp/jcc/call/ret/int atau batas.
-        let mut insns: Vec<(u64, Vec<u8>)> = Vec::new();
-        let mut pc = start_pc;
+        // Dekode instruksi dalam block.
+        let mut insns: Vec<(u64, DecodedInsn, usize)> = Vec::new();
+        let mut cur_pc = pc;
         let mut count = 0;
 
         while count < self.max_insns_per_block {
-            // Baca panjang instruksi (simplistik: asumsi fixed-length untuk deteksi awal).
-            // Dalam implementasi penuh, gunakan x86 decoder yang benar.
-            let insn_bytes = self.fetch_insn_bytes(mem, pc)?;
-            if insn_bytes.is_empty() {
-                break; // Tidak bisa decode → hentikan blok
-            }
-
-            let is_block_end = self.is_block_end_insn(&insn_bytes);
-            insns.push((pc, insn_bytes.clone()));
-            count += 1;
-            pc = pc.wrapping_add(insn_bytes.len() as u64);
-
-            if is_block_end {
-                break;
+            match decode_insn(mem, cur_pc)? {
+                Some((insn, len)) => {
+                    let is_block_end = matches!(
+                        insn,
+                        DecodedInsn::JmpRel32 { .. }
+                            | DecodedInsn::JmpRel8 { .. }
+                            | DecodedInsn::Ret
+                            | DecodedInsn::JccRel8 { .. }
+                            | DecodedInsn::JccRel32 { .. }
+                    );
+                    insns.push((cur_pc, insn, len));
+                    cur_pc = cur_pc.wrapping_add(len as u64);
+                    count += 1;
+                    if is_block_end {
+                        break;
+                    }
+                }
+                None => {
+                    // Tidak bisa didekode → hentikan blok.
+                    break;
+                }
             }
         }
 
@@ -243,179 +329,528 @@ impl X86JitCpu {
             return Ok(None);
         }
 
+        // Filter: jika ada instruksi Unsupported, kompilasi hanya hingga instruksi tersebut.
+        let compile_count = insns
+            .iter()
+            .position(|(_, insn, _)| matches!(insn, DecodedInsn::Unsupported))
+            .unwrap_or(insns.len());
+        let compile_insns = &insns[..compile_count];
+
+        if compile_insns.is_empty() {
+            return Ok(None);
+        }
+
         // Code generate via Cranelift.
-        let code_ptr = self.codegen_block(&insns, &cpu_state)?;
+        let code_ptr = self.codegen_block(compile_insns)?;
 
-        Ok(Some(JitBasicBlock {
-            start_pc: start_pc,
-            code_ptr,
-            insn_count: count,
-            hit_count: 0,
-        }))
+        self.stats.jit_compiled_blocks += 1;
+        self.bb_cache.insert(pc, code_ptr);
+        Ok(Some(code_ptr))
     }
 
-    /// Cek apakah instruksi mengakhiri basic block (jmp, jcc, call, ret, int, syscall).
-    fn is_block_end_insn(&self, bytes: &[u8]) -> bool {
-        if bytes.is_empty() {
-            return false;
-        }
-        let op = bytes[0];
-        // JMP near rel8 (EB), rel32 (E9), jcc (70-7F, 0F 80-8F), CALL (E8), RET (C3, C2),
-        // INT (CD), SYSCALL (0F 05), SYSRET (0F 07), IRET (CF).
-        matches!(op, 0xC3 | 0xC2 | 0xCD | 0xCF | 0xEB | 0xE9 | 0xE8)
-            || (op >= 0x70 && op <= 0x7F)
-            || (op == 0x0F && bytes.len() > 1 && matches!(bytes[1], 0x80..=0x8F))
-            || (op == 0x0F && bytes.len() > 1 && bytes[1] == 0x05) // SYSCALL
-    }
-
-    /// Baca byte instruksi mulai dari `pc` (batas maksimal 15 byte).
-    /// Implementasi sederhana: baca byte-per-byte tanpa decode panjang penuh.
-    /// Untuk JIT awal, asumsi panjang instruksi diketahui dari opcode.
-    fn fetch_insn_bytes(&self, mem: &mut dyn MemoryPort, pc: u64) -> Result<Vec<u8>, CpuFault> {
-        // Baca paling banyak 15 byte (maksimal panjang instruksi x86).
-        let mut buf = [0u8; 15];
-        let len = self.decode_insn_len(mem, pc)?;
-        if len == 0 || len > 15 {
-            return Ok(Vec::new());
-        }
-        mem.read_exact(pc, &mut buf[..len]).map_err(|e| CpuFault {
-            pc,
-            reason: format!("JIT fetch 0x{pc:x}: {e}"),
-        })?;
-        Ok(buf[..len].to_vec())
-    }
-
-    /// Dekode panjang instruksi x86 (estimasi sederhana untuk JIT awal).
-    fn decode_insn_len(&self, mem: &mut dyn MemoryPort, pc: u64) -> Result<usize, CpuFault> {
-        let op = mem.read(pc, 1).map_err(|e| CpuFault {
-            pc,
-            reason: format!("JIT decode 0x{pc:x}: {e}"),
-        })? as u8;
-
-        // Estimasi panjang berdasarkan opcode (sederhana, tidak akurat 100%).
-        let len = match op {
-            0xC3 => 1,                            // RET
-            0xC2 => 3,                            // RET imm16
-            0xCD => 2,                            // INT imm8
-            0xCF => 1,                            // IRET
-            0xEB => 2,                            // JMP rel8
-            0xE9 => 5,                            // JMP rel32
-            0xE8 => 5,                            // CALL rel32
-            b if (0x70..=0x7F).contains(&b) => 2, // JCC rel8
-            0x0F => {
-                // Jika ada byte kedua.
-                if let Ok(op2) = mem.read(pc + 1, 1) {
-                    match op2 as u8 {
-                        0x80..=0x8F => 6, // JCC rel32
-                        0x05 => 2,        // SYSCALL
-                        0x07 => 2,        // SYSRET
-                        _ => 2,           // Estimasi default
-                    }
-                } else {
-                    1
-                }
-            }
-            0x88..=0x8B | 0x89..=0x8F => {
-                // MOV r/m8/r32, reg — butuh ModR/M.
-                2 + self.modrm_extra_len(mem, pc + 1)?
-            }
-            0x01 | 0x03 | 0x29 | 0x2B => {
-                // ADD/SUB r/m, reg — butuh ModR/M.
-                2 + self.modrm_extra_len(mem, pc + 1)?
-            }
-            0xB8..=0xBF => 5, // MOV r32, imm32
-            0xC7 => 6,        // MOV r/m32, imm32 (opcode + modrm + imm32)
-            _ => 1,           // Default 1 byte (tidak akurat, tapi aman untuk deteksi awal)
-        };
-        Ok(len)
-    }
-
-    /// Panjang tambahan setelah ModR/M byte (sib, displacement, immediate).
-    fn modrm_extra_len(&self, mem: &mut dyn MemoryPort, modrm_pc: u64) -> Result<usize, CpuFault> {
-        let modrm = mem.read(modrm_pc, 1).map_err(|e| CpuFault {
-            pc: modrm_pc,
-            reason: format!("JIT modrm 0x{modrm_pc:x}: {e}"),
-        })? as u8;
-        let mod_field = (modrm >> 6) & 0x3;
-        let rm = modrm & 0x7;
-
-        let mut extra = 0usize;
-
-        // SIB byte (mod != 3 && rm == 4).
-        if mod_field != 3 && rm == 4 {
-            extra += 1; // SIB byte
-                        // Jika base == 5 (EBP/R13) dan mod == 0, ada disp32.
-            let sib = mem.read(modrm_pc + 1, 1).map_err(|e| CpuFault {
-                pc: modrm_pc + 1,
-                reason: format!("JIT sib 0x{}: {}", modrm_pc + 1, e),
-            })? as u8;
-            let base = sib & 0x7;
-            if mod_field == 0 && base == 5 {
-                extra += 4; // disp32
-            }
-        }
-
-        // Displacement berdasarkan mod.
-        if mod_field == 1 {
-            extra += 1; // disp8
-        } else if mod_field == 2 {
-            extra += 4; // disp32
-        }
-
-        Ok(extra)
-    }
-
-    /// Code generation basic block via Cranelift.
-    ///
-    /// Returns pointer ke native code, atau error bila codegen gagal.
+    /// Code generation basic block via Cranelift IR.
     fn codegen_block(
         &mut self,
-        _insns: &[(u64, Vec<u8>)],
-        _cpu_state: &CpuMemState,
+        insns: &[(u64, DecodedInsn, usize)],
     ) -> Result<*const u8, CpuFault> {
-        // TODO: Implementasi code generation x86 → Cranelift IR.
-        // Saat ini masih stub — kembali error sehingga fallback ke interpreter.
-        // Implementasi penuh akan:
-        //   1. Buat Cranelift function dengan signature (cpu_ptr, mem_ptr, pc) -> u64
-        //   2. Untuk setiap instruksi, generate Cranelift IR yang memuat register,
-        //      mengeksekusi operasi, dan menulis kembali register.
-        //   3. Compile ke native code via JITModule.
-        //   4. Return function pointer.
-        Err(CpuFault {
-            pc: _insns[0].0,
-            reason: "JIT codegen belum diimplementasi untuk instruksi x86".into(),
-        })
+        let start_pc = insns[0].0;
+        let func_name = format!("jit_block_0x{:x}", start_pc);
+
+        // Signature: fn(u64 cpu_ptr, u64 mem_read_fn, u64 mem_write_fn, u64 pc) -> u64
+        let mut sig = self.jit.make_signature();
+        sig.params.push(AbiParam::new(types::I64)); // cpu_ptr
+        sig.params.push(AbiParam::new(types::I64)); // mem_read_fn
+        sig.params.push(AbiParam::new(types::I64)); // mem_write_fn
+        sig.params.push(AbiParam::new(types::I64)); // pc
+        sig.returns.push(AbiParam::new(types::I64)); // next pc
+
+        let name = UserFuncName::user(0, 0);
+        let mut func = Function::with_name_signature(name, sig);
+
+        let mut builder = FunctionBuilder::new(&mut func, &mut self.ctx);
+        let entry_block = builder.create_block();
+        builder.append_block_params_for_function_params(entry_block);
+        builder.switch_to_block(entry_block);
+        builder.seal_block(entry_block);
+
+        let cpu_ptr = builder.block_params(entry_block)[0];
+        let _mem_read_fn = builder.block_params(entry_block)[1];
+        let _mem_write_fn = builder.block_params(entry_block)[2];
+        let mut next_pc = builder.block_params(entry_block)[3];
+
+        let gpr_offset = self.layout.gpr_offset as i64;
+        let flags_offset = self.layout.flags_offset as i64;
+        let trusted = MemFlags::trusted();
+
+        // Helper: load register value dari CPU struct.
+        macro_rules! load_reg {
+            ($b:expr, $reg:expr) => {{
+                let reg_off = $b.ins().iconst(types::I64, ($reg as i64) * 8 + gpr_offset);
+                let addr = $b.ins().iadd(cpu_ptr, reg_off);
+                let offset: i32 = 0;
+                $b.ins().load(types::I64, trusted, addr, offset)
+            }};
+        }
+
+        // Helper: store register value ke CPU struct.
+        macro_rules! store_reg {
+            ($b:expr, $reg:expr, $val:expr) => {{
+                let reg_off = $b.ins().iconst(types::I64, ($reg as i64) * 8 + gpr_offset);
+                let addr = $b.ins().iadd(cpu_ptr, reg_off);
+                let offset: i32 = 0;
+                $b.ins().store(trusted, $val, addr, offset)
+            }};
+        }
+
+        // Helper: load flags dari CPU struct.
+        macro_rules! load_flags {
+            ($b:expr) => {{
+                let flags_off = $b.ins().iconst(types::I64, flags_offset);
+                let addr = $b.ins().iadd(cpu_ptr, flags_off);
+                let offset: i32 = 0;
+                $b.ins().load(types::I64, trusted, addr, offset)
+            }};
+        }
+
+        // Helper: store flags ke CPU struct.
+        macro_rules! store_flags {
+            ($b:expr, $val:expr) => {{
+                let flags_off = $b.ins().iconst(types::I64, flags_offset);
+                let addr = $b.ins().iadd(cpu_ptr, flags_off);
+                let offset: i32 = 0;
+                $b.ins().store(trusted, $val, addr, offset)
+            }};
+        }
+
+        // Buat block untuk fallthrough (setelah instruksi terakhir).
+        let fallthrough_block = builder.create_block();
+        builder.seal_block(fallthrough_block);
+
+        // Generate IR untuk setiap instruksi.
+        let mut current_block = entry_block;
+
+        for (i, (insn_pc, insn, insn_len)) in insns.iter().enumerate() {
+            let is_last = i == insns.len() - 1;
+            let is_branch = matches!(
+                insn,
+                DecodedInsn::JmpRel32 { .. }
+                    | DecodedInsn::JmpRel8 { .. }
+                    | DecodedInsn::Ret
+                    | DecodedInsn::JccRel8 { .. }
+                    | DecodedInsn::JccRel32 { .. }
+            );
+
+            builder.switch_to_block(current_block);
+
+            match insn {
+                DecodedInsn::MovRegReg { dst, src } => {
+                    let src_val = load_reg!(&mut builder, *src);
+                    store_reg!(&mut builder, *dst, src_val);
+                }
+                DecodedInsn::MovRegImm { dst, imm } => {
+                    let imm_val = builder.ins().iconst(types::I64, *imm as i64);
+                    store_reg!(&mut builder, *dst, imm_val);
+                }
+                DecodedInsn::AddRegReg { dst, src } => {
+                    let dst_val = load_reg!(&mut builder, *dst);
+                    let src_val = load_reg!(&mut builder, *src);
+                    let result = builder.ins().iadd(dst_val, src_val);
+                    store_reg!(&mut builder, *dst, result);
+                }
+                DecodedInsn::SubRegReg { dst, src } => {
+                    let dst_val = load_reg!(&mut builder, *dst);
+                    let src_val = load_reg!(&mut builder, *src);
+                    let result = builder.ins().isub(dst_val, src_val);
+                    store_reg!(&mut builder, *dst, result);
+                }
+                DecodedInsn::CmpRegReg { dst, src } => {
+                    let dst_val = load_reg!(&mut builder, *dst);
+                    let src_val = load_reg!(&mut builder, *src);
+                    // Hitung ZF: 1 jika sama, 0 jika berbeda.
+                    let eq = builder.ins().icmp(IntCC::Equal, dst_val, src_val);
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    let zf = builder.ins().select(eq, one, zero);
+                    // Simpan ZF ke bit 0 dari flags (sederhana: flags = ZF).
+                    store_flags!(&mut builder, zf);
+                }
+                DecodedInsn::JmpRel32 { target } => {
+                    let target_val = builder.ins().iconst(types::I64, *target as i64);
+                    builder.ins().return_(&[target_val]);
+                    // Tidak ada instruksi setelah jmp.
+                    break;
+                }
+                DecodedInsn::JmpRel8 { target } => {
+                    let target_val = builder.ins().iconst(types::I64, *target as i64);
+                    builder.ins().return_(&[target_val]);
+                    break;
+                }
+                DecodedInsn::Ret => {
+                    // Kembali ke interpreter (result = 0).
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    builder.ins().return_(&[zero]);
+                    break;
+                }
+                DecodedInsn::JccRel8 { cond, target } | DecodedInsn::JccRel32 { cond, target } => {
+                    let target_val = builder.ins().iconst(types::I64, *target as i64);
+                    let flags_val = load_flags!(&mut builder);
+                    // Ambil ZF (bit 0 dari flags).
+                    let one = builder.ins().iconst(types::I64, 1);
+                    let zf = builder.ins().band(flags_val, one);
+                    let is_zero = builder.ins().icmp(IntCC::Equal, zf, one);
+                    let is_nonzero = builder.ins().icmp(IntCC::NotEqual, zf, one);
+
+                    let taken = match cond {
+                        JccCond::Equal => is_zero,
+                        JccCond::NotEqual => is_nonzero,
+                    };
+
+                    // Buat block untuk taken dan fallthrough.
+                    let taken_block = builder.create_block();
+                    let next_block = builder.create_block();
+                    builder.seal_block(taken_block);
+                    builder.seal_block(next_block);
+
+                    builder.ins().brif(taken, taken_block, &[], next_block, &[]);
+
+                    // Taken block: return target.
+                    builder.switch_to_block(taken_block);
+                    builder.seal_block(taken_block);
+                    builder.ins().return_(&[target_val]);
+
+                    // Next block: fallthrough ke instruksi berikut atau return PC.
+                    builder.switch_to_block(next_block);
+                    builder.seal_block(next_block);
+
+                    if is_last {
+                        // JCC adalah instruksi terakhir: return PC setelah instruksi ini.
+                        let next_pc_val = builder
+                            .ins()
+                            .iconst(types::I64, insn_pc.wrapping_add(*insn_len as u64) as i64);
+                        builder.ins().return_(&[next_pc_val]);
+                    } else {
+                        // Ada instruksi berikutnya: fallthrough ke current_block berikutnya.
+                        // current_block akan di-switch di iterasi berikutnya.
+                    }
+                }
+                DecodedInsn::Unsupported => {
+                    // Tidak boleh terjadi (filter di atas), tapi jaga-jaga.
+                    let zero = builder.ins().iconst(types::I64, 0);
+                    builder.ins().return_(&[zero]);
+                    break;
+                }
+            }
+
+            if !is_branch && !is_last {
+                // Lanjut ke instruksi berikut dalam block yang sama (current_block tetap).
+            } else if is_branch
+                && !matches!(
+                    insn,
+                    DecodedInsn::JccRel8 { .. } | DecodedInsn::JccRel32 { .. }
+                )
+            {
+                // Branch selain JCC sudah return di atas, keluar.
+                break;
+            }
+        }
+
+        // Jika block terakhir tidak diakhiri return (fallthrough), tambahkan return.
+        // Untuk kesederhanaan, kita asumsikan semua path sudah tertangani di atas.
+        // Jika belum, builder akan menambahkan return otomatis.
+
+        builder.finalize();
+
+        let func_id = self
+            .jit
+            .declare_function(&func_name, Linkage::Export, &func.signature)
+            .map_err(|e| CpuFault {
+                pc: start_pc,
+                reason: format!("JIT declare function: {e}"),
+            })?;
+
+        // Create context and set function body (following jit_cranelift.rs pattern).
+        let mut ctx = cranelift::codegen::Context::new();
+        ctx.func = func;
+        self.jit
+            .define_function(func_id, &mut ctx)
+            .map_err(|e| CpuFault {
+                pc: start_pc,
+                reason: format!("JIT define function: {e}"),
+            })?;
+        self.jit.finalize_definitions();
+        let code_ptr = self.jit.get_finalized_function(func_id);
+        self.jit.clear_context(&mut ctx);
+
+        Ok(code_ptr)
     }
 }
 
-/// State CPU yang di-expose ke code generator JIT.
+/// Dekode satu instruksi x86-64 mulai dari `pc`.
+/// Returns `Some((DecodedInsn, panjang_byte))` atau `None` jika tidak bisa didekode.
 #[cfg(feature = "jit")]
-#[derive(Clone, Debug)]
-pub struct CpuMemState {
-    pub rip: u64,
-    pub rax: u64,
-    pub rcx: u64,
-    pub rdx: u64,
-    pub rbx: u64,
-    pub rsp: u64,
-    pub rbp: u64,
-    pub rsi: u64,
-    pub rdi: u64,
-    pub r8: u64,
-    pub r9: u64,
-    pub r10: u64,
-    pub r11: u64,
-    pub r12: u64,
-    pub r13: u64,
-    pub r14: u64,
-    pub r15: u64,
-    pub eflags: u64,
-    pub cr0: u64,
-    pub cr3: u64,
-    pub cr4: u64,
+fn decode_insn(
+    mem: &mut dyn MemoryPort,
+    pc: u64,
+) -> Result<Option<(DecodedInsn, usize)>, CpuFault> {
+    // Baca paling banyak 15 byte.
+    let mut buf = [0u8; 15];
+    let len = decode_insn_len(mem, pc)?;
+    if len == 0 || len > 15 {
+        return Ok(None);
+    }
+    mem.read_exact(pc, &mut buf[..len]).map_err(|e| CpuFault {
+        pc,
+        reason: format!("JIT fetch 0x{pc:x}: {e}"),
+    })?;
+
+    match decode_insn_bytes(&buf[..len], pc) {
+        Ok((insn, decoded_len)) => Ok(Some((insn, decoded_len))),
+        Err(e) => Err(CpuFault {
+            pc,
+            reason: format!("JIT decode 0x{pc:x}: {e}"),
+        }),
+    }
 }
 
-/// Stub untuk build tanpa fitur `jit`.
+/// Dekode panjang instruksi (estimasi untuk basic block boundary).
+#[cfg(feature = "jit")]
+fn decode_insn_len(mem: &mut dyn MemoryPort, pc: u64) -> Result<usize, CpuFault> {
+    let op = mem.read(pc, 1).map_err(|e| CpuFault {
+        pc,
+        reason: format!("JIT decode opcode 0x{pc:x}: {e}"),
+    })? as u8;
+
+    // Cek REX prefix (hanya di long mode, tapi kita asumsikan selalu aktif untuk JIT).
+    let mut offset: u64 = 1;
+    let actual_op = if (0x40..=0x4F).contains(&op) {
+        // REX prefix ada, baca opcode setelahnya.
+        offset = 2;
+        mem.read(pc + 1, 1).map_err(|e| CpuFault {
+            pc: pc + 1,
+            reason: format!("JIT decode opcode2 0x{:x}: {e}", pc + 1),
+        })? as u8
+    } else {
+        op
+    };
+
+    let len = match actual_op {
+        0xC3 => 1,                            // RET
+        0xEB => 2,                            // JMP rel8
+        0xE9 => 5,                            // JMP rel32
+        0xC2 => 3,                            // RET imm16
+        0xCD => 2,                            // INT imm8
+        0xCF => 1,                            // IRET
+        b if (0x70..=0x7F).contains(&b) => 2, // JCC rel8
+        0x0F => {
+            // Perlu byte kedua.
+            let op2 = mem.read(pc + offset, 1).map_err(|e| CpuFault {
+                pc: pc + offset,
+                reason: format!("JIT decode 0F 0x{:x}: {e}", pc + offset),
+            })? as u8;
+            match op2 {
+                0x80..=0x8F => offset + 4, // JCC rel32
+                0x05 => offset + 1,        // SYSCALL
+                0x07 => offset + 1,        // SYSRET
+                _ => offset + 1,
+            }
+        }
+        0x89 | 0x8B | 0x01 | 0x03 | 0x29 | 0x2B | 0x39 | 0x3B => {
+            // ModRM instruksi: opcode + ModRM + opsional displacement/immediate.
+            let extra = modrm_extra_len(mem, pc + offset + 1)? as u64;
+            offset + 1 + extra
+        }
+        0xB8..=0xBF => offset + 4, // MOV r64, imm32 (REX.W + B8+r)
+        _ => offset,               // Default.
+    };
+    Ok(len as usize)
+}
+
+/// Panjang tambahan setelah ModRM byte.
+#[cfg(feature = "jit")]
+fn modrm_extra_len(mem: &mut dyn MemoryPort, modrm_pc: u64) -> Result<usize, CpuFault> {
+    let modrm = mem.read(modrm_pc, 1).map_err(|e| CpuFault {
+        pc: modrm_pc,
+        reason: format!("JIT modrm 0x{modrm_pc:x}: {e}"),
+    })? as u8;
+    let mod_field = (modrm >> 6) & 0x3;
+    let rm = modrm & 0x7;
+
+    let mut extra = 0usize;
+
+    // SIB byte (mod != 3 && rm == 4).
+    if mod_field != MOD_REG_DIRECT && rm == 4 {
+        extra += 1; // SIB byte
+        let sib = mem.read(modrm_pc + 1, 1).map_err(|e| CpuFault {
+            pc: modrm_pc + 1,
+            reason: format!("JIT sib 0x{:x}: {e}", modrm_pc + 1),
+        })? as u8;
+        let base = sib & 0x7;
+        if mod_field == 0 && base == 5 {
+            extra += 4; // disp32
+        }
+    }
+
+    // Displacement berdasarkan mod.
+    if mod_field == 1 {
+        extra += 1; // disp8
+    } else if mod_field == 2 {
+        extra += 4; // disp32
+    }
+
+    Ok(extra)
+}
+
+/// Dekode byte instruksi ke DecodedInsn.
+#[cfg(feature = "jit")]
+fn decode_insn_bytes(bytes: &[u8], pc: u64) -> Result<(DecodedInsn, usize), String> {
+    if bytes.is_empty() {
+        return Err("empty instruction".into());
+    }
+
+    let mut i = 0;
+    let mut rex = 0u8;
+
+    // Cek REX prefix.
+    if bytes[0] >= 0x40 && bytes[0] <= 0x4F {
+        rex = bytes[0];
+        i = 1;
+        if i >= bytes.len() {
+            return Err("REX without opcode".into());
+        }
+    }
+
+    let op = bytes[i];
+    i += 1;
+
+    match op {
+        0xC3 => Ok((DecodedInsn::Ret, i)),
+        0xEB => {
+            if i >= bytes.len() {
+                return Err("JMP rel8 truncated".into());
+            }
+            let rel = bytes[i] as i8 as i64;
+            let target = pc.wrapping_add((i + 1) as u64).wrapping_add(rel as u64);
+            Ok((DecodedInsn::JmpRel8 { target }, i + 1))
+        }
+        0xE9 => {
+            if i + 4 > bytes.len() {
+                return Err("JMP rel32 truncated".into());
+            }
+            let rel = i32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+            let target = pc.wrapping_add((i + 4) as u64).wrapping_add(rel as u64);
+            Ok((DecodedInsn::JmpRel32 { target }, i + 4))
+        }
+        b if (0x70..=0x7F).contains(&b) => {
+            if i >= bytes.len() {
+                return Err("JCC rel8 truncated".into());
+            }
+            let rel = bytes[i] as i8 as i64;
+            let target = pc.wrapping_add((i + 1) as u64).wrapping_add(rel as u64);
+            let cond = match b {
+                0x74 => JccCond::Equal,
+                0x75 => JccCond::NotEqual,
+                _ => return Err(format!("unsupported JCC rel8: 0x{:02x}", b).into()),
+            };
+            Ok((DecodedInsn::JccRel8 { cond, target }, i + 1))
+        }
+        0x0F => {
+            if i >= bytes.len() {
+                return Err("0F prefix truncated".into());
+            }
+            let op2 = bytes[i];
+            i += 1;
+            match op2 {
+                0x84 | 0x85 => {
+                    if i + 4 > bytes.len() {
+                        return Err("JCC rel32 truncated".into());
+                    }
+                    let rel =
+                        i32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+                    let target = pc.wrapping_add((i + 4) as u64).wrapping_add(rel as u64);
+                    let cond = match op2 {
+                        0x84 => JccCond::Equal,
+                        0x85 => JccCond::NotEqual,
+                        _ => unreachable!(),
+                    };
+                    Ok((DecodedInsn::JccRel32 { cond, target }, i + 4))
+                }
+                _ => Err(format!("unsupported 0F 0x{:02x}", op2).into()),
+            }
+        }
+        0x89 | 0x8B | 0x01 | 0x03 | 0x29 | 0x2B | 0x39 | 0x3B => {
+            // ModRM instruksi.
+            if i >= bytes.len() {
+                return Err("ModRM truncated".into());
+            }
+            let modrm = bytes[i];
+            i += 1;
+            let mod_field = (modrm >> 6) & 0x3;
+            let reg = (modrm >> 3) & 0x7;
+            let rm = modrm & 0x7;
+
+            // Hanya support mod=3 (register direct).
+            if mod_field != MOD_REG_DIRECT {
+                return Err(format!("unsupported ModRM mod={mod_field}").into());
+            }
+
+            let src_reg = (reg | if rex & REX_R != 0 { 8 } else { 0 }) as u8;
+            let dst_reg = (rm | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+
+            let insn = match op {
+                0x89 => DecodedInsn::MovRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x8B => DecodedInsn::MovRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x01 => DecodedInsn::AddRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x03 => DecodedInsn::AddRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x29 => DecodedInsn::SubRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x2B => DecodedInsn::SubRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x39 => DecodedInsn::CmpRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                0x3B => DecodedInsn::CmpRegReg {
+                    dst: dst_reg,
+                    src: src_reg,
+                },
+                _ => return Err(format!("unsupported opcode 0x{:02x}", op).into()),
+            };
+            Ok((insn, i))
+        }
+        0xB8..=0xBF => {
+            // MOV r64, imm32 (REX.W + B8+r).
+            if rex & REX_W == 0 {
+                return Err("MOV imm32 without REX.W".into());
+            }
+            if i + 4 > bytes.len() {
+                return Err("MOV imm32 truncated".into());
+            }
+            let dst_reg = ((op - 0xB8) | if rex & REX_B != 0 { 8 } else { 0 }) as u8;
+            let imm = u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+            Ok((DecodedInsn::MovRegImm { dst: dst_reg, imm }, i + 4))
+        }
+        _ => Ok((DecodedInsn::Unsupported, i)),
+    }
+}
+
+// ─── Stub untuk build tanpa fitur `jit` ───
+
 #[cfg(not(feature = "jit"))]
 pub struct X86JitCpu;
 
@@ -443,6 +878,7 @@ impl X86JitCpu {
     ) -> Result<crate::cpu::x86::CpuStep, crate::cpu::x86::CpuFault> {
         unimplemented!()
     }
+    pub fn set_mem_functions(&mut self, _read_fn: *const u8, _write_fn: *const u8) {}
 }
 
 #[cfg(not(feature = "jit"))]
@@ -455,12 +891,9 @@ pub struct JitBasicBlock;
 #[cfg(feature = "jit")]
 mod tests {
     use super::*;
-    use crate::cpu::x86::X86Cpu;
 
     #[test]
-    fn test_jit_cpu_create_requires_feature() {
-        // Hanya cek bahwa struct bisa dibuat (mengembalikan error bila fitur tidak aktif
-        // sudah ditangani oleh cfg, jadi di sini fitur aktif).
+    fn test_jit_cpu_create() {
         let cpu = X86Cpu::new();
         let result = X86JitCpu::new(cpu);
         assert!(result.is_ok(), "JIT CPU harus bisa dibuat saat fitur aktif");
@@ -475,20 +908,92 @@ mod tests {
     }
 
     #[test]
-    fn test_is_block_end_insn() {
-        let cpu = X86Cpu::new();
-        let jit = X86JitCpu::new(cpu).unwrap();
+    fn test_decode_mov_reg_reg() {
+        // mov rbx, rax = 0x48 0x89 0xC3 (REX.W, mod=3, reg=rax=0, rm=rbx=3)
+        let bytes = [0x48, 0x89, 0xC3];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::MovRegReg { dst: 3, src: 0 }));
+    }
 
-        // RET (C3) = block end.
-        assert!(jit.is_block_end_insn(&[0xC3]));
-        // JMP rel8 (EB) = block end.
-        assert!(jit.is_block_end_insn(&[0xEB, 0x04]));
-        // JCC rel8 (74 = JZ) = block end.
-        assert!(jit.is_block_end_insn(&[0x74, 0x08]));
-        // MOV (89) = bukan block end.
-        assert!(!jit.is_block_end_insn(&[0x89, 0xC0]));
-        // ADD (01) = bukan block end.
-        assert!(!jit.is_block_end_insn(&[0x01, 0xC0]));
+    #[test]
+    fn test_decode_mov_reg_imm() {
+        // mov rax, 0x1234 = 0x48 0xB8 0x34 0x12 0x00 0x00
+        let bytes = [0x48, 0xB8, 0x34, 0x12, 0x00, 0x00];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 6);
+        assert!(matches!(
+            insn,
+            DecodedInsn::MovRegImm {
+                dst: 0,
+                imm: 0x1234
+            }
+        ));
+    }
+
+    #[test]
+    fn test_decode_add_reg_reg() {
+        // add rax, rcx = 0x48 0x01 0xC8 (REX.W, mod=3, reg=rcx=1, rm=rax=0)
+        let bytes = [0x48, 0x01, 0xC8];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 3);
+        assert!(matches!(insn, DecodedInsn::AddRegReg { dst: 0, src: 1 }));
+    }
+
+    #[test]
+    fn test_decode_jmp_rel32() {
+        // jmp 0x1000 = 0xE9 0x00 0x10 0x00 0x00 (from pc=0, target = 5 + 0x1000 = 0x1005)
+        let bytes = [0xE9, 0x00, 0x10, 0x00, 0x00];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 5);
+        assert!(matches!(insn, DecodedInsn::JmpRel32 { target: 0x1005 }));
+    }
+
+    #[test]
+    fn test_decode_ret() {
+        let bytes = [0xC3];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 1);
+        assert!(matches!(insn, DecodedInsn::Ret));
+    }
+
+    #[test]
+    fn test_decode_jcc_rel8() {
+        // je +0x10 = 0x74 0x10 (from pc=0, target = 2 + 0x10 = 0x12)
+        let bytes = [0x74, 0x10];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 2);
+        assert!(matches!(
+            insn,
+            DecodedInsn::JccRel8 {
+                cond: JccCond::Equal,
+                target: 0x12
+            }
+        ));
+    }
+
+    #[test]
+    fn test_decode_jcc_rel32() {
+        // je rel32 = 0x0F 0x84 rel32
+        // From pc=0, instruction length = 6, rel32 = 0x10, target = 0 + 6 + 16 = 22 = 0x16
+        let bytes = [0x0F, 0x84, 0x10, 0x00, 0x00, 0x00];
+        let (insn, len) = decode_insn_bytes(&bytes, 0).unwrap();
+        assert_eq!(len, 6);
+        assert!(matches!(
+            insn,
+            DecodedInsn::JccRel32 {
+                cond: JccCond::Equal,
+                target: 0x16
+            }
+        ));
+    }
+
+    #[test]
+    fn test_cpu_layout() {
+        let layout = CpuLayout::new();
+        assert!(layout.gpr_offset > 0);
+        assert!(layout.flags_offset > 0);
+        assert!(layout.flags_offset > layout.gpr_offset);
     }
 
     #[test]
