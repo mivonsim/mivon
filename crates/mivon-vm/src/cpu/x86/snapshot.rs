@@ -11,6 +11,14 @@ impl X86Cpu {
     pub fn snapshot(&self) -> Result<Vec<u8>, String> {
         let mut w = Writer::new();
         w.u8(X86_SNAPSHOT_VER);
+        self.snapshot_raw(&mut w)?;
+        Ok(w.buf)
+    }
+
+    /// Snapshot state CPU tanpa version byte (digunakan oleh SmpCpus yang
+    /// menangani versi sendiri). Tidak mencakup `cpu_id` — itu ditangani
+    /// oleh pemanggil (SmpCpus).
+    pub fn snapshot_raw(&self, w: &mut Writer) -> Result<(), String> {
         for g in &self.gpr {
             w.u32(*g as u32);
         }
@@ -50,7 +58,7 @@ impl X86Cpu {
         }
         w.bytes(&self.vga);
         w.blob(&self.uart.snapshot_state());
-        Ok(w.buf)
+        Ok(())
     }
 
     /// Restore blob hasil [`X86Cpu::snapshot`]. State hanya berubah bila blob
@@ -64,6 +72,13 @@ impl X86Cpu {
                 ver, X86_SNAPSHOT_VER
             ));
         }
+        self.restore_raw(&mut r)
+    }
+
+    /// Restore state CPU tanpa version byte (digunakan oleh SmpCpus yang
+    /// menangani versi sendiri). Tidak mencakup `cpu_id` — itu ditangani
+    /// oleh pemanggil (SmpCpus).
+    pub fn restore_raw(&mut self, r: &mut Reader) -> Result<(), String> {
         // Baca SEMUA dulu → state hanya berubah bila blob lengkap.
         let mut gpr = [0u64; 16];
         for slot in gpr.iter_mut() {

@@ -87,6 +87,8 @@ pub const VGA_TEXT_SIZE: usize = 0x4000;
 /// Interpreter x86 real-mode. Register internal 64-bit (16/32-bit view sesuai
 /// prefix 66). Memori dipinjam dari pemanggil via `MemoryPort`.
 pub struct X86Cpu {
+    /// ID unik core dalam SMP (0 = BSP, 1..N = AP). Default 0 untuk single-core.
+    pub cpu_id: u8,
     /// 16 register umum 64-bit: RAX..R15. x86 klasik lihat low 32/16/8 bit
     /// (AL..BL = gpr[0..3], AH..BH = high byte gpr[0..3]). REX.B membuka
     /// indeks 8..15 (R8..R15) dalam long mode.
@@ -138,6 +140,10 @@ pub struct X86Cpu {
     pub x2apic: X2Apic,
     /// UEFI x86-64 (Boot Services, memory map, LoadImage, ExitBootServices).
     pub uefi_x86: UefiX86,
+    /// Pending IPI vektor yang menunggu delivery ke IDT core ini (SMP).
+    pub pending_ipi: Option<u8>,
+    /// APIC ID sumber IPI pending (untuk trace/debug).
+    pub pending_ipi_source: Option<u8>,
     /// Alamat linear page fault terakhir (CR2), transien (tidak di-snapshot).
     pf_addr: Cell<Option<u64>>,
     /// Error code #PF terakhir (bit0 P, bit1 W/R), transien.
@@ -185,6 +191,7 @@ pub struct X86Cpu {
 impl X86Cpu {
     pub fn new() -> Self {
         Self {
+            cpu_id: 0,
             gpr: [0; 16],
             cs: 0,
             ds: 0,
@@ -214,6 +221,8 @@ impl X86Cpu {
             ioapic: IoApic::new(),
             x2apic: X2Apic::new(0),
             uefi_x86: UefiX86::new(),
+            pending_ipi: None,
+            pending_ipi_source: None,
             pf_addr: Cell::new(None),
             pf_err: Cell::new(0),
             tlb: RefCell::new(tlb::Tlb::new()),
@@ -263,3 +272,7 @@ impl Default for X86Cpu {
 
 #[cfg(test)]
 mod tests;
+
+pub mod smp;
+pub mod smp_ipi;
+pub mod smp_step;

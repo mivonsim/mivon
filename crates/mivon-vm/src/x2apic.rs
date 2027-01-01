@@ -112,6 +112,18 @@ impl X2Apic {
         self.regs.id
     }
 
+    /// Baca ICR low register (via MSR 0x840).
+    pub fn icr_low(&self) -> u32 {
+        self.regs.icr_low
+    }
+
+    /// Tulis ICR low + high register (simulasi write via MSR 0x840/0x841).
+    pub fn set_icr(&mut self, low: u32, high: u32) {
+        self.regs.icr_low = low;
+        self.regs.icr_high = high;
+        self.handle_icr(low);
+    }
+
     /// Cek apakah x2APIC aktif (lewat bit 10 IA32_APIC_BASE).
     pub fn is_enabled(&self) -> bool {
         self.enabled
