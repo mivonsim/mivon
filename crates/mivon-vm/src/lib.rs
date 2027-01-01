@@ -35,6 +35,7 @@ pub mod dts;
 pub mod dump;
 pub mod elf;
 pub mod gdb;
+pub mod ioapic;
 pub mod iso;
 pub mod machine;
 pub mod manager;

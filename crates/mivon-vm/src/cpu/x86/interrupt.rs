@@ -117,11 +117,24 @@ impl X86Cpu {
         if !self.pmode || !self.flag(FLAG_IF) {
             return Ok(false);
         }
-        // APIC 우선: timer/LINT0/ICR vektor (biasanya >= 0x20) sebelum PIC.
+        // APIC dulu: timer/LINT0/ICR vektor (biasanya >= 0x20) sebelum PIC/IO-APIC.
         if let Some(vector) = self.apic.take_vector() {
             if self.idt_gate(vector, mem).is_none() {
                 return Ok(false);
             }
+            self.deliver_idt(vector, mem)?;
+            return Ok(true);
+        }
+        // IO-APIC: IRQ 0-23 diekspor ke vektor (biasanya 0x20+), sebelum PIC.
+        // peek_vector non-destruktif: cek gate IDT sebelum take_vector
+        // membersihkan pending, sehingga vektor tidak hilang bila gate belum ada.
+        if let Some((vector, _dest)) = self.ioapic.peek_vector() {
+            if self.idt_gate(vector, mem).is_none() {
+                return Ok(false);
+            }
+            let Some((vector, _dest)) = self.ioapic.take_vector() else {
+                return Ok(false);
+            };
             self.deliver_idt(vector, mem)?;
             return Ok(true);
         }

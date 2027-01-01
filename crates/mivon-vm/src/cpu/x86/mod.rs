@@ -31,6 +31,7 @@ use std::io::Write;
 use std::sync::OnceLock;
 
 use crate::apic::Apic;
+use crate::ioapic::IoApic;
 use crate::pic::{Pic8259, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA};
 use crate::pit::{Pit8254, PIT_CH0, PIT_CH1, PIT_CH2, PIT_CMD};
 use crate::serial::{Serial16550, COM1_BASE, UART_REGS};
@@ -126,6 +127,7 @@ pub struct X86Cpu {
     pub pit: Pit8254,
     /// Local APIC (xAPIC mode) — MMIO base 0xFEE00000.
     pub apic: Apic,
+    pub ioapic: IoApic,
     /// Alamat linear page fault terakhir (CR2), transien (tidak di-snapshot).
     pf_addr: Cell<Option<u64>>,
     /// Error code #PF terakhir (bit0 P, bit1 W/R), transien.
@@ -197,6 +199,7 @@ impl X86Cpu {
             pic: Pic8259::new(),
             pit: Pit8254::new(),
             apic: Apic::new(0),
+            ioapic: IoApic::new(),
             pf_addr: Cell::new(None),
             pf_err: Cell::new(0),
             tlb: RefCell::new(tlb::Tlb::new()),

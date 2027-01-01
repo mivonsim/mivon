@@ -166,6 +166,8 @@ impl X86Cpu {
 
         self.apic.tick(1);
 
+        self.ioapic.tick(1);
+
         self.try_deliver_irq(mem)?;
 
         Ok(CpuStep::InstructionExecuted { cycles: 1 })
