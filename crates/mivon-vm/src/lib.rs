@@ -24,8 +24,8 @@
 //! - `runner`  — eksekusi machine (delegasi ke CPU/device di emulator).
 //! - `trace`   — record/replay eksekusi machine (checkpoint).
 
-pub mod block;
 pub mod apic;
+pub mod block;
 pub mod bus;
 pub mod clint;
 pub mod config;
