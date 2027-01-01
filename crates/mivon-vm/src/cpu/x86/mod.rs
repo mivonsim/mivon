@@ -178,6 +178,8 @@ pub struct X86Cpu {
     pf_base: u32,
     pf_len: usize,
     pf_data: [u8; 16],
+    /// XMM0–XMM15 (128-bit setiap). Digunakan SSE/SSE2. Di-init nol.
+    pub xmm: [[u8; 16]; 16],
 }
 
 impl X86Cpu {
@@ -228,6 +230,7 @@ impl X86Cpu {
             pf_base: 0,
             pf_len: 0,
             pf_data: [0; 16],
+            xmm: [[0; 16]; 16],
         }
     }
 
@@ -257,5 +260,6 @@ impl Default for X86Cpu {
         Self::new()
     }
 }
+
 #[cfg(test)]
 mod tests;
