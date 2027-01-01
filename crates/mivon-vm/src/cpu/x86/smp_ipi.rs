@@ -5,7 +5,7 @@
 //! dan diproses saat core tujuan memanggil `take_ipi()` di awal step-nya.
 //!
 //! File ini hanya berisi logika delivery IPI. Manajemen core ada di `smp.rs`,
-//! step loop ada di `smp_step.rs`, snapshot/restore ada di `smp_snapshot.rs`.
+//! step loop ada di `smp_step.rs`, snapshot/restore ada di `smp.rs`.
 
 use super::smp::SmpCpus;
 use super::X86Cpu;
@@ -107,7 +107,10 @@ impl SmpIpi {
         }
 
         // Tulis ke x2APIC ICR core sumber (simulasi).
-        let dst_cpu = smp.cores.get(&dst_cpu_id).unwrap();
+        let dst_cpu = match smp.cores.get(&dst_cpu_id) {
+            Some(c) => c,
+            None => return IpiResult::TargetNotFound,
+        };
         let dst_apic_id = dst_cpu.cpu_id; // APIC ID = cpu_id dalam model ini
         let icr_low_val = ICR_DELIVERY_FIXED
             | ICR_DEST_PHYSICAL
@@ -118,11 +121,21 @@ impl SmpIpi {
         let icr_high_val = (dst_apic_id as u32) << 24;
 
         // Catat ICR pada core sumber.
-        let src_cpu_mut = smp.cores.get_mut(&src_cpu_id).unwrap();
+        let src_cpu_mut = match smp.cores.get_mut(&src_cpu_id) {
+            Some(c) => c,
+            None => return IpiResult::TargetNotFound,
+        };
         src_cpu_mut.x2apic.set_icr(icr_low_val, icr_high_val);
 
-        // Antre pending IPI pada core tujuan.
-        let dst_cpu_mut = smp.cores.get_mut(&dst_cpu_id).unwrap();
+        // Antre pending IPI pada core tujuan. Cek pending lama dulu agar
+        // IPI tidak ditimpa sebelum di-consum.
+        let dst_cpu_mut = match smp.cores.get_mut(&dst_cpu_id) {
+            Some(c) => c,
+            None => return IpiResult::TargetNotFound,
+        };
+        if dst_cpu_mut.pending_ipi.is_some() {
+            return IpiResult::IcrPending;
+        }
         dst_cpu_mut.pending_ipi = Some(vector);
         dst_cpu_mut.pending_ipi_source = Some(src_cpu_id);
 
@@ -150,7 +163,10 @@ impl SmpIpi {
             return IpiResult::IcrPending;
         }
 
-        let dst_cpu = smp.cores.get(&dst_cpu_id).unwrap();
+        let dst_cpu = match smp.cores.get(&dst_cpu_id) {
+            Some(c) => c,
+            None => return IpiResult::TargetNotFound,
+        };
         let dst_apic_id = dst_cpu.cpu_id;
 
         // SIPI: delivery mode = StartUp (0x1400).
@@ -163,10 +179,19 @@ impl SmpIpi {
             | ipi_vector as u32;
         let icr_high_val = (dst_apic_id as u32) << 24;
 
-        let src_cpu_mut = smp.cores.get_mut(&src_cpu_id).unwrap();
+        let src_cpu_mut = match smp.cores.get_mut(&src_cpu_id) {
+            Some(c) => c,
+            None => return IpiResult::TargetNotFound,
+        };
         src_cpu_mut.x2apic.set_icr(icr_low_val, icr_high_val);
 
-        let dst_cpu_mut = smp.cores.get_mut(&dst_cpu_id).unwrap();
+        let dst_cpu_mut = match smp.cores.get_mut(&dst_cpu_id) {
+            Some(c) => c,
+            None => return IpiResult::TargetNotFound,
+        };
+        if dst_cpu_mut.pending_ipi.is_some() {
+            return IpiResult::IcrPending;
+        }
         dst_cpu_mut.pending_ipi = Some(ipi_vector);
         dst_cpu_mut.pending_ipi_source = Some(src_cpu_id);
 
@@ -222,12 +247,16 @@ mod tests {
     #[test]
     fn ipi_send_when_icr_pending() {
         let mut smp = make_smp_2();
-        // Edge-triggered IPI: handle_icr tidak set ICR_DELIV_PEND, sehingga
-        // IPI kedua juga berhasil (tidak blocked).
+        // Kirim IPI pertama → pending_ipi di core tujuan masih ada (belum di-consum).
         let res1 = SmpIpi::send_ipi(&mut smp, 0, 1, IPI_VECTOR_GENERIC);
         assert_eq!(res1, IpiResult::Delivered);
+        // IPI kedua ke core yang sama ditolak karena pending_ipi belum di-consum.
         let res2 = SmpIpi::send_ipi(&mut smp, 0, 1, IPI_VECTOR_GENERIC);
-        assert_eq!(res2, IpiResult::Delivered);
+        assert_eq!(res2, IpiResult::IcrPending);
+        // Setelah consume, IPI baru bisa dikirim.
+        let _ = SmpIpi::take_ipi(smp.get_mut(1).unwrap());
+        let res3 = SmpIpi::send_ipi(&mut smp, 0, 1, IPI_VECTOR_GENERIC);
+        assert_eq!(res3, IpiResult::Delivered);
     }
 
     #[test]

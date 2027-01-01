@@ -101,8 +101,10 @@ impl SmpMachine {
                 break;
             }
 
-            // Step semua core aktif.
-            let cycles_this_iter = smp_step_all(&mut self.smp, &mut self.mem)?;
+            // Step semua core aktif (lewat smp_step::step_all yang sudah
+            // menangani pending_IPI sebelum step setiap core).
+            let cycles_this_iter =
+                crate::cpu::x86::smp_step::step_all(&mut self.smp, &mut self.mem);
 
             // Tick devices (PIT, APIC timer, IO-APIC timer, dll).
             self.mem.tick_devices(1);
@@ -156,35 +158,6 @@ impl SmpMachine {
         self.smp.restore(&mut r)?;
         Ok(())
     }
-}
-
-/// Step semua core aktif (wrapper di sekitar `step_all` + IPI handling).
-fn smp_step_all(smp: &mut SmpCpus, mem: &mut dyn MemoryPort) -> Result<u64, AccessFault> {
-    let active_ids: Vec<u8> = smp
-        .cores
-        .iter()
-        .filter(|(_, cpu)| !cpu.halted)
-        .map(|(id, _)| *id)
-        .collect();
-
-    let mut total_cycles = 0u64;
-    for cpu_id in active_ids {
-        // Proses pending IPI sebelum step.
-        let cpu = smp.cores.get_mut(&cpu_id).unwrap();
-        if let Some(vector) = cpu.pending_ipi.take() {
-            cpu.pending_ipi_source.take();
-            // IPI → interrupt eksternal ke IDT (vektor langsung).
-            cpu.raise_interrupt(vector as u32, true);
-        }
-        drop(cpu);
-
-        let cycles = crate::cpu::x86::smp_step::step_one(smp, cpu_id, mem);
-        match cycles {
-            Some(c) => total_cycles += c as u64,
-            None => {} // fault diabaikan dalam model awal
-        }
-    }
-    Ok(total_cycles)
 }
 
 /// Poll device IRQ dari MemoryMap → raise_interrupt pada BSP.

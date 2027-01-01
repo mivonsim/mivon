@@ -37,6 +37,9 @@ impl X86Cpu {
         w.blob(&self.gdt_cache);
         w.blob(&self.pic.snapshot_state());
         w.blob(&self.pit.snapshot_state());
+        w.blob(&self.apic.snapshot_state());
+        w.blob(&self.ioapic.snapshot_state());
+        w.blob(&self.x2apic.snapshot_state());
         w.u32(self.msr.len() as u32);
         for (sel, val) in &self.msr {
             w.u32(*sel);
@@ -58,6 +61,10 @@ impl X86Cpu {
         }
         w.bytes(&self.vga);
         w.blob(&self.uart.snapshot_state());
+        // Pending IPI (SMP): vektor + sumber + flag kehadiran.
+        w.u8(self.pending_ipi.map_or(0, |_| 1));
+        w.u8(self.pending_ipi.unwrap_or(0));
+        w.u8(self.pending_ipi_source.unwrap_or(0));
         Ok(())
     }
 
@@ -102,6 +109,9 @@ impl X86Cpu {
         let gdt_cache = r.blob()?.to_vec();
         let pic_blob = r.blob()?.to_vec();
         let pit_blob = r.blob()?.to_vec();
+        let apic_blob = r.blob()?.to_vec();
+        let ioapic_blob = r.blob()?.to_vec();
+        let x2apic_blob = r.blob()?.to_vec();
         let msr_count = r.u32()? as usize;
         if msr_count > 4096 {
             return Err(format!("x86 snapshot: msr count {msr_count} tidak wajar"));
@@ -128,6 +138,10 @@ impl X86Cpu {
         let mut vga = [0u8; VGA_TEXT_SIZE];
         vga.copy_from_slice(vga_bytes);
         let uart_blob = r.blob()?.to_vec();
+        // Pending IPI (SMP): vektor + sumber + flag kehadiran.
+        let pending_ipi_has = r.u8()? != 0;
+        let pending_ipi_val = r.u8()?;
+        let pending_ipi_source = r.u8()?;
         // Validasi UART/PIC/PIT pada salinan dulu — state CPU tidak berubah
         // bila blob perangkat rusak/versi beda.
         let mut uart = self.uart.clone();
@@ -136,6 +150,12 @@ impl X86Cpu {
         pic.restore_state(&pic_blob)?;
         let mut pit = self.pit.clone();
         pit.restore_state(&pit_blob)?;
+        let mut apic = self.apic.clone();
+        apic.restore_state(&apic_blob)?;
+        let mut ioapic = self.ioapic.clone();
+        ioapic.restore_state(&ioapic_blob)?;
+        let mut x2apic = self.x2apic.clone();
+        x2apic.restore_state(&x2apic_blob)?;
         self.gpr = gpr;
         self.cs = cs;
         self.ds = ds;
@@ -155,6 +175,9 @@ impl X86Cpu {
         self.gdt_cache = gdt_cache;
         self.pic = pic;
         self.pit = pit;
+        self.apic = apic;
+        self.ioapic = ioapic;
+        self.x2apic = x2apic;
         self.msr = msr;
         self.cr = cr;
         self.pmode = pmode;
@@ -164,6 +187,16 @@ impl X86Cpu {
         self.cd_drive = cd_drive;
         self.vga = vga;
         self.uart = uart;
+        self.pending_ipi = if pending_ipi_has {
+            Some(pending_ipi_val)
+        } else {
+            None
+        };
+        self.pending_ipi_source = if pending_ipi_has {
+            Some(pending_ipi_source)
+        } else {
+            None
+        };
         // Prefetch cache instruksi = cache murni → invalidate.
         self.pf_valid = false;
         self.pf_len = 0;

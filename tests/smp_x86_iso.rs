@@ -3,6 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
+use mivon_vm::cpu::x86::smp_ipi::{SmpIpi, IPI_VECTOR_GENERIC};
+use mivon_vm::cpu::x86::smp_machine::SmpMachine;
+use mivon_vm::mem::MemoryMap;
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
@@ -95,6 +99,31 @@ fn smp_x86_iso_2core_boots_without_fault() {
         out
     );
     eprintln!("E2E SMP 2-core x86 amd64 ISO:\n{}", out);
+}
+
+#[test]
+fn smp_x86_iso_2core_ap_active_after_sipi() {
+    let mem = MemoryMap::new();
+    let mut smp = SmpMachine::new(2, mem, 10_000);
+
+    // BSP kirim SIPI ke AP (cpu_id 1) → pending_ipi tersimpan.
+    let res = SmpIpi::send_sipi(&mut smp.smp, 0, 1, 0x00);
+    assert_eq!(res, mivon_vm::cpu::x86::smp_ipi::IpiResult::Delivered);
+    assert!(smp.smp.get(1).unwrap().pending_ipi.is_some());
+
+    // Wake AP (seperti SIPI diterima) lalu jalankan run.
+    smp.smp.wake_ap(1).unwrap();
+    let result = smp.run().unwrap();
+
+    // Setelah run, pending_ipi diambil oleh step_one AP.
+    assert!(smp.smp.get(1).unwrap().pending_ipi.is_none());
+    // AP aktif (tidak halted karena sudah wake_ap).
+    assert!(!smp.smp.get(1).unwrap().halted);
+    // 2 core terlibat: steps_per_core panjang 2.
+    assert_eq!(result.steps_per_core.len(), 2);
+    // BSP (id 0) harus memiliki steps > 0.
+    assert!(result.steps_per_core[0] > 0);
+    eprintln!("SMP 2-core AP active: {:?}", result.steps_per_core);
 }
 
 #[test]

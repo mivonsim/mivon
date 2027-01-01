@@ -385,7 +385,6 @@ fn build_x86_mem(mut mem: MemoryMap, iso: &Path, opts: &RunOptions) -> Result<Me
         return Err("ISO terlalu kecil (min 512 byte)".into());
     }
     // Muat boot image ke memori (disk akan dipasang via SmpMachine::set_disk).
-    let _ = X86Cpu::new(); // memastikan type tersedia; disk dipasang nanti di SmpMachine
     let mut dummy_cpu = X86Cpu::new();
     dummy_cpu
         .load_boot_image(&mut mem, &bytes, 0xE0)

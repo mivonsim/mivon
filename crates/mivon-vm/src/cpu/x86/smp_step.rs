@@ -6,7 +6,7 @@
 //! ke IDT (via `raise_interrupt`).
 //!
 //! File ini hanya berisi step loop. Manajemen core ada di `smp.rs`,
-//! IPI delivery ada di `smp_ipi.rs`, snapshot/restore ada di `smp_snapshot.rs`.
+//! IPI delivery ada di `smp_ipi.rs`, snapshot/restore ada di `smp.rs`.
 
 use super::smp::SmpCpus;
 use super::X86Cpu;
@@ -60,8 +60,8 @@ pub fn step_all(smp: &mut SmpCpus, mem: &mut dyn MemoryPort) -> u64 {
                 }
             },
             Err(_fault) => {
-                // Fault pada core — core tetap tetap, error diabaikan
-                // untuk SMP step (setiap core independently fault).
+                // Fault pada core — error diabaikan untuk SMP step
+                // (setiap core independently fault).
             }
         }
     }
