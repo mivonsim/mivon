@@ -2177,3 +2177,110 @@ module m {
         "assoc array di tengah unpacked dim harus ditolak"
     );
 }
+
+// ── F91: shortreal type (IEEE 1800 §6.4) ──
+// `shortreal` = floating point 32-bit, beda dari `real` (64-bit).
+
+#[test]
+fn e2e_shortreal_signal() {
+    // `sig sr : shortreal` → SV `shortreal sr;`
+    let src = r#"
+module m {
+    sig sr : shortreal
+    initial {
+        sr = 1.5
+        $finish
+    }
+}
+"#;
+    let r = transpile(src, "m").expect("shortreal signal transpile");
+    assert!(r.sv.contains("shortreal sr;"), "sv harus berisi shortreal sr: {}", r.sv);
+    assert!(r.sv.contains("sr = 1.5;"), "sv harus berisi assignment: {}", r.sv);
+}
+
+#[test]
+fn e2e_shortreal_typedef() {
+    // `type SR = shortreal` → SV `typedef shortreal SR;`
+    let src = r#"
+type SR = shortreal
+module m {
+    sig sr : SR
+    initial {
+        sr = 2.5
+        $finish
+    }
+}
+"#;
+    let r = transpile(src, "m").expect("shortreal typedef transpile");
+    assert!(r.svh.contains("typedef shortreal SR;"), "svh harus berisi typedef shortreal: {}", r.svh);
+    assert!(r.sv.contains("SR sr;"), "sv harus berisi signal via typedef: {}", r.sv);
+}
+
+#[test]
+fn e2e_shortreal_array() {
+    // `sig arr : shortreal[4]` → SV `shortreal arr [0:3];`
+    let src = r#"
+module m {
+    sig arr : shortreal[4]
+    initial {
+        arr[0] = 3.5
+        $finish
+    }
+}
+"#;
+    let r = transpile(src, "m").expect("shortreal array transpile");
+    assert!(r.sv.contains("shortreal arr [0:3]"), "sv harus berisi shortreal array: {}", r.sv);
+    assert!(r.sv.contains("arr[0] = 3.5;"), "sv harus berisi assignment: {}", r.sv);
+}
+
+#[test]
+fn e2e_shortreal_multi_name() {
+    // `sig a, b : shortreal` → SV `shortreal a, b;`
+    let src = r#"
+module m {
+    sig a, b : shortreal
+    initial {
+        a = 1.5
+        b = 2.5
+        $finish
+    }
+}
+"#;
+    let r = transpile(src, "m").expect("shortreal multi-name transpile");
+    assert!(r.sv.contains("shortreal a, b;"), "sv harus berisi shortreal multi-name: {}", r.sv);
+}
+
+#[test]
+fn e2e_shortreal_in_module_port() {
+    // `shortreal` sebagai port module.
+    let src = r#"
+module m {
+    out sr : shortreal
+    initial {
+        sr = 1.5
+        $finish
+    }
+}
+"#;
+    let r = transpile(src, "m").expect("shortreal port transpile");
+    assert!(r.sv.contains("output shortreal sr"), "sv harus berisi output shortreal port: {}", r.sv);
+}
+
+#[test]
+fn e2e_shortreal_not_signed() {
+    // shortreal signedness = None (floating point).
+    let src = r#"
+module m {
+    sig sr : shortreal
+    sig r  : real
+    initial {
+        sr = 1.5
+        r = 2.5
+        $finish
+    }
+}
+"#;
+    let r = transpile(src, "m").expect("shortreal not signed transpile");
+    assert!(r.sv.contains("shortreal sr;"), "sv harus berisi shortreal: {}", r.sv);
+    assert!(r.sv.contains("real r;"), "sv harus berisi real: {}", r.sv);
+}

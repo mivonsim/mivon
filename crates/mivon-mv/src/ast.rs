@@ -30,6 +30,8 @@ pub enum MvType {
     ShortInt,
     Byte,
     Real,
+    /// `shortreal` — floating point 32-bit (IEEE 1800 §6.4), beda dari `real` (64-bit).
+    ShortReal,
     Time,
     Str,
     /// Tipe user-defined: `State`, `Packet`, `Addr`, ... Posisi (line, col)

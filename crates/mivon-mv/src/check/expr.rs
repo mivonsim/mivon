@@ -691,8 +691,8 @@ pub(crate) fn type_signed(ty: &MvType, ctx: &Ctx, scope: &Scope, depth: usize) -
         MvType::Bit | MvType::Logic(_) => Some(false),
         MvType::Int | MvType::LongInt | MvType::ShortInt | MvType::Byte => Some(true),
         MvType::Uint | MvType::ULongInt => Some(false),
-        // real/time/string: signedness tidak relevan untuk perbandingan.
-        MvType::Real | MvType::Time | MvType::Str => None,
+        // real/time/string/shortreal: signedness tidak relevan untuk perbandingan.
+        MvType::Real | MvType::ShortReal | MvType::Time | MvType::Str => None,
         MvType::Signed(_) => Some(true),
         MvType::Array(inner, _) | MvType::Queue(inner) | MvType::AssocArray(inner, _) => {
             type_signed(inner, ctx, scope, depth + 1)
@@ -790,6 +790,7 @@ pub(crate) fn type_width(ty: &MvType, ctx: &Ctx, scope: &Scope, depth: usize) ->
         MvType::ShortInt => Some(16),
         MvType::Byte => Some(8),
         MvType::Time => Some(64),
+        MvType::ShortReal => Some(32),
         MvType::Real | MvType::Str => None,
         MvType::Named(n, ..) => {
             // F32: type param module — lebar mengikuti default tipe-nya.

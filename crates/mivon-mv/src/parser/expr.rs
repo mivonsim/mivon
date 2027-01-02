@@ -108,6 +108,8 @@ impl Parser {
                     Ok(MvType::Byte)
                 } else if s == "real" {
                     Ok(MvType::Real)
+                } else if s == "shortreal" {
+                    Ok(MvType::ShortReal)
                 } else if s == "time" {
                     Ok(MvType::Time)
                 } else if s == "string" {

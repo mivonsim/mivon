@@ -38,6 +38,7 @@ pub(crate) fn emit_type(t: &MvType) -> String {
         MvType::ShortInt => "shortint".into(),
         MvType::Byte => "byte".into(),
         MvType::Real => "real".into(),
+        MvType::ShortReal => "shortreal".into(),
         MvType::Time => "time".into(),
         MvType::Str => "string".into(),
         MvType::Named(s, ..) => s.clone(),

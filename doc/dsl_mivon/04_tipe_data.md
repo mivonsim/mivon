@@ -17,6 +17,7 @@
 | `shortint` | 16-bit | `shortint` |
 | `byte` | 8-bit signed | `byte` |
 | `real` | f64 | `real` |
+| `shortreal` | f32 | `shortreal` |
 | `time` | 64-bit time | `time` |
 | `string` | string | `string` |
 
@@ -31,6 +32,13 @@ Aturan:
 **Catatan penting:** Base literal `'s` (signed) **ditolak** — signedness di `.mv`
 ditegakkan lewat TIPE (`signed logic[N]`), bukan lewat base literal. Menangkap
 lalu membuangnya akan menghilangkan signedness secara diam-diam.
+
+**Catatan `shortreal`:** `shortreal` adalah floating point 32-bit (IEEE 1800 §6.4),
+beda dari `real` (64-bit f64). Signedness tidak berlaku (floating point).
+Lebar bit = 32. Digunakan untuk data real yang memakai memori lebih sedikit
+dibanding `real`, mis. dalam array besar atau testbench. Konversi antar
+`shortreal` dan bit-vector via `$shortrealtobits` / `$bitstoshortreal`
+(IEEE 1800 §21.11).
 
 ## 4.2 Array (unpacked)
 

@@ -101,6 +101,7 @@ pub fn print_type(t: &MvType) -> String {
         MvType::ShortInt => "shortint".to_string(),
         MvType::Byte => "byte".to_string(),
         MvType::Real => "real".to_string(),
+        MvType::ShortReal => "shortreal".to_string(),
         MvType::Time => "time".to_string(),
         MvType::Str => "string".to_string(),
         MvType::Named(n, _, _) => n.clone(),
