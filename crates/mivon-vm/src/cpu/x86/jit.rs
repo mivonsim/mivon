@@ -603,7 +603,9 @@ impl X86JitCpu {
                     store_reg!(&mut builder, *dst, src_val);
                 }
                 DecodedInsn::MovRegMem { dst, addr } => {
-                    // Memory access: exit to interpreter (no host pointer to guest RAM).
+                    // Memory access: exit to interpreter (mem_base is guest
+                    // address, not host pointer, so Cranelift load/store would
+                    // segfault).
                     let zero = builder.ins().iconst(types::I64, 0);
                     builder.ins().return_(&[zero]);
                     break;
