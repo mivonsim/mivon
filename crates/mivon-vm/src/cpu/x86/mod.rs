@@ -179,7 +179,7 @@ pub struct X86Cpu {
     /// Prefetch cache instruksi: 16 byte sejak `pf_base`/`pf_cs`. Mengurangi
     /// access memory-per-byte saat fetch (hot path profil gdb). Di-invalidasi
     /// tiap lompatan.
-    pf_valid: bool,
+    pub pf_valid: bool,
     pf_cs: u16,
     pf_base: u32,
     pf_len: usize,

@@ -35,12 +35,12 @@ impl X86Cpu {
     }
 
     #[inline]
-    pub(crate) fn paging_enabled(&self) -> bool {
+    pub fn paging_enabled(&self) -> bool {
         self.pmode && self.cr[0] & 0x8000_0000 != 0
     }
 
     #[inline]
-    pub(crate) fn long_mode_active(&self) -> bool {
+    pub fn long_mode_active(&self) -> bool {
         self.paging_enabled()
             && self.cr[4] & 0x20 != 0
             && self.msr.get(&0xC000_0080).is_some_and(|v| v & 0x100 != 0)
