@@ -611,3 +611,30 @@ mod fgets_runtime_tests {
         );
     }
 }
+
+/// F94: $fprintf runtime — tulis format ke file handle (IEEE 1800 §21.6).
+#[cfg(test)]
+mod fprintf_runtime_tests {
+    use super::*;
+
+    #[test]
+    fn fprintf_writes_formatted_line_to_file() {
+        let out = std::env::temp_dir().join("mivon_fprintf_out.txt");
+        // Hapus file lama bila ada.
+        let _ = std::fs::remove_file(&out);
+
+        let src = format!(
+            r#"module top; int fd; int x; initial begin fd = $fopen("{}", "w"); x = 42; $fprintf(fd, "value=%0d", x); $fclose(fd); $finish; end endmodule"#,
+            out.to_string_lossy()
+        );
+        let design = crate::test_util::compile_str(&src).unwrap();
+        let mut e = SimulationEngine::new(design, 100);
+        e.run().unwrap();
+
+        let contents = std::fs::read_to_string(&out).expect("output file harus terbentuk");
+        assert_eq!(
+            contents, "value=42\n",
+            "file output harus berisi 'value=42\\n' (fprintf tambah newline), dapat: '{contents:?}'"
+        );
+    }
+}

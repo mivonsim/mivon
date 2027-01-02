@@ -303,6 +303,7 @@ pub(crate) fn swrite_task_radix(name: &str) -> Option<Option<char>> {
 pub(crate) fn file_display_task_radix(name: &str) -> Option<(bool, Option<char>)> {
     match name {
         "fdisplay" => Some((true, None)),
+        "fprintf" => Some((true, None)),
         "fwrite" => Some((false, None)),
         "fdisplayb" => Some((true, Some('b'))),
         "fdisplayh" => Some((true, Some('h'))),
@@ -1072,6 +1073,7 @@ mod tests {
     #[test]
     fn test_file_display_task_radix_mapping() {
         assert_eq!(file_display_task_radix("fdisplay"), Some((true, None)));
+        assert_eq!(file_display_task_radix("fprintf"), Some((true, None)));
         assert_eq!(file_display_task_radix("fwrite"), Some((false, None)));
         assert_eq!(
             file_display_task_radix("fdisplayb"),

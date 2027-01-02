@@ -109,6 +109,10 @@ Dua aturan LRM yang ditegakkan:
   string Verilog). Mengembalikan jumlah karakter yang dibaca (sebagai
   fungsi) atau diabaikan (sebagai statement):
   `n = $fgets(str, fd)` atau `$fgets(str, fd);`.
+- **$fprintf** (IEEE 1800-2017 §21.6) menulis format ke file handle,
+  mirip `$fwrite` tetapi selalu menambahkan newline di akhir:
+  `$fprintf(fd, "value=%0d\n", x)`. Mendukung specifier format
+  `%d`, `%h`, `%b`, `%s`, `%c`, dst. sama seperti `$display`.
 - **$readmemh / $readmemb** (IEEE 1800-2017 §20.9) memuat isi memori dari file
   eksternal. `$readmemh` membaca nilai heksadesimal, `$readmemb` membaca
   nilai biner. Sintaks:
