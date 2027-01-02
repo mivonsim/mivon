@@ -493,12 +493,8 @@ impl X86JitCpu {
             }};
         }
 
-        // Buat block untuk fallthrough (setelah instruksi terakhir).
-        let fallthrough_block = builder.create_block();
-        builder.seal_block(fallthrough_block);
-
-        // Generate IR untuk setiap instruksi.
         let mut current_block = entry_block;
+        builder.switch_to_block(entry_block);
 
         for (i, (insn_pc, insn, insn_len)) in insns.iter().enumerate() {
             let is_last = i == insns.len() - 1;
@@ -510,8 +506,6 @@ impl X86JitCpu {
                     | DecodedInsn::JccRel8 { .. }
                     | DecodedInsn::JccRel32 { .. }
             );
-
-            builder.switch_to_block(current_block);
 
             match insn {
                 DecodedInsn::MovRegReg { dst, src } => {
@@ -751,13 +745,9 @@ impl X86JitCpu {
                     let result = builder.ins().ineg(val);
                     store_reg!(&mut builder, *reg, result);
                     // NEG set ZF jika hasil 0, CF jika input != 0 (borrow).
-                    let eq = builder.ins().icmp(
-                        IntCC::Equal,
-                        result,
-                        builder.ins().iconst(types::I64, 0),
-                    );
-                    let one = builder.ins().iconst(types::I64, 1);
                     let zero = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero);
+                    let one = builder.ins().iconst(types::I64, 1);
                     let zf = builder.ins().select(eq, one, zero);
                     store_flags!(&mut builder, zf);
                 }
@@ -773,13 +763,9 @@ impl X86JitCpu {
                     let result = builder.ins().ishl(val, cl);
                     store_reg!(&mut builder, *reg, result);
                     // SHL set ZF jika hasil 0.
-                    let eq = builder.ins().icmp(
-                        IntCC::Equal,
-                        result,
-                        builder.ins().iconst(types::I64, 0),
-                    );
-                    let one = builder.ins().iconst(types::I64, 1);
                     let zero = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero);
+                    let one = builder.ins().iconst(types::I64, 1);
                     let zf = builder.ins().select(eq, one, zero);
                     store_flags!(&mut builder, zf);
                 }
@@ -788,13 +774,9 @@ impl X86JitCpu {
                     let cl = load_reg!(&mut builder, REG_RCX);
                     let result = builder.ins().ushr(val, cl);
                     store_reg!(&mut builder, *reg, result);
-                    let eq = builder.ins().icmp(
-                        IntCC::Equal,
-                        result,
-                        builder.ins().iconst(types::I64, 0),
-                    );
-                    let one = builder.ins().iconst(types::I64, 1);
                     let zero = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero);
+                    let one = builder.ins().iconst(types::I64, 1);
                     let zf = builder.ins().select(eq, one, zero);
                     store_flags!(&mut builder, zf);
                 }
@@ -807,13 +789,9 @@ impl X86JitCpu {
                     store_reg!(&mut builder, REG_RAX, result);
                     // MUL set CF/OF jika upper 64-bit non-zero (diabaikan untuk saat ini).
                     // Set ZF jika hasil 0.
-                    let eq = builder.ins().icmp(
-                        IntCC::Equal,
-                        result,
-                        builder.ins().iconst(types::I64, 0),
-                    );
-                    let one = builder.ins().iconst(types::I64, 1);
                     let zero = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero);
+                    let one = builder.ins().iconst(types::I64, 1);
                     let zf = builder.ins().select(eq, one, zero);
                     store_flags!(&mut builder, zf);
                 }
@@ -825,13 +803,9 @@ impl X86JitCpu {
                     store_reg!(&mut builder, REG_RAX, result);
                     // IMUL set CF/OF jika upper 64-bit non-zero (diabaikan untuk saat ini).
                     // Set ZF jika hasil 0.
-                    let eq = builder.ins().icmp(
-                        IntCC::Equal,
-                        result,
-                        builder.ins().iconst(types::I64, 0),
-                    );
-                    let one = builder.ins().iconst(types::I64, 1);
                     let zero = builder.ins().iconst(types::I64, 0);
+                    let eq = builder.ins().icmp(IntCC::Equal, result, zero);
+                    let one = builder.ins().iconst(types::I64, 1);
                     let zf = builder.ins().select(eq, one, zero);
                     store_flags!(&mut builder, zf);
                 }

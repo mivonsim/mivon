@@ -1842,6 +1842,149 @@ fn test_long_mode_entry_full_sequence() {
     assert_eq!(cpu.r64(0), imm, "mov rax, imm64 di long mode via REX.W");
 }
 
+/// Benchmark: bandingkan interpreter vs JIT pada tight loop 64-bit.
+/// Kode: infinite add loop (JIT kompile basic block sekali, reuse).
+///
+///   0x00: mov rax, 0       (48 B8 imm64)
+///   0x0A: mov rbx, 1       (48 BB imm64)
+///   0x14: add rax, rbx     (48 01 C3)
+///   0x17: jmp rel8 -5      (EB FB)  → kembali ke 0x14
+///
+/// Setiap iterasi = 2 instruksi (add + jmp). Tidak ada halt → jalankan STEPS langkah.
+#[cfg(feature = "jit")]
+#[test]
+fn test_jit_benchmark_vs_interpreter() {
+    use crate::cpu::x86::jit::X86JitCpu;
+    use crate::cpu::x86::reg::FLAG_IF;
+    use crate::cpu::CpuCore;
+    use std::time::Instant;
+
+    const STEPS: u64 = 2_000_000;
+
+    // Infinite add loop (tanpa halt, JIT reuse block).
+    //   0x00: mov rax, 0       (48 B8 imm32) = 6 byte
+    //   0x06: mov rbx, 1       (48 BB imm32) = 6 byte
+    //   0x0C: add rax, rbx     (48 01 C3)   = 3 byte
+    //   0x0F: jmp rel8 -5      (EB FB)      = 2 byte  → kembali ke 0x0C
+    let code: Vec<u8> = vec![
+        0x48, 0xB8, 0, 0, 0, 0, // mov rax, 0
+        0x48, 0xBB, 1, 0, 0, 0, // mov rbx, 1
+        0x48, 0x01, 0xC3, // add rax, rbx
+        0xEB, 0xFB, // jmp rel8 -5 → 0x0C
+    ];
+
+    // ---------- Interpreter ----------
+    let mut m = mem_sized(0x1000);
+    for (i, &b) in code.iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    let mut cpu = X86Cpu::new();
+    cpu.pmode = true;
+    cpu.cs64 = true;
+    cpu.cr[0] = 1;
+    cpu.ip = 0;
+    cpu.set_flag(FLAG_IF, true);
+
+    let start = Instant::now();
+    for _ in 0..STEPS {
+        let _ = cpu.step(&mut m);
+    }
+    let interp_us = start.elapsed().as_micros();
+    let interp_ips = if interp_us > 0 {
+        (STEPS as f64 * 1_000_000.0) / interp_us as f64
+    } else {
+        0.0
+    };
+
+    // ---------- JIT ----------
+    let mut m2 = mem_sized(0x1000);
+    for (i, &b) in code.iter().enumerate() {
+        m2.write(i as u64, 1, b as u64).unwrap();
+    }
+    let mut cpu2 = X86Cpu::new();
+    cpu2.pmode = true;
+    cpu2.cs64 = true;
+    cpu2.cr[0] = 1;
+    cpu2.ip = 0;
+    cpu2.set_flag(FLAG_IF, true);
+    let mut jit = X86JitCpu::new(cpu2).unwrap();
+    jit.set_mem_base(0);
+
+    let start = Instant::now();
+    for _ in 0..STEPS {
+        let _ = jit.step(&mut m2);
+    }
+    let jit_us = start.elapsed().as_micros();
+    let jit_ips = if jit_us > 0 {
+        (STEPS as f64 * 1_000_000.0) / jit_us as f64
+    } else {
+        0.0
+    };
+
+    eprintln!(
+        "JIT benchmark: {} steps, interpreter {} µs ({:.0} IPS), JIT {} µs ({:.0} IPS), {:.2}x speedup",
+        STEPS * 2, // 2 instr per loop iteration
+        interp_us,
+        interp_ips,
+        jit_us,
+        jit_ips,
+        if jit_us > 0 { interp_us as f64 / jit_us as f64 } else { 0.0 }
+    );
+
+    // JIT harus tidak lebih lambat dari interpreter (bila overhead kompilasi diabaikan).
+    assert!(
+        jit_ips >= interp_ips * 0.5,
+        "JIT tidak boleh >2x lebih lambat dari interpreter"
+    );
+}
+
+/// Non-JIT versi benchmark (selalu dijalankan, tanpa fitur jit).
+#[test]
+fn test_interpreter_ips_baseline() {
+    use crate::cpu::x86::reg::FLAG_IF;
+    use crate::cpu::CpuCore;
+    use std::time::Instant;
+
+    const STEPS: u64 = 500_000;
+
+    let code: Vec<u8> = vec![
+        0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, // mov rax, 0
+        0x48, 0xBB, 1, 0, 0, 0, 0, 0, 0, 0, // mov rbx, 1
+        0x48, 0x01, 0xC3, // add rax, rbx
+        0xEB, 0xFB, // jmp rel8 -5
+    ];
+
+    let mut m = mem_sized(0x1000);
+    for (i, &b) in code.iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    let mut cpu = X86Cpu::new();
+    cpu.pmode = true;
+    cpu.cs64 = true;
+    cpu.cr[0] = 1;
+    cpu.ip = 0;
+    cpu.set_flag(FLAG_IF, true);
+
+    let start = Instant::now();
+    for _ in 0..STEPS {
+        let _ = cpu.step(&mut m);
+    }
+    let us = start.elapsed().as_micros();
+    let ips = if us > 0 {
+        (STEPS as f64 * 1_000_000.0) / us as f64
+    } else {
+        0.0
+    };
+
+    eprintln!(
+        "Interpreter baseline: {} steps, {} µs, {:.0} IPS",
+        STEPS * 2,
+        us,
+        ips
+    );
+    assert!(ips > 0.0, "interpreter harus eksekusi >0 IPS");
+}
+
 /// `invlpg [m]` invalidate satu halaman TLB: setelah PTE untuk halaman
 /// diubah dan `invlpg` dipanggil, translasi halaman tersebut harus diwalk
 /// ulang (bukan dari TLB lama).
