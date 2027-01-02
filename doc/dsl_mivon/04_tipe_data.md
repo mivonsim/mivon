@@ -191,6 +191,39 @@ Aturan:
     `exists`), indeks `q[i]`/`q[$]`, cast, assignment pattern, var & port
     queue.
 
+## 4.6b Associative Array (IEEE 1800 §6.6.3) — F90
+
+`Type[*]` = associative array dengan indeks integer; `Type[string]` = associative
+array dengan indeks string. Emisi: `Type [*]` / `Type [string]` setelah nama
+sinyal (mirip queue `[$]`, namun `*` / `string` adalah key type).
+
+```mv
+sig  cache   : logic[32:0][*]           // assoc array keyed by int
+sig  names   : logic[7:0][string]       // assoc array keyed by string
+```
+
+Emisi:
+
+```systemverilog
+logic [32:0] cache [*];
+logic [7:0]  names [string];
+```
+
+Aturan:
+- `*` / `[string]` harus berada di **dim terakhir** (tidak boleh diikuti oleh
+  unpacked dim `[N]` atau queue `[$]`). `logic[8][*][4]` dan
+  `logic[8][*][$]` ditolak — SV tidak mengizinkan assoc array di tengah
+  dimensi unpacked.
+- Index `aa[i]` dengan `i` bertipe int untuk `[*]`, atau string untuk
+  `[string]`.
+- `type CC = logic[32:0][*]` didukung (typedef) →
+  `typedef logic [32:0] CC [*];` di `.svh`.
+- Assoc array boleh sebagai **port module** (`in`/`out`/`inout`) dan sebagai
+  **field struct** / elemen array.
+- Engine simulator mivon mendukung assoc array penuh (read/write via index).
+- Tool EDA lain (iverilog/verilator) mendukung assoc array sebagai tipe SV
+  standar.
+
 ## 4.7a Struct assignment pattern (F50)
 
 Struct assignment pattern `'{field: value, ...}` untuk inisialisasi packed

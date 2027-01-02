@@ -544,6 +544,10 @@ pub(crate) fn collect_type_refs(ty: &crate::ast::MvType, out: &mut Vec<String>) 
             collect_expr_refs(lo, out);
         }
         MvType::Queue(inner) => collect_type_refs(inner, out),
+        MvType::AssocArray(inner, idx) => {
+            collect_type_refs(inner, out);
+            collect_type_refs(idx, out);
+        }
         _ => {}
     }
 }

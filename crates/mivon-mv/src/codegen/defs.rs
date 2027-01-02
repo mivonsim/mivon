@@ -14,32 +14,49 @@ pub(crate) fn emit_interface(out: &mut String, indent: usize, ifc: &Interface) {
     // Interface parameter `#(...)` — sama seperti module parameter
     // (LRM 1800 §25.3).
     if !ifc.params.is_empty() {
-        let params: Vec<String> = ifc.params.iter().map(|p| {
-            let ty = if p.type_default.is_some()
-                || matches!(&p.ty, Some(MvType::Named(s, ..)) if s == "type")
-            {
-                format!(
-                    "parameter type {} = {}",
-                    p.name,
-                    p.type_default.as_ref().map(super::expr::emit_type).unwrap_or_default()
-                )
-            } else if let Some(t) = &p.ty {
-                format!(
-                    "parameter {} {} = {}",
-                    super::expr::emit_type(t),
-                    p.name,
-                    p.default.as_ref().map(super::expr::emit_expr).unwrap_or_default()
-                )
-            } else {
-                format!(
-                    "parameter {} = {}",
-                    p.name,
-                    p.default.as_ref().map(super::expr::emit_expr).unwrap_or_default()
-                )
-            };
-            format!("    {ty}")
-        }).collect();
-        line(out, indent, &format!("interface #({}) {};", params.join(",\n"), ifc.name));
+        let params: Vec<String> = ifc
+            .params
+            .iter()
+            .map(|p| {
+                let ty = if p.type_default.is_some()
+                    || matches!(&p.ty, Some(MvType::Named(s, ..)) if s == "type")
+                {
+                    format!(
+                        "parameter type {} = {}",
+                        p.name,
+                        p.type_default
+                            .as_ref()
+                            .map(super::expr::emit_type)
+                            .unwrap_or_default()
+                    )
+                } else if let Some(t) = &p.ty {
+                    format!(
+                        "parameter {} {} = {}",
+                        super::expr::emit_type(t),
+                        p.name,
+                        p.default
+                            .as_ref()
+                            .map(super::expr::emit_expr)
+                            .unwrap_or_default()
+                    )
+                } else {
+                    format!(
+                        "parameter {} = {}",
+                        p.name,
+                        p.default
+                            .as_ref()
+                            .map(super::expr::emit_expr)
+                            .unwrap_or_default()
+                    )
+                };
+                format!("    {ty}")
+            })
+            .collect();
+        line(
+            out,
+            indent,
+            &format!("interface #({}) {};", params.join(",\n"), ifc.name),
+        );
     } else {
         line(out, indent, &format!("interface {};", ifc.name));
     }
@@ -160,23 +177,31 @@ pub(crate) fn emit_typedef(out: &mut String, indent: usize, td: &Typedef) {
             // queue syntax): `type A = logic[8][4]` →
             // `typedef logic [7:0] A [0:3];`, `type Q = logic[8][$]` →
             // `typedef logic [7:0] Q [$];`.
+            // F56: `type AA = logic[7:0][*]` → `typedef logic [7:0] AA [*];`,
+            // `type AAS = logic[7:0][string]` → `typedef logic [7:0] AAS [string];`.
             let mut dims: Vec<&Expr> = Vec::new();
             let mut elem = ty;
             while let MvType::Array(inner, ds) = elem {
                 dims.extend(ds.iter());
                 elem = inner;
             }
-            // Peel queue (`T[$]`) — unpacked dim `[$]` juga setelah nama.
-            let is_queue = if let MvType::Queue(inner) = elem {
-                elem = inner;
-                true
-            } else {
-                false
+            // Peel queue (`T[$]`) dan assoc array (`T[*]`/`T[string]`)
+            // — dimensi setelah nama.
+            let (is_queue, assoc_idx) = match elem {
+                MvType::Queue(inner) => {
+                    elem = inner;
+                    (true, None)
+                }
+                MvType::AssocArray(inner, idx) => {
+                    elem = inner;
+                    (false, Some(idx.as_ref()))
+                }
+                _ => (false, None),
             };
             // dims collected from outermost to innermost; reverse for SV order
             // (first array dim in source = first dim after name in SV).
             dims.reverse();
-            if dims.is_empty() && !is_queue {
+            if dims.is_empty() && !is_queue && assoc_idx.is_none() {
                 line(out, indent, &format!("typedef {} {name};", emit_type(ty)));
             } else {
                 let ty_s = super::expr::emit_type(elem);
@@ -190,6 +215,14 @@ pub(crate) fn emit_typedef(out: &mut String, indent: usize, td: &Typedef) {
                 }
                 if is_queue {
                     dim_s.push_str(" [$]");
+                }
+                if let Some(idx) = assoc_idx {
+                    let idx_s: String = match idx {
+                        MvType::Int => "[*]".to_string(),
+                        MvType::Str => "[string]".to_string(),
+                        other => format!("[{}]", super::expr::emit_type(other)),
+                    };
+                    dim_s.push_str(&format!(" {idx_s}"));
                 }
                 line(out, indent, &format!("typedef {ty_s} {name}{dim_s};"));
             }

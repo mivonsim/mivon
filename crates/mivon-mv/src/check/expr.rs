@@ -665,6 +665,11 @@ pub(crate) fn check_type_scope(
         MvType::Array(inner, _) => check_type_scope(inner, ctx, scope, depth + 1)?,
         // F40: queue — validasi tipe dalamnya.
         MvType::Queue(inner) => check_type_scope(inner, ctx, scope, depth + 1)?,
+        // F90: assoc array — validasi tipe elemen dan key.
+        MvType::AssocArray(inner, idx) => {
+            check_type_scope(inner, ctx, scope, depth + 1)?;
+            check_type_scope(idx, ctx, scope, depth + 1)?;
+        }
         _ => {}
     }
     Ok(())
@@ -689,7 +694,9 @@ pub(crate) fn type_signed(ty: &MvType, ctx: &Ctx, scope: &Scope, depth: usize) -
         // real/time/string: signedness tidak relevan untuk perbandingan.
         MvType::Real | MvType::Time | MvType::Str => None,
         MvType::Signed(_) => Some(true),
-        MvType::Array(inner, _) | MvType::Queue(inner) => type_signed(inner, ctx, scope, depth + 1),
+        MvType::Array(inner, _) | MvType::Queue(inner) | MvType::AssocArray(inner, _) => {
+            type_signed(inner, ctx, scope, depth + 1)
+        }
         MvType::Named(n, ..) => {
             // type parameter module → dari default-nya (kalau ada)
             if let Some(Some(td)) = scope.type_params.get(n.as_str()).copied() {
@@ -839,6 +846,8 @@ pub(crate) fn type_width(ty: &MvType, ctx: &Ctx, scope: &Scope, depth: usize) ->
         MvType::Array(inner, _) => type_width(inner, ctx, scope, depth + 1),
         // F40: lebar elemen queue = lebar tipe dalamnya.
         MvType::Queue(inner) => type_width(inner, ctx, scope, depth + 1),
+        // F56: lebar elemen assoc array = lebar tipe dalamnya.
+        MvType::AssocArray(inner, _) => type_width(inner, ctx, scope, depth + 1),
     }
 }
 

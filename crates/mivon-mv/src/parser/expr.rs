@@ -9,8 +9,18 @@ impl Parser {
     // ── Types ──
     pub(crate) fn parse_type(&mut self) -> Result<MvType, MvError> {
         let mut t = self.parse_base_type()?;
-        // unpacked dims: `Type[N][M]` / queue `Type[$]`
-        while self.eat(&Tok::LBrack) {
+        // unpacked dims: `Type[N][M]` / queue `Type[$]` / assoc `Type[*]` / `Type[string]`
+        // `[*]` di-lex sebagai satu token `Tok::LBrackStar` (bukan `LBrack`+`Star`).
+        loop {
+            if self.eat(&Tok::LBrackStar) {
+                // F56: `[*]` = associative array indexed by int — harus dim terakhir.
+                self.expect(&Tok::RBrack)?;
+                t = MvType::AssocArray(Box::new(t), Box::new(MvType::Int));
+                break;
+            }
+            if !self.eat(&Tok::LBrack) {
+                break;
+            }
             // F40: `[$]` = queue (dynamic array) — SV hanya mengizinkan
             // queue sbg dim terakhir → break setelah terbaca.
             if self.peek() == &Tok::Dollar {
@@ -18,6 +28,15 @@ impl Parser {
                 self.expect(&Tok::RBrack)?;
                 t = MvType::Queue(Box::new(t));
                 break;
+            }
+            // F56: `[string]` = associative array indexed by string.
+            if let Tok::Ident(s) = self.peek() {
+                if s == "string" {
+                    self.advance();
+                    self.expect(&Tok::RBrack)?;
+                    t = MvType::AssocArray(Box::new(t), Box::new(MvType::Str));
+                    break;
+                }
             }
             let d = self.parse_expr()?;
             self.expect(&Tok::RBrack)?;

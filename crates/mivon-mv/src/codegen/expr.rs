@@ -49,6 +49,16 @@ pub(crate) fn emit_type(t: &MvType) -> String {
         // in-isolation; utk deklarasi signal pakai emit_signal_decl* yang
         // menaruh `[$]` SETELAH nama: `logic [7:0] q[$]`).
         MvType::Queue(inner) => format!("{} [$]", emit_type(inner)),
+        // F56: associative array — `logic[7:0][*]` → `logic [7:0] [*]`,
+        // `logic[7:0][string]` → `logic [7:0] [string]`.
+        MvType::AssocArray(inner, idx) => {
+            let idx_s: String = match idx.as_ref() {
+                MvType::Int => "[*]".to_string(),
+                MvType::Str => "[string]".to_string(),
+                other => format!("[{}]", emit_type(other)),
+            };
+            format!("{} {}", emit_type(inner), idx_s)
+        }
     }
 }
 
@@ -107,7 +117,11 @@ pub(crate) fn emit_expr(e: &Expr) -> String {
             }
         }
         Expr::Binary(op, l, r) => format!("{} {op} {}", emit_expr(l), emit_expr(r)),
-        Expr::StreamingConcat { op, slice_size, slices } => {
+        Expr::StreamingConcat {
+            op,
+            slice_size,
+            slices,
+        } => {
             let sl: Vec<String> = slices.iter().map(emit_expr).collect();
             let ss = emit_expr(slice_size);
             if op == ">>" {

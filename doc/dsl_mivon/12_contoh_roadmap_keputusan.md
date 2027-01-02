@@ -254,6 +254,7 @@ module tb_traffic {
 | **F54** ✅ | Real↔integer lengkap + associative array end-to-end | `$rtoi`/`$itor` di `eval/expr.rs`; varian IR baru `IrExpr::RealConst`; `is_associative` diteruskan di elaborator | `$itor(7)`/`$itor(42)/2.0`/`%d` dari real/`int'(3.99)`/`real'(7)` → identik iverilog |
 | **F55** ✅ | Signedness hasil function inlining + variabel `static` | `TempSignal` ditambah elemen `dtype`; variabel static memakai nama deterministik TANPA counter call | `max2(-3,-9)` → `-3` (sebelumnya 4294967293); `static counter()` → `1, 2, 3` |
 | **F56** ✅ | Parameter override memengaruhi generate loop di modul anak | elaborator menyimpan snapshot `pristine_param_modules` (AST SEBELUM expand) | `q2=10 q8=01010101 qo=01` identik (sebelumnya `q8=xxxx0000`) |
+| **F90** ✅ | Associative Array `Type[*]` / `Type[string]` (IEEE 1800 §6.6.3) | AST `MvType::AssocArray`, lexer `LBrackStar`, parser, codegen (emit_type/emit_signal_decl/emit_typedef), collect_type_refs, print_type, check type_signed/type_width | e2e: int index, string index, typedef, multi-name, module port, nested-in-queue/array-ditolak; demo `/tmp/kilo/aa_demo.mv` + `aa_simple.mv` gen+sim OK |
 | **F57–F65** ✅ | Kepatuhan LRM 1800 pada output `mgen` | 9 kelas SV yang ditolak tool EDA diperbaiki di sisi backend `.mv` | lihat §10.3 |
 
 **Bug mivon utama yang ditemukan & diperbaiki:** parser SV Mivon terlalu longgar

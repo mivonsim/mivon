@@ -113,6 +113,14 @@ pub fn print_type(t: &MvType) -> String {
         }
         // F40: queue round-trip `Type[$]`.
         MvType::Queue(inner) => format!("{}[$]", print_type(inner)),
+        MvType::AssocArray(inner, idx) => {
+            let idx_s: String = match idx.as_ref() {
+                MvType::Int => "[*]".to_string(),
+                MvType::Str => "[string]".to_string(),
+                other => format!("[{}]", print_type(other)),
+            };
+            format!("{}{}", print_type(inner), idx_s)
+        }
     }
 }
 
@@ -167,7 +175,11 @@ pub fn print_expr(e: &Expr) -> String {
             }
         }
         Expr::Binary(op, l, r) => format!("{} {} {}", wrap(l), op, wrap(r)),
-        Expr::StreamingConcat { op, slice_size, slices } => {
+        Expr::StreamingConcat {
+            op,
+            slice_size,
+            slices,
+        } => {
             let sl: Vec<String> = slices.iter().map(wrap).collect();
             let ss = wrap(slice_size);
             if op == ">>" {
@@ -974,13 +986,17 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
                 .unwrap_or_default();
             b.line(indent, &format!("const {name}{t} = {}", print_expr(value)));
         }
-        MItem::Defparam {
-            path, value, ..
-        } => {
-            b.line(indent, &format!("defparam {} = {}", path, print_expr(value)));
+        MItem::Defparam { path, value, .. } => {
+            b.line(
+                indent,
+                &format!("defparam {} = {}", path, print_expr(value)),
+            );
         }
         MItem::VirtualInterface {
-            iface_type, modport, vif_name, ..
+            iface_type,
+            modport,
+            vif_name,
+            ..
         } => {
             let mp = modport
                 .as_ref()
@@ -1004,7 +1020,10 @@ fn print_m_item(b: &mut StrB, indent: usize, item: &MItem) {
         }
         MItem::Comb(stmt) => b.line(indent, &format!("comb {}", print_stmt(indent, stmt))),
         MItem::Always { event, body } => {
-            let ev = event.as_ref().map(|e| format!("@({e}) ")).unwrap_or_default();
+            let ev = event
+                .as_ref()
+                .map(|e| format!("@({e}) "))
+                .unwrap_or_default();
             b.line(indent, &format!("always {ev}{}", print_stmt(indent, body)))
         }
         MItem::Latch(stmt) => b.line(indent, &format!("latch {}", print_stmt(indent, stmt))),

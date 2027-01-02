@@ -513,9 +513,11 @@ pub(crate) fn for_inc(var: &str, step: Option<&Expr>) -> String {
 /// tipe berulang per nama). Dipakai deklarasi `sig`/`reg`/`var` multi-nama.
 pub(crate) fn emit_signal_decl_multi(ty: &MvType, names: &[String]) -> String {
     // F40: queue membungkus tipe luar — pecah dulu, `[$]` dirender per nama.
-    let (ty, is_queue) = match ty {
-        MvType::Queue(inner) => (inner.as_ref(), true),
-        other => (other, false),
+    // F56: assoc array — `[*]` / `[string]` dirender per nama.
+    let (ty, is_queue, assoc_idx) = match ty {
+        MvType::Queue(inner) => (inner.as_ref(), true, None),
+        MvType::AssocArray(inner, idx) => (inner.as_ref(), false, Some(idx.as_ref())),
+        other => (other, false, None),
     };
     let mut dims: Vec<&Expr> = Vec::new();
     let mut elem = ty;
@@ -537,6 +539,14 @@ pub(crate) fn emit_signal_decl_multi(ty: &MvType, names: &[String]) -> String {
             }
             if is_queue {
                 s.push_str("[$]");
+            }
+            if let Some(idx) = assoc_idx {
+                let idx_s: String = match idx {
+                    MvType::Int => "[*]".to_string(),
+                    MvType::Str => "[string]".to_string(),
+                    other => format!("[{}]", expr::emit_type(other)),
+                };
+                s.push_str(&format!(" {idx_s}"));
             }
             s
         })
@@ -595,9 +605,11 @@ pub(crate) fn emit_wire_decl_multi(net: &str, ty: &MvType, names: &[String]) -> 
 /// bukan `logic [7:0] [4] name` yang di-parse SV sbg packed multi-dim).
 pub(crate) fn emit_signal_decl(ty: &MvType, name: &str) -> String {
     // F40: queue — `[$]` SETELAH nama (bukan setelah tipe).
-    let (ty, is_queue) = match ty {
-        MvType::Queue(inner) => (inner.as_ref(), true),
-        other => (other, false),
+    // F56: assoc array — `[*]` / `[string]` SETELAH nama.
+    let (ty, is_queue, assoc_idx) = match ty {
+        MvType::Queue(inner) => (inner.as_ref(), true, None),
+        MvType::AssocArray(inner, idx) => (inner.as_ref(), false, Some(idx.as_ref())),
+        other => (other, false, None),
     };
     let mut dims: Vec<&Expr> = Vec::new();
     let mut elem = ty;
@@ -615,6 +627,14 @@ pub(crate) fn emit_signal_decl(ty: &MvType, name: &str) -> String {
     }
     if is_queue {
         s.push_str("[$]");
+    }
+    if let Some(idx) = assoc_idx {
+        let idx_s: String = match idx {
+            MvType::Int => "[*]".to_string(),
+            MvType::Str => "[string]".to_string(),
+            other => format!("[{}]", expr::emit_type(other)),
+        };
+        s.push_str(&format!(" {idx_s}"));
     }
     s
 }

@@ -40,6 +40,10 @@ pub enum MvType {
     /// Queue SV `Type[$]` — dynamic array (push_back/pop_front/size/delete).
     /// F40: `sig q : logic[7:0][$]` → SV `logic [7:0] q[$];`.
     Queue(Box<MvType>),
+    /// Associative array SV `Type[*]` / `Type[string]` (LRM 1800 §6.6.3).
+    /// Index tipe: `Int` (default, `Type[*]`) atau `Str` (`Type[string]`).
+    /// F56: `sig aa : logic[7:0][*]` → SV `logic [7:0] aa[*];`.
+    AssocArray(Box<MvType>, Box<MvType>),
 }
 
 /// Ekspresi Mivon HDL.
