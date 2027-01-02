@@ -1938,6 +1938,104 @@ fn test_jit_benchmark_vs_interpreter() {
     );
 }
 
+/// Benchmark JIT dengan memory access (mov reg, [mem] / mov [mem], reg).
+/// Ini adalah key new feature dari dukungan ModRM memory operand.
+///
+///   0x00: mov rax, 0x1000       (48 B8 imm32) = 6 byte  → base address
+///   0x06: mov rbx, [rax]        (48 8B 00)              = 3 byte  → load
+///   0x09: add rbx, 1            (48 83 C3 01)           = 4 byte  → increment
+///   0x0D: mov [rax], rbx        (48 89 18)              = 3 byte  → store
+///   0x10: add rax, 8            (48 83 C0 08)           = 4 byte  → next address
+///   0x14: jmp rel8 -20          (EB EC)                 = 2 byte  → loop
+#[cfg(feature = "jit")]
+#[test]
+fn test_jit_benchmark_memory_access() {
+    use crate::cpu::x86::jit::X86JitCpu;
+    use crate::cpu::x86::reg::FLAG_IF;
+    use crate::cpu::CpuCore;
+    use std::time::Instant;
+
+    const STEPS: u64 = 500_000;
+
+    // Memory access loop.
+    let code: Vec<u8> = vec![
+        0x48, 0xB8, 0x00, 0x10, 0, 0, // mov rax, 0x1000
+        0x48, 0x8B, 0x00, // mov rbx, [rax]
+        0x48, 0x83, 0xC3, 0x01, // add rbx, 1
+        0x48, 0x89, 0x18, // mov [rax], rbx
+        0x48, 0x83, 0xC0, 0x08, // add rax, 8
+        0xEB, 0xEC, // jmp rel8 -20 → 0x06
+    ];
+
+    // Setup memory with some values.
+    let mem_val: u64 = 0x42;
+
+    // ---------- Interpreter ----------
+    let mut m = mem_sized(0x2000);
+    m.write(0x1000, 8, mem_val).unwrap();
+    for (i, &b) in code.iter().enumerate() {
+        m.write(i as u64, 1, b as u64).unwrap();
+    }
+    let mut cpu = X86Cpu::new();
+    cpu.pmode = true;
+    cpu.cs64 = true;
+    cpu.cr[0] = 1;
+    cpu.ip = 0;
+    cpu.set_flag(FLAG_IF, true);
+
+    let start = Instant::now();
+    for _ in 0..STEPS {
+        let _ = cpu.step(&mut m);
+    }
+    let interp_us = start.elapsed().as_micros();
+    let interp_ips = if interp_us > 0 {
+        (STEPS as f64 * 1_000_000.0) / interp_us as f64
+    } else {
+        0.0
+    };
+
+    // ---------- JIT ----------
+    let mut m2 = mem_sized(0x2000);
+    m2.write(0x1000, 8, mem_val).unwrap();
+    for (i, &b) in code.iter().enumerate() {
+        m2.write(i as u64, 1, b as u64).unwrap();
+    }
+    let mut cpu2 = X86Cpu::new();
+    cpu2.pmode = true;
+    cpu2.cs64 = true;
+    cpu2.cr[0] = 1;
+    cpu2.ip = 0;
+    cpu2.set_flag(FLAG_IF, true);
+    let mut jit = X86JitCpu::new(cpu2).unwrap();
+    jit.set_mem_base(0);
+
+    let start = Instant::now();
+    for _ in 0..STEPS {
+        let _ = jit.step(&mut m2);
+    }
+    let jit_us = start.elapsed().as_micros();
+    let jit_ips = if jit_us > 0 {
+        (STEPS as f64 * 1_000_000.0) / jit_us as f64
+    } else {
+        0.0
+    };
+
+    eprintln!(
+        "JIT memory benchmark: {} steps, interpreter {} µs ({:.0} IPS), JIT {} µs ({:.0} IPS), {:.2}x speedup",
+        STEPS * 6, // 6 instr per loop iteration
+        interp_us,
+        interp_ips,
+        jit_us,
+        jit_ips,
+        if jit_us > 0 { interp_us as f64 / jit_us as f64 } else { 0.0 }
+    );
+
+    assert!(
+        jit_ips >= interp_ips * 0.5,
+        "JIT memory tidak boleh >2x lebih lambat dari interpreter"
+    );
+}
+
 /// Non-JIT versi benchmark (selalu dijalankan, tanpa fitur jit).
 #[test]
 fn test_interpreter_ips_baseline() {
