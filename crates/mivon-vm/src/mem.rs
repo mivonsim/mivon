@@ -6,10 +6,12 @@
 //! (co-simulation) menyusul di R4.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use mivon_core::intern::Symbol;
 
 use crate::mmio::{MmioDeviceInfo, MmioRegion};
+use crate::virtio_blk::VirtioBlk;
 
 /// Jenis region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,6 +305,8 @@ pub struct MemoryMap {
     /// Log transaksi bus (None = belum diaktifkan). RefCell agar dapat
     /// dicatat dari `read()` yang mengambil `&self`.
     pub transaction_log: Option<RefCell<crate::transaction::TransactionLog>>,
+    /// Virtio-blk device (opsional). Dipanggil process_notify pada tiap step.
+    pub virtio_blk: Option<Rc<RefCell<VirtioBlk>>>,
 }
 
 impl std::fmt::Debug for MemoryMap {
@@ -320,6 +324,7 @@ impl MemoryMap {
             regions: Vec::new(),
             mmio: Vec::new(),
             transaction_log: None,
+            virtio_blk: None,
         }
     }
 
@@ -400,7 +405,28 @@ impl MemoryMap {
         for r in &mut self.mmio {
             r.tick(cycles);
         }
+        // Proses notify virtio-blk (jika ada).
+        let _ = self.process_device_notifies();
         self.sync_plic_sources();
+    }
+
+    /// Pasang VirtioBlk device ke MemoryMap. Dipanggil oleh runner saat
+    /// boot x86 dengan disk image.
+    pub fn set_virtio_blk(&mut self, vb: Rc<RefCell<VirtioBlk>>) {
+        self.virtio_blk = Some(vb);
+    }
+
+    /// Proses pending notify dari virtio-blk (jika ada). Dipanggil pada
+    /// setiap step machine sehingga virtqueue dapat diproses antara
+    /// instruksi CPU.
+    fn process_device_notifies(&mut self) -> Result<(), String> {
+        if let Some(vb) = self.virtio_blk.take() {
+            let result = vb.borrow_mut().process_notify(0, self);
+            self.virtio_blk = Some(vb);
+            result
+        } else {
+            Ok(())
+        }
     }
 
     /// Sinkronkan level IRQ device (UART/block) ke bit pending PLIC.

@@ -58,6 +58,7 @@ pub mod trace;
 pub mod transaction;
 pub mod uefi;
 pub mod uefi_x86;
+pub mod virtio_blk;
 pub mod x2apic;
 
 pub use manager::{MachineDetails, Manager};

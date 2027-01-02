@@ -5,7 +5,9 @@
 //! lalu menyerahkan eksekusi ke `crate::machine::Machine`. Semua detail
 //! CPU/device tetap milik RTL Runtime (`mivon-emu`), bukan manager.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use crate::config::EmuConfig;
 use crate::cpu::x86::smp_machine::SmpMachine;
@@ -15,8 +17,10 @@ use crate::elf::load_elf;
 use crate::iso::{parse_eltorito, read_boot_image};
 use crate::machine::{Machine, MachineResult};
 use crate::mem::{AccessFault, MemoryMap, MemoryPort, RamRegion, RegionKind};
+use crate::mmio::MmioRegion;
 use crate::pe::load_pe;
 use crate::snapshot::MachineSnapshot;
+use crate::virtio_blk::{VirtioBlk, VirtioBlkMmio};
 use mivon_core::intern::Symbol;
 
 /// Opsi satu kali `machine start`/`snapshot`/`restore`.
@@ -363,6 +367,25 @@ fn build_x86(
     cpu.disk = Some(Box::new(FileDisk::open(&iso_str)?));
     cpu.load_boot_image(&mut mem, &bytes, 0xE0)
         .map_err(|e| format!("boot image: {}", e.reason))?;
+
+    // Virtio-blk MMIO device di base 0x1_0000_0000 (di atas 4GiB RAM) dengan
+    // capacity dari ISO size.
+    let iso_size = std::fs::metadata(iso).map_err(|e| format!("{}", e))?.len();
+    let capacity_sectors = iso_size / 512;
+    let vb = Rc::new(RefCell::new(VirtioBlk::with_image(
+        0x1_0000_0000,
+        iso_str.as_str(),
+    )?));
+    let vb_mmio = VirtioBlkMmio::new(vb.clone());
+    mem.add_mmio(MmioRegion::new(
+        "virtio-blk",
+        0x1_0000_0000,
+        0x1000,
+        Box::new(vb_mmio),
+    ))
+    .map_err(|e| format!("virtio-blk add_mmio: {}", e))?;
+    mem.set_virtio_blk(vb);
+
     Ok((Box::new(cpu), mem))
 }
 
