@@ -1155,6 +1155,45 @@ impl SimulationEngine {
                 }
                 Ok(true)
             }
+            "fgets" => {
+                // $fgets(str, fd) — baca satu baris dari file handle ke variabel string
+                // (IEEE 1800 §21.6). Argumen (str_var, fd) konsisten dengan
+                // jalur function di eval_sysfunc.rs. Sebagai statement nilai
+                // balik diabaikan. Trailing newline dicabut untuk kompatibilitas
+                // string Verilog (sama seperti jalur function).
+                if let (Some(IrExpr::Signal(sid, _)), Some(handle_arg)) =
+                    (ir_args.first(), ir_args.get(1))
+                {
+                    let h = self.evaluate_expr(handle_arg)?.to_u64() as u32;
+                    if let Some(f) = self.file_handles.get_mut(&h) {
+                        use std::io::Read;
+                        let mut line = String::new();
+                        loop {
+                            let mut byte = [0u8; 1];
+                            match f.read(&mut byte) {
+                                Ok(0) => break, // EOF
+                                Ok(1) => {
+                                    line.push(byte[0] as char);
+                                    if byte[0] == b'\n' {
+                                        break;
+                                    }
+                                }
+                                _ => break,
+                            }
+                        }
+                        // Cabut trailing newline / carriage return.
+                        if line.ends_with('\n') {
+                            line.pop();
+                        }
+                        if line.ends_with('\r') {
+                            line.pop();
+                        }
+                        let val = string_to_logicvec(&line);
+                        self.state.write_signal(*sid, val);
+                    }
+                }
+                Ok(true)
+            }
             "readmemh" | "readmemb" => {
                 // Handled in expr.rs as Expr::SysFunc (evaluated as expression).
                 Ok(false)

@@ -563,3 +563,51 @@ mod arsitektur_03_stage1_tests {
         assert!(result.is_ok(), "empty harus sukses");
     }
 }
+
+/// F93: $fgets runtime — baca baris dari file ke variabel string.
+#[cfg(test)]
+mod fgets_runtime_tests {
+    use super::*;
+
+    #[test]
+    fn fgets_reads_line_from_file() {
+        // Buat file temp dengan dua baris.
+        let tmp = std::env::temp_dir().join("mivon_fgets_test.txt");
+        std::fs::write(&tmp, "hello world\nsecond line\n").unwrap();
+
+        let src = format!(
+            r#"module top; string line; int fd; initial begin fd = $fopen("{}", "r"); $fgets(line, fd); $finish; end endmodule"#,
+            tmp.to_string_lossy()
+        );
+        let design = crate::test_util::compile_str(&src).unwrap();
+        let mut e = SimulationEngine::new(design, 100);
+        e.run().unwrap();
+
+        let id = e.find_signal("line").expect("signal line");
+        let val = e.state.read_signal(id);
+        let s = crate::simulator::util::logicvec_to_string(&val);
+        assert_eq!(s, "hello world", "line harus berisi 'hello world', dapat: '{s}'");
+    }
+
+    #[test]
+    fn fgets_eof_returns_empty() {
+        let tmp = std::env::temp_dir().join("mivon_fgets_eof_test.txt");
+        std::fs::write(&tmp, "only one line\n").unwrap();
+
+        let src = format!(
+            r#"module top; string line; int fd; initial begin fd = $fopen("{}", "r"); $fgets(line, fd); $fgets(line, fd); $finish; end endmodule"#,
+            tmp.to_string_lossy()
+        );
+        let design = crate::test_util::compile_str(&src).unwrap();
+        let mut e = SimulationEngine::new(design, 100);
+        e.run().unwrap();
+
+        let id = e.find_signal("line").expect("signal line");
+        let val = e.state.read_signal(id);
+        let s = crate::simulator::util::logicvec_to_string(&val);
+        assert!(
+            s.is_empty(),
+            "line di EOF harus kosong, dapat: '{s}'"
+        );
+    }
+}

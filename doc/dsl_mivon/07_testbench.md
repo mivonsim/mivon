@@ -104,6 +104,11 @@ Dua aturan LRM yang ditegakkan:
   yang dibuka dengan `$fopen`, mengembalikan nilai karakter sebagai integer
   0-255, atau 0xFFFFFFFF (-1) untuk EOF:
   `c = $fgetc(fd)`.
+- **$fgets** (IEEE 1800-2017 §21.6) membaca satu baris dari file handle
+  ke variabel string, termasuk newline (dicabut untuk kompatibilitas
+  string Verilog). Mengembalikan jumlah karakter yang dibaca (sebagai
+  fungsi) atau diabaikan (sebagai statement):
+  `n = $fgets(str, fd)` atau `$fgets(str, fd);`.
 - **$readmemh / $readmemb** (IEEE 1800-2017 §20.9) memuat isi memori dari file
   eksternal. `$readmemh` membaca nilai heksadesimal, `$readmemb` membaca
   nilai biner. Sintaks:
