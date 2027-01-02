@@ -20,6 +20,7 @@ pub struct SimArgs<'a> {
     pub fst: bool,
     pub assertions: bool,
     pub coverage: bool,
+    pub plusargs: &'a [String],
 }
 
 /// Jalankan msim.
@@ -35,6 +36,15 @@ pub fn run(args: &SimArgs) -> Result<(), SimError> {
     let top_name = ir.top.name.as_str();
 
     let mut engine = SimulationEngine::new(ir, args.max_time);
+
+    // Apply plusargs (+name=value)
+    for pa in args.plusargs {
+        if let Some((key, val)) = pa.split_once('=') {
+            engine.plusargs.insert(key.to_string(), val.to_string());
+        } else {
+            engine.plusargs.insert(pa.to_string(), String::new());
+        }
+    }
 
     // VCD output
     let vcd_path = args

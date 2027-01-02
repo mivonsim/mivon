@@ -638,3 +638,48 @@ mod fprintf_runtime_tests {
         );
     }
 }
+
+/// F95: $test$plusargs / $value$plusargs runtime (IEEE 1800 §21.9).
+#[cfg(test)]
+mod plusargs_runtime_tests {
+    use super::*;
+
+    #[test]
+    fn value_plusargs_sets_signal() {
+        let tmp = std::env::temp_dir().join("mivon_pa_test.sv");
+        // Tulis source SV langsung (bukan .mv) untuk menguji engine plusargs.
+        let src = r#"module top; int seed; int found; initial begin found = $test$plusargs("+seed"); $value$plusargs("+seed=%d", seed); $finish; end endmodule"#;
+        let design = crate::test_util::compile_str(src).unwrap();
+        let mut e = SimulationEngine::new(design, 100);
+        e.plusargs.insert("seed".to_string(), "42".to_string());
+        e.run().unwrap();
+
+        let seed_id = e.find_signal("seed").expect("signal seed");
+        let found_id = e.find_signal("found").expect("signal found");
+        assert_eq!(
+            e.state.read_signal(seed_id).to_u64(),
+            42,
+            "seed harus 42 dari $value$plusargs"
+        );
+        assert_eq!(
+            e.state.read_signal(found_id).to_u64(),
+            1,
+            "found harus 1 karena +seed ada"
+        );
+    }
+
+    #[test]
+    fn test_plusargs_missing_returns_zero() {
+        let src = r#"module top; int found; initial begin found = $test$plusargs("+nosuch"); $finish; end endmodule"#;
+        let design = crate::test_util::compile_str(src).unwrap();
+        let mut e = SimulationEngine::new(design, 100);
+        e.run().unwrap();
+
+        let found_id = e.find_signal("found").expect("signal found");
+        assert_eq!(
+            e.state.read_signal(found_id).to_u64(),
+            0,
+            "found harus 0 karena +nosuch tidak ada"
+        );
+    }
+}

@@ -1506,8 +1506,9 @@ impl SimulationEngine {
                 if let Some(pattern) = args.first() {
                     if let Ok(pat_val) = self.evaluate_expr(pattern) {
                         let pat_str = logicvec_to_string(&pat_val);
+                        let name = pat_str.trim_start_matches('+').trim_end_matches('=');
                         for key in self.plusargs.keys() {
-                            if key.starts_with(&pat_str) {
+                            if key == name {
                                 return Ok(LogicVec::from_u64(1, 32));
                             }
                         }
@@ -1523,7 +1524,8 @@ impl SimulationEngine {
                             .split('%')
                             .next()
                             .unwrap_or(&pat_str)
-                            .trim_end_matches('=');
+                            .trim_end_matches('=')
+                            .trim_start_matches('+');
                         let plusargs = self.plusargs.clone();
                         for (key, val) in &plusargs {
                             if key == plusarg_name {

@@ -94,6 +94,7 @@ pub(crate) fn dispatch_sim(a: &crate::cli::MsimArgs) -> ! {
         fst: a.fst,
         assertions: a.assertions,
         coverage: a.coverage,
+        plusargs: &a.plusargs,
     };
     exit_tool(mivon_api::tools::sim::run(&args));
 }

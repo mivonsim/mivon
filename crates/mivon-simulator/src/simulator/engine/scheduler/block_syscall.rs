@@ -762,7 +762,8 @@ impl SimulationEngine {
                 .split('%')
                 .next()
                 .unwrap_or(&pattern)
-                .trim_end_matches('=');
+                .trim_end_matches('=')
+                .trim_start_matches('+');
             let plusargs = self.plusargs.clone();
             for (key, val) in &plusargs {
                 if key == plusarg_name {
@@ -1002,7 +1003,20 @@ impl SimulationEngine {
             // $sscanf: tulis ke argumen, return value diabaikan.
             let _ = self.sscanf_impl(ir_args);
         } else if name == "test$plusargs" {
-            // $test$plusargs in statement context — return value ignored
+            // $test$plusargs("+name") — return 1 jika plusarg 'name' ada,
+            // 0 jika tidak. Sebagai statement nilai diabaikan; bila ada
+            // arg kedua (signal) tulis 1/0 ke signal tsb.
+            let hit = ir_args.first().and_then(|a| {
+                self.evaluate_expr(a).ok().map(|v| logicvec_to_string(&v))
+            }).map(|pat_str| {
+                let name = pat_str.trim_start_matches('+').trim_end_matches('=');
+                self.plusargs.iter().any(|(k, _)| k == name)
+            }).unwrap_or(false);
+            if let Some(var_arg) = ir_args.get(1) {
+                if let IrExpr::Signal(id, _) = var_arg {
+                    self.state.write_signal(*id, LogicVec::from_u64(if hit { 1 } else { 0 }, 32));
+                }
+            }
         } else if name == "coverage_merge" {
             // Stub
         } else {
@@ -1778,7 +1792,8 @@ impl SimulationEngine {
                 .split('%')
                 .next()
                 .unwrap_or(&pattern)
-                .trim_end_matches('=');
+                .trim_end_matches('=')
+                .trim_start_matches('+');
             let plusargs = self.plusargs.clone();
             for (key, val) in &plusargs {
                 if key == plusarg_name {
@@ -2018,7 +2033,20 @@ impl SimulationEngine {
             // $sscanf: tulis ke argumen, return value diabaikan.
             let _ = self.sscanf_impl(ir_args);
         } else if name == "test$plusargs" {
-            // $test$plusargs in statement context — return value ignored
+            // $test$plusargs("+name") — return 1 jika plusarg 'name' ada,
+            // 0 jika tidak. Sebagai statement nilai diabaikan; bila ada
+            // arg kedua (signal) tulis 1/0 ke signal tsb.
+            let hit = ir_args.first().and_then(|a| {
+                self.evaluate_expr(a).ok().map(|v| logicvec_to_string(&v))
+            }).map(|pat_str| {
+                let name = pat_str.trim_start_matches('+').trim_end_matches('=');
+                self.plusargs.iter().any(|(k, _)| k == name)
+            }).unwrap_or(false);
+            if let Some(var_arg) = ir_args.get(1) {
+                if let IrExpr::Signal(id, _) = var_arg {
+                    self.state.write_signal(*id, LogicVec::from_u64(if hit { 1 } else { 0 }, 32));
+                }
+            }
         } else if name == "coverage_merge" {
             // Stub
         } else {

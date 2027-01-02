@@ -336,6 +336,10 @@ pub struct MsimArgs {
     /// Define preprocessor macro
     #[arg(short = 'D', long = "define", num_args = 1)]
     pub defines: Vec<String>,
+
+    /// Pass plusarg (NAME=VALUE)
+    #[arg(long = "plusarg", num_args = 1)]
+    pub plusargs: Vec<String>,
 }
 
 /// mcov — Coverage Analyzer.
